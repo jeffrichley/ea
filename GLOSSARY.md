@@ -28,6 +28,14 @@ _Avoid_: Team, crew, fleet
 One running conversation acting as an agent; an agent may have several at once, all sharing its memory.
 _Avoid_: Instance, worker, thread
 
+**Chat session**:
+A long-lived session the principal talks to, lasting weeks.
+_Avoid_: Main session, live session
+
+**Worker session**:
+A short-lived session started for one job (a timer, a task) that ends when the job is done. It is the agent itself, with the agent's full identity and memory.
+_Avoid_: Worker, job runner, background agent
+
 **Subagent**:
 A short-lived helper a session spins off to do one piece of work in the background while the session keeps talking; it has no memory or area of its own and reports back to the session that spun it off. Not an agent.
 _Avoid_: Sub-agent (for a workforce agent), helper agent
