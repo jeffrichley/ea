@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ea · prototype round 3</title>
+<title>ea · prototype round 4</title>
 <!--
   PROTOTYPE, throwaway. Ticket #16, round 2.
   One connected app: Home (from variant A), Chat (from B), Ledger (from C), all in A's visual language.
@@ -334,17 +334,117 @@ h2 .more{margin-left:auto;font-size:13px;color:var(--acc);font-weight:600;text-d
 .at{display:inline;color:#fff;background:rgb(255 255 255/.18);padding:0 4px;border-radius:5px;font-weight:600}
 .lk{color:var(--acc);font-weight:600;text-decoration:none;cursor:pointer}
 @media(max-width:1100px){.holder .hl{display:none}}
+
+/* ---------- ROUND 4: flow, opened, spawn, tabs, phone ---------- */
+.ttabs{display:flex;gap:4px;padding:0 26px;border-bottom:1px solid var(--line)}
+.ttabs button{padding:11px 4px;margin-right:18px;font-size:13.5px;font-weight:600;color:var(--mute);box-shadow:inset 0 -2px 0 transparent}
+.ttabs button.on{color:var(--ink);box-shadow:inset 0 -2px 0 var(--acc)}
+.ttabs button em{font-style:normal;font-size:11px;color:var(--dim);margin-left:6px}
+.flowwrap{flex:1;overflow:auto;padding:26px 28px 40px}
+.flowp{max-width:820px;margin:0 auto}
+.fhd{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.fhd b{font-size:16px}.fhd span{font-size:12.5px;color:var(--dim)}
+.fl{list-style:none;margin:0;padding:0 0 0 26px;position:relative}
+.fl.root{padding-left:0}
+.fl li{position:relative;padding-top:8px}
+.fl:not(.root)>li::before{content:"";position:absolute;left:-15px;top:0;bottom:0;border-left:1px solid #2c2c44}
+.fl:not(.root)>li:last-child::before{bottom:auto;height:30px}
+.fl:not(.root)>li::after{content:"";position:absolute;left:-15px;top:30px;width:13px;border-top:1px solid #2c2c44}
+.fn{display:grid;grid-template-columns:auto minmax(0,1fr) auto 64px;gap:12px;align-items:center;padding:10px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
+.fn.waiting{border-color:rgb(242 178 82/.35)}
+.fn.failed{border-color:rgb(255 107 107/.4);background:linear-gradient(90deg,rgb(255 107 107/.06),var(--card) 40%)}
+.fn .you{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:linear-gradient(135deg,#7c6cf0,#c26cf0);font-size:9px;font-weight:700;color:#fff}
+.fb b{display:block;font-size:14px;font-weight:600;line-height:1.35}
+.fb span{display:block;font-size:12.5px;color:var(--mute)}
+.fb b .qm{display:inline-grid}
+.qm{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#22223a;color:#b4b4ff;font-size:11px;margin-right:6px;vertical-align:1px}
+.fs{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.fs.d{background:rgb(61 220 151/.1);color:#6fe3b0}.fs.k{background:rgb(139 139 255/.14);color:#b4b4ff}.fs.w{background:rgb(242 178 82/.14);color:var(--amber)}.fs.f{background:rgb(255 107 107/.14);color:#ff8f8f}.fs.q{background:#1c1c28;color:#8b8ba0}
+.fd{font-size:11.5px;color:var(--dim);text-align:right}
+.fnote{margin:18px 0 0;font-size:12.5px;color:var(--dim)}
+.opened{align-self:center;display:flex;gap:8px;align-items:center;font-size:12.5px;color:#cfcfe0;padding:6px 12px 6px 6px;border-radius:999px;background:rgb(242 178 82/.08);border:1px solid rgb(242 178 82/.25)}
+.opened .orb{--s:22px}
+.spawn{margin-left:42px;display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);animation:rise .3s ease both}
+.spawn .orb{--s:20px}
+.spawn a,.origin a{color:var(--acc);font-weight:600;text-decoration:none;cursor:pointer}
+.origin{align-self:center;font-size:12.5px;color:var(--mute);padding:6px 12px;border-radius:999px;border:1px solid var(--line)}
+.trx{grid-column:1/-1;padding:4px 0 6px 46px}
+.trx .flowp{max-width:none}
+.tr.click{cursor:pointer}.tr.click:hover{background:#15151f}
+.tr .chev{color:var(--dim);font-size:12px;margin-left:6px}
+.tabbar,.back,.mappr{display:none}
+
+
+.bub .at{display:inline!important}
+@media(max-width:700px){
+  body{padding-bottom:0}
+  .shell{grid-template-columns:1fr}
+  aside{display:none}
+  .top{height:54px;padding:0 14px 0 16px;font-size:16px;color:var(--ink);font-weight:600}
+  .top .live{display:none}
+  .top .tsub{display:none}
+  .mappr{display:inline-flex;margin-left:auto;align-items:center;gap:6px;height:34px;padding:0 10px;border-radius:999px;border:1px solid var(--line);font-size:12.5px;color:#c7c7ff;font-weight:600}
+  .mappr i{width:7px;height:7px;border-radius:50%;background:var(--acc)}
+  .tabbar{display:grid;grid-template-columns:repeat(3,1fr);position:fixed;left:0;right:0;bottom:0;z-index:60;height:calc(66px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:rgb(12 12 19/.9);backdrop-filter:blur(16px);border-top:1px solid var(--line)}
+  .tabbar a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:600;color:var(--dim);text-decoration:none;position:relative}
+  .tabbar a.on{color:#c7c7ff}
+  .tabbar a svg{width:22px;height:22px}
+  .tabbar a .n{position:absolute;top:8px;left:calc(50% + 6px);font-size:10px;font-weight:700;background:var(--amber);color:#1a1205;border-radius:999px;padding:0 6px;line-height:16px}
+  .proto{bottom:auto;top:17px;right:auto;left:50%;transform:translateX(-50%);font-size:9.5px;padding:3px 8px;white-space:nowrap}.proto a{display:none}
+  #toast{top:60px;max-width:calc(100vw - 24px);font-size:13px}
+  .wrap{padding:20px 16px 110px}
+  .greet{font-size:13px}
+  h1{font-size:28px;margin-bottom:20px}
+  .ask{padding:6px 6px 6px 14px;border-radius:16px}.ask .ic:not(.go){display:none}
+  .chips{flex-wrap:nowrap;overflow-x:auto;margin-right:-16px;padding-right:16px}.chips button{flex:none}
+  h2{margin:34px 0 12px;font-size:16px}
+  .card{padding:16px;border-radius:16px}.card h3,.card.lead h3{font-size:16.5px}
+  .who{margin-left:0}
+  .quote{font-size:13.5px}
+  .acts .btn{flex:1}.acts .btn.ghost[data-why]{display:none}.opt{margin:6px 0 0;width:100%}
+  .moving{grid-template-columns:1fr}
+  .stack .row{padding:13px 14px}.stack .row .t{display:none}
+  .chat{grid-template-columns:1fr!important;height:calc(100vh - 54px - 66px)}
+  .chat .threads{display:flex;border:0;padding:8px 10px 20px}
+  .chat.open .threads{display:none}
+  .chat:not(.open) .conv{display:none}
+  .back{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;color:#c7c7ff;font-size:22px;margin-right:-6px}
+  .conv .hd{padding:10px 12px;gap:8px;flex-wrap:nowrap}
+  .tt{min-width:0}.tt b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tt>span .ppl em,.tt>span a{display:none}
+  .holder{padding:4px;border:0;background:none;gap:6px}.holder>div:not(.swap){display:none}.holder .orb{--s:28px}
+  .holder .btn{padding:0 10px;font-size:12px}
+  .menu{right:-4px;width:min(290px,calc(100vw - 24px))}
+  .ttabs{padding:0 14px}
+  .msgs{padding:18px 0 12px}.msgs .in{padding:0 12px;gap:12px}
+  .m{max-width:100%}.m .orb{--s:26px}.m .bub{font-size:14.5px;padding:10px 13px}
+  .incard,.work,.spawn,.m.consult,.hand{margin-left:0}
+  .incard{padding:14px}
+  .composer{width:calc(100% - 20px);margin:0 auto 10px;border-radius:16px}.composer button:not(.go){display:none}
+  .hint{display:none}
+  .brief{width:100%}
+  .flowwrap{padding:16px 12px 30px}
+  .fn{grid-template-columns:auto minmax(0,1fr) auto;padding:9px 10px}.fn .fd{display:none}
+  .fl{padding-left:18px}.fl:not(.root)>li::before,.fl:not(.root)>li::after{left:-11px}.fl:not(.root)>li::after{width:9px}
+  .lwrap{padding:20px 14px 110px}.lhead{gap:16px;margin-bottom:22px}
+  .tally{grid-template-columns:repeat(4,minmax(0,1fr))}.tally div{padding:10px}.tally b{font-size:22px}.tally span{font-size:11px}
+  .sec{display:none}
+  .tr{grid-template-columns:28px minmax(0,1fr)!important;padding:12px}.tr .act,.tr .tag,.tr .ok{grid-column:2;justify-self:start}
+  .trx{padding-left:0}
+  .drawer{padding:22px 16px 60px}
+}
 </style>
 </head>
 <body>
 <div class="shell">
   <aside id="side"></aside>
   <main><div class="top" id="top"></div><div id="view" style="display:contents"></div></main>
+  <nav class="tabbar" id="tabbar"></nav>
 </div>
 <div class="scrim" id="scrim"></div>
 <div class="drawer" id="drawer"></div>
 <div id="toast"><span id="toastMsg"></span><span id="toastLink"></span><button id="toastUndo">Undo</button></div>
-<div class="proto">PROTOTYPE · round 3 · sample data<a href="round2.html">round 2</a><a href="round1.html">round 1</a></div>
+<div class="proto">PROTOTYPE · round 4 · sample data<a href="round3.html">round 3</a><a href="round2.html">round 2</a><a href="round1.html">round 1</a></div>
 
 <script>
 {
@@ -440,7 +540,7 @@ const dateStr=now.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'n
 const clock=()=>new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}).toLowerCase();
 const need=id=>S.needs.find(n=>n.id===id);
 const handled=()=>S.done.length+8;
-const asPill=n=>n.as==='me'?'<span class="pill as">→ As me</span>':n.as==='you'?'<span class="pill you">✎ As you</span>':'';
+const asPill=n=>n.as==='me'?`<span class="pill as">→ As ${AG[n.agent].name}</span>`:n.as==='you'?'<span class="pill you">✎ As you</span>':'';
 const kindPill=n=>n.kind==='choice'?'<span class="pill rev">Review</span>':'<span class="pill">Needs your OK</span>';
 const choices=n=>n.kind==='choice'?`<div class="choices">${n.choices.map((c,j)=>`<label><input type="radio" name="${n.id}-${Math.random().toString(36).slice(2,6)}" ${j===0?'checked':''}><span>${c[0]}<small>${c[1]}</small></span></label>`).join('')}</div>`:'';
 const actions=(n,sm)=>`<div class="acts"><button class="btn pri ${sm?'sm':''}" data-act="ok" data-id="${n.id}">${n.verb}</button><button class="btn ghost ${sm?'sm':''}" data-act="no" data-id="${n.id}">${n.kind==='choice'?'Ask me later':'Decline'}</button>${sm?'':`<button class="btn ghost" data-why="${n.id}">Ask ${AG[n.agent].name} why</button>`}${n.kind==='ok'&&!sm?`<label class="opt"><input type="checkbox" data-earn="${n.id}"> On its own next time</label>`:''}</div>`;
@@ -469,7 +569,7 @@ function top(){
   const busy=Object.values(AG).filter(a=>a.busy).length;
   const t={home:'Home',threads:'Threads',ledger:'Ledger'}[S.route];
   const sub=S.route==='threads'&&thr(S.thread)?`<span class="sep">·</span>${esc(thr(S.thread).title)}`:S.route==='ledger'&&S.laneFilter?`<span class="sep">·</span>${AG[S.laneFilter].name}`:'';
-  return `${t} ${sub}<span class="live"><i></i>5 agents · ${busy} working</span>`;
+  return `${t} <span class="tsub">${sub}</span><span class="live"><i></i>5 agents · ${busy} working</span><button class="mappr" data-open="appr"><i></i>${S.level}</button>`;
 }
 const thr=id=>S.threads.find(t=>t.id===id);
 const taskOf=id=>S.open.find(t=>t.id===id);
@@ -506,6 +606,57 @@ function home(){
   </div>`;
 }
 
+/* ================================================================== ROUND 4 additions: agent-opened thread, flows, naming */
+const asL=d=>d.as==='As me'?'As '+AG[d.agent].name:d.as;
+const taskName=t=>`“${t.g.length>44?t.g.slice(0,44)+'…':t.g}”`;
+S.needs.push({id:'n5',kind:'choice',as:'',agent:'moss',ago:'25m ago',title:'Lakeside never replied. Book one of the two gutter quotes?',why:'Moss opened a thread for this because it needs your call.',choices:[['Clearline Gutters, $640','Can start Dec 9 · 4.8★ from 210 reviews'],['Summit Exteriors, $780','Can start Dec 5 · includes guards · 4.9★ from 88 reviews']],verb:'Book this one',past:'Booked the gutter cleaning',lane:[15.9,16.5],explain:'Lakeside hasn’t answered in three days, even after a follow-up. Rather than wait past Friday, I’d book one of the two we have. Both are under your $1,000 rule, but booking is a commitment, so it’s yours.'});
+S.threads.splice(1,0,{id:'th-lakeside',title:'Lakeside never replied: book a gutter quote?',holder:'moss',people:['moss'],task:'t199',opened:'moss',msgs:[
+  {k:'day',t:'Today'},
+  {k:'opened',a:'moss',x:'Moss opened this thread to ask you something.'},
+  {k:'m',a:'moss',t:'4:12 pm',x:'Lakeside hasn’t replied in three days, even after a follow-up. I have two quotes in hand. Want me to book one so the gutters are done before the freeze?'},
+  {k:'card',id:'n5'}]});
+const FLOWS={
+  'th-sale':[{a:'juno',k:'task',g:'Plan the holiday sale',st:'done',res:'Two options to choose from: 20% or 25% off',dur:'2h 10m',kids:[
+      {a:'penny',k:'q',g:'Margin at 20% vs 25% off?',st:'answered',res:'$14.10 vs $11.60 a print. Stay at 20%.',dur:'14m'},
+      {a:'juno',k:'task',g:'Rewrite 18 listings',st:'working',res:'11 of 18 done',dur:'5h 02m',kids:[
+        {a:'penny',k:'q',g:'Does the sale change the Q4 tax estimate?',st:'waiting',res:'Waiting on the listing rewrite',dur:''}]}]},
+    {a:'you',k:'you',g:'Pick the discount',st:'waiting',res:'Penny recommends 20%',dur:''}],
+  'th-paper':[{a:'pepper',k:'task',g:'Route your request',st:'done',res:'Research is Wren’s area. Handed over.',dur:'1m',kids:[
+      {a:'wren',k:'task',g:'Literature notes: 2026 agent memory',st:'working',res:'4 of 6 papers read',dur:'1h 02m',kids:[
+        {a:'wren',k:'task',g:'Tidy the research store',st:'done',res:'2 duplicates merged, 1 conflict raised',dur:'1h 24m'},
+        {a:'you',k:'you',g:'Pick the real workshop deadline',st:'waiting',res:'Dec 12 or Dec 15',dur:'',need:'n3'}]}]}],
+  'th-lakeside':[{a:'moss',k:'task',g:'Gutter quotes from 3 companies',st:'working',res:'2 of 3 in',dur:'3d',kids:[
+      {a:'moss',k:'task',g:'Ask Clearline for a quote',st:'done',res:'$640, can start Dec 9',dur:'6h'},
+      {a:'moss',k:'task',g:'Ask Summit for a quote',st:'done',res:'$780 with guards, can start Dec 5',dur:'1d'},
+      {a:'moss',k:'task',g:'Ask Lakeside for a quote',st:'failed',res:'No reply in 3 days, followed up once',dur:'3d'},
+      {a:'penny',k:'q',g:'Is $780 inside the home budget for December?',st:'answered',res:'Yes. $1,150 left this month.',dur:'4m'},
+      {a:'you',k:'you',g:'Choose who to book',st:'waiting',res:'Clearline $640 or Summit $780',dur:'',need:'n5'}]}]
+};
+S.threads.forEach(t=>{t.flow=FLOWS[t.id]||(()=>{
+  const n=S.needs.find(n=>t.msgs.some(m=>m.k==='card'&&m.id===n.id));const tk=t.task&&S.open.find(o=>o.id===t.task);
+  const root={a:t.holder,k:'task',g:tk?tk.g:t.title,st:tk?(tk.kind==='run'?'working':'waiting'):'done',res:tk?tk.s:'Done',dur:'',kids:[]};
+  if(n)root.kids.push({a:'you',k:'you',g:strip(n.title),st:'waiting',res:'Waiting on your OK',dur:'',need:n.id});
+  return [root];})()});
+function settleFlow(threadId,needId,ok){
+  const T=thr(threadId);if(!T)return;
+  const walk=ns=>ns.forEach(x=>{if(x.k==='you'&&x.st==='waiting'&&(!x.need||x.need===needId)){x.st=ok?'done':'declined';x.res=ok?'You approved':'You declined'}if(x.kids)walk(x.kids)});
+  walk(T.flow);
+}
+const FST={done:['Done','d'],working:['Working','k'],answered:['Answered','d'],waiting:['Waiting','w'],failed:['Failed','f'],declined:['Declined','q']};
+function flowHTML(nodes,depth=0){
+  return `<ul class="fl ${depth?'':'root'}">${nodes.map(x=>`<li><div class="fn ${x.st}">
+    <span class="fa">${x.k==='you'?'<span class="you">You</span>':orb(x.a,24,false)}</span>
+    <div class="fb"><b>${x.k==='q'?'<span class="qm">?</span>':''}${esc(x.g)}</b><span>${x.k==='you'?'':AG[x.a].name+' · '}${esc(x.res)}</span></div>
+    <span class="fs ${FST[x.st][1]}">${FST[x.st][0]}</span>${x.dur?`<span class="fd mono">${x.dur}</span>`:'<span class="fd"></span>'}
+    </div>${x.kids&&x.kids.length?flowHTML(x.kids,depth+1):''}</li>`).join('')}</ul>`;
+}
+function flowDepth(ns,d=1){return Math.max(d,...ns.map(x=>x.kids&&x.kids.length?flowDepth(x.kids,d+1):d))}
+function flowPanel(T){
+  const count=ns=>ns.reduce((a,x)=>a+1+(x.kids?count(x.kids):0),0);
+  return `<div class="flowp"><div class="fhd"><b>How this work flowed</b><span>${count(T.flow)} steps · ${flowDepth(T.flow)} deep (cap 3) · from the Ledger</span></div>${flowHTML(T.flow)}
+  <p class="fnote">Each step is a ledger task. Questions between agents (marked ?) are tasks too, with no thread of their own. Open a step to see its detail.</p></div>`;
+}
+
 /* ================================================================== THREADS */
 S.needs.forEach(n=>{const t=S.threads.find(t=>t.msgs.some(m=>m.k==='card'&&m.id===n.id));n.thread=t&&t.id});
 S.open.forEach(o=>{const t=S.threads.find(t=>t.task===o.id);o.thread=t&&t.id});
@@ -517,6 +668,9 @@ function msg(m){
   if(m.k==='typing')return `<div class="m">${orb(m.a,30,false)}<div><p class="nm">${AG[m.a].name}</p><div class="bub typing"><i></i><i></i><i></i></div></div></div>`;
   if(m.k==='handoff')return `<div class="ho"><span class="ln"></span><span class="hoc">${m.by==='you'?'You':AG[m.from].name} handed this thread to ${orb(m.to,20,false)}<b>${AG[m.to].name}</b></span><span class="ln"></span></div>
     <details class="brief"><summary><span>Brief for ${AG[m.to].name}</span><em>${m.n} message${m.n===1?'':'s'} before this · full thread on request</em></summary><p>${esc(m.brief)}</p></details>`;
+  if(m.k==='opened')return `<div class="opened">${orb(m.a,22,false)}${esc(m.x)}</div>`;
+  if(m.k==='spawn')return `<div class="spawn">${orb(m.a,20,false)}${AG[m.a].name} opened a thread for this: <a data-open-thread="${m.to}">${esc(m.title)} →</a></div>`;
+  if(m.k==='origin')return `<div class="origin">Opened by ${AG[m.a].name} from <a data-open-thread="${m.from}">${esc(m.title)}</a></div>`;
   if(m.k==='work')return `<div class="work"><span class="sp"></span>${m.x}<span class="mono">· ${m.n}</span></div>`;
   if(m.k==='sys')return `<div class="sys"><i></i>${esc(m.x)}</div>`;
   if(m.k==='card'){const n=need(m.id);if(!n)return '';return `<div class="incard" data-card="${n.id}"><div class="meta">${kindPill(n)}${asPill(n)}<span class="ago">${n.ago}</span><span class="who">${orb(n.agent,22,false)}${AG[n.agent].name}</span></div><h3>${n.title}</h3><p class="why">${n.why}</p>${choices(n)}${actions(n,true)}</div>`}
@@ -529,22 +683,23 @@ function threads(){
   const groups=['wait','work','quiet'].map(g=>[g,list.filter(x=>tstatus(x)===g)]).filter(g=>g[1].length);
   const tk=t.task&&taskOf(t.task);
   const h=AG[t.holder];
-  return `<div class="chat view">
+  return `<div class="chat view ${S.mOpen?'open':''}">
     <div class="threads">
       ${S.tfilter?`<div class="tf">Threads with ${AG[S.tfilter].name} <button data-tfilter="">Show all</button></div>`:''}
       ${groups.map(([g,xs])=>`<h4>${STL[g][0]} <span>${xs.length}</span></h4>${xs.map(x=>`<button class="tl ${x.id===t.id?'on':''}" data-thread="${x.id}">${orb(x.holder,30)}<div><b>${esc(x.title)}</b><span>${AG[x.holder].name} · ${esc(lastLine(x))}</span></div></button>`).join('')}`).join('')}
     </div>
     <div class="conv">
       <div class="hd">
-        <div class="tt"><b>${esc(t.title)}</b><span><span class="st ${STL[tstatus(t)][1]}">${STL[tstatus(t)][0]}</span>${tk?`<a href="#ledger" data-agent="${tk.agent}" data-to="ledger">ledger #${tk.id.slice(1)}</a>`:''}${t.people.length>1?`<span class="ppl">${t.people.map(p=>orb(p,20,false)).join('')}<em>${t.people.length} have held it</em></span>`:''}</span></div>
+        <button class="back" data-back aria-label="All threads">‹</button><div class="tt"><b>${esc(t.title)}</b><span><span class="st ${STL[tstatus(t)][1]}">${STL[tstatus(t)][0]}</span>${tk?`<a href="#ledger" data-agent="${tk.agent}" data-to="ledger" title="Ledger #${tk.id.slice(1)}">On the Ledger: ${esc(tk.g.length>30?tk.g.slice(0,30)+'…':tk.g)}</a>`:''}${t.people.length>1?`<span class="ppl">${t.people.map(p=>orb(p,20,false)).join('')}<em>${t.people.length} have held it</em></span>`:''}</span></div>
         <div class="holder"><span class="hl">Held by</span>${orb(t.holder,30)}<div><b>${h.name}</b><small>${h.area}</small></div>
           <div class="swap"><button class="btn ghost sm" data-swapmenu aria-expanded="${S.swapOpen}">Hand to… ▾</button>
           ${S.swapOpen?`<div class="menu" role="menu"><p>Who should hold this thread?</p>${Object.keys(AG).filter(a=>a!==t.holder).map(a=>`<button role="menuitem" data-swap="${a}">${orb(a,26,false)}<span><b>${AG[a].name}</b><small>${AG[a].area}</small></span></button>`).join('')}<p class="fine">They get a short brief and can read the whole thread.</p></div>`:''}</div>
         </div>
       </div>
-      <div class="msgs" id="msgs"><div class="in">${t.msgs.map(msg).join('')}</div></div>
+      <div class="ttabs"><button data-tab="conv" class="${S.tab!=='flow'?'on':''}">Conversation</button><button data-tab="flow" class="${S.tab==='flow'?'on':''}">Flow<em>${(function c(ns){return ns.reduce((a,x)=>a+1+(x.kids?c(x.kids):0),0)})(t.flow)} steps</em></button></div>
+      ${S.tab==='flow'?`<div class="flowwrap">${flowPanel(t)}</div>`:`<div class="msgs" id="msgs"><div class="in">${t.msgs.map(msg).join('')}</div></div>
       <form class="composer" data-compose><span class="to">@${h.name}</span><input name="q" placeholder="Message ${h.name}, or @ someone for a quick answer" aria-label="Message" autocomplete="off"><button type="button" aria-label="Talk">${sv(IC.mic)}</button><button class="go" aria-label="Send">${sv(IC.arrow)}</button></form>
-      <p class="hint">${h.name} holds this thread. Ask about another agent’s area and ${h.name} hands it over; @mention someone for a quick answer that doesn’t move the thread.</p>
+      <p class="hint">${h.name} holds this thread. Ask about another agent’s area and ${h.name} hands it over; @mention someone for a quick answer that doesn’t move the thread.</p>`}
     </div>
   </div>`;
 }
@@ -566,8 +721,8 @@ function ledger(){
   const show=x=>!f||x.agent===f;
   const needRows=S.needs.filter(show).map(n=>`<div class="tr" data-card="${n.id}">${orb(n.agent,28,false)}<div class="g"><b>${n.title}</b><span class="w">${strip(n.why).replace('It waited because ','Waiting because ')}</span></div><div class="chain">${orb(n.agent,18,false)}${AG[n.agent].name} → you · <a class="lk" data-open-thread="${n.thread}">thread</a></div><span class="due">${n.ago}</span><div class="act"><button class="btn ghost sm" data-act="no" data-id="${n.id}">${n.kind==='choice'?'Later':'Decline'}</button><button class="btn pri sm" data-act="ok" data-id="${n.id}">${n.verb}</button></div></div>`).join('');
   const tagCls={run:'run',wait:'wait',blk:'blk2'};
-  const openRows=S.open.filter(show).map(t=>`<div class="tr ${t.fresh?'new':''}">${orb(t.agent,28)}<div class="g"><b>${esc(t.g)}</b><span><span data-st="${t.id}">${esc(t.s)}</span>${t.thread?` · <a class="lk" data-open-thread="${t.thread}">Open thread</a>`:''}</span></div><div class="chain">${t.from?`${orb(t.from,18,false)}${AG[t.from].name} → ${orb(t.agent,18,false)}${AG[t.agent].name}`:`${orb(t.agent,18,false)}${AG[t.agent].name}`}</div><span class="due">${t.due}</span><span class="tag ${tagCls[t.kind]}">${esc(t.tag)}</span></div>`).join('');
-  const doneRows=S.done.filter(show).map(d=>`<div class="tr done">${orb(d.agent,28,false)}<div class="g"><b>${esc(d.title)}</b><span>${d.as}</span></div><div class="chain">${orb(d.agent,18,false)}${AG[d.agent].name}</div><span class="due">${d.t}</span><span class="ok" style="justify-self:end">Done</span></div>`).join('');
+  const openRows=S.open.filter(show).map(t=>`<div class="tr ${t.fresh?'new':''} ${t.thread?'click':''}" ${t.thread?`data-lx="${t.id}"`:''}>${orb(t.agent,28)}<div class="g"><b>${esc(t.g)}</b><span><span data-st="${t.id}">${esc(t.s)}</span>${t.thread?` · <a class="lk" data-open-thread="${t.thread}">Open thread</a>`:''}</span></div><div class="chain">${t.from?`${orb(t.from,18,false)}${AG[t.from].name} → ${orb(t.agent,18,false)}${AG[t.agent].name}`:`${orb(t.agent,18,false)}${AG[t.agent].name}`}</div><span class="due">${t.due}</span><span class="tag ${tagCls[t.kind]}">${esc(t.tag)}${t.thread?`<span class="chev">${S.lx===t.id?'▴':'▾'}</span>`:''}</span></div>${S.lx===t.id&&thr(t.thread)?`<div class="trx">${flowPanel(thr(t.thread))}</div>`:''}`).join('');
+  const doneRows=S.done.filter(show).map(d=>`<div class="tr done">${orb(d.agent,28,false)}<div class="g"><b>${esc(d.title)}</b><span>${asL(d)}</span></div><div class="chain">${orb(d.agent,18,false)}${AG[d.agent].name}</div><span class="due">${d.t}</span><span class="ok" style="justify-self:end">Done</span></div>`).join('');
   return `<div class="lwrap view">
     <div class="lhead"><div><p class="greet">${dateStr}</p><h1>${k?`<span class="hi">${NUM[k]} on your desk.</span> The rest is moving.`:`<span class="hi">A clear desk.</span> The rest is moving.`}</h1></div>
       <div class="tally"><div><b>${k}</b><span>Need you</span></div><div><b>${S.open.filter(t=>t.kind==='run').length}</b><span>Working</span></div><div><b>${S.open.filter(t=>t.kind!=='run').length}</b><span>Waiting</span></div><div><b>${handled()}</b><span>Done today</span></div></div></div>
@@ -605,6 +760,8 @@ function render(keepScroll){
   const y=scrollY,same=lastRoute===S.route;lastRoute=S.route;
   document.getElementById('side').innerHTML=side();
   document.getElementById('top').innerHTML=top();
+  const k=S.needs.length,w=S.threads.filter(t=>tstatus(t)==='wait').length;
+  document.getElementById('tabbar').innerHTML=`<a href="#home" class="${S.route==='home'?'on':''}">${sv(IC.home)}Home${k?`<span class="n">${k}</span>`:''}</a><a href="#threads" data-mlist class="${S.route==='threads'?'on':''}">${sv(IC.chat)}Threads${w?`<span class="n">${w}</span>`:''}</a><a href="#ledger" class="${S.route==='ledger'?'on':''}">${sv(IC.ledger)}Ledger</a>`;
   document.getElementById('view').innerHTML=VIEWS[S.route]();
   if(same){const v=document.querySelector('#view .view');if(v)v.style.animation='none'}
   if(S.route==='threads')scrollMsgs();
@@ -644,7 +801,7 @@ function decide(id,ok){
     let d=null,e=null;const sys={k:'sys',x:(ok?'You approved: ':'You declined: ')+strip(n.title)};
     if(ok){d={agent:n.agent,t:clock(),title:n.past,as:n.as==='you'?'Sent as you':'As me',lane:n.lane,fresh:true};S.done.unshift(d)}
     if(ok&&earn){e={t:strip(n.title).replace(/\(.*\)|“.*”|#\d+/g,'').trim(),a:n.agent,s:'allowed today'};S.earned.unshift(e)}
-    const T=thr(n.thread);if(T)T.msgs.push(sys);
+    const T=thr(n.thread);if(T)T.msgs.push(sys);settleFlow(n.thread,id,ok);
     render(true);
     showToast(ok?(n.past+(e?' · it can do this on its own next time':'')):`Declined. ${AG[n.agent].name} won’t do it.`,()=>{
       S.needs.splice(idx,0,n);if(d)S.done.splice(S.done.indexOf(d),1);if(e)S.earned.splice(S.earned.indexOf(e),1);
@@ -663,6 +820,7 @@ function startTask(owner,g,from,threadId){
     document.querySelectorAll(`[data-pct="${id}"]`).forEach(el=>el.style.width=task.pct+'%');document.querySelectorAll(`[data-st="${id}"]`).forEach(el=>el.textContent=task.s);if(p>=92)clearInterval(tick)},2600);
   return task;
 }
+function addFlow(T,node){if(!T.flow||!T.flow.length){T.flow=[node];return}const root=T.flow[0];(root.kids=root.kids||[]).push(node)}
 function handTo(T,to,by,brief){
   const from=T.holder;
   T.msgs.push({k:'handoff',from,to,by,n:T.msgs.filter(m=>m.k==='m'||m.k==='me'||m.k==='consult').length,brief});
@@ -679,8 +837,24 @@ function send(text,threadId){
     T.msgs.splice(T.msgs.indexOf(typing),1);
     const g=gistOf(text);
     if(mention&&mention!==T.holder){
-      T.msgs.push({k:'consult',a:mention,x:`Quick answer from me: yes, I can take care of that, and I’ve noted it. ${AG[T.holder].name} still holds this thread.`});
-      render(S.route!=='threads');return;
+      const M=AG[mention];
+      if(/\?\s*$/.test(text)){
+        T.msgs.push({k:'consult',a:mention,x:`I read the thread before answering. Short version: yes, that works from my side. ${AG[T.holder].name} still holds this thread.`});
+        addFlow(T,{a:mention,k:'q',g:g+'?',st:'answered',res:'Answered inline',dur:'1m'});
+        render(S.route!=='threads');return;
+      }
+      const id='th-n'+(++S.tseq),title=g.length>48?g.slice(0,48)+'…':g;
+      const task=startTask(mention,g,T.holder,id);
+      S.threads.unshift({id,title,holder:mention,people:[mention],task:task.id,flow:[{a:mention,k:'task',g,st:'working',res:'Just started',dur:''}],msgs:[{k:'day',t:'Today'},
+        {k:'origin',a:mention,from:T.id,title:T.title},
+        {k:'handoff',from:T.holder,to:mention,by:'agent',n:T.msgs.length,brief:`${g}. Jeff asked in “${T.title}”. ${M.name} can read that thread.`},
+        {k:'m',a:mention,t:clock(),x:`This is more than a quick answer, so I opened its own thread to keep “${T.title}” clean. I’m on it. It’s on the Ledger as <a class="lk" href="#ledger">${taskName(task)}</a>.`},
+        {k:'work',a:mention,x:`${M.name} is on it`,n:'just started'}]});
+      T.msgs.push({k:'spawn',a:mention,to:id,title});
+      addFlow(T,{a:mention,k:'task',g,st:'working',res:'In its own thread',dur:''});
+      render(S.route!=='threads');
+      showToast(`${M.name} opened “${title.length>34?title.slice(0,34)+'…':title}”`,null,`<a data-open-thread="${id}">Open it</a>`);
+      return;
     }
     const score=k=>AG[k].kw?(text.match(new RegExp(AG[k].kw.source,'gi'))||[]).length:0;
     const best=Object.keys(AG).sort((a,b)=>score(b)-score(a))[0];
@@ -690,14 +864,16 @@ function send(text,threadId){
       T.msgs.push({k:'m',a:from,t:clock(),x:`That’s ${AG[owner].area.toLowerCase()}, which is ${AG[owner].name}’s area. Passing this thread to ${AG[owner].name}.`});
       handTo(T,owner,'agent',`${g}. Asked by Jeff ${from==='pepper'&&T.msgs.length<6?'as a new thread':'in “'+T.title+'”'}.`);
       const task=startTask(owner,g,from,T.id);if(!T.task)T.task=task.id;
-      T.msgs.push({k:'m',a:owner,t:clock(),x:`Got it. I’ve read ${AG[from].name}’s brief and I’m on it. It’s on the Ledger as #${task.id.slice(1)}.`});
+      addFlow(T,{a:owner,k:'task',g,st:'working',res:`Handed over by ${AG[from].name}`,dur:''});
+      T.msgs.push({k:'m',a:owner,t:clock(),x:`Got it. I’ve read ${AG[from].name}’s brief and I’m on it. It’s on the Ledger as <a class="lk" href="#ledger">${taskName(task)}</a>.`});
       T.msgs.push({k:'work',a:owner,x:`${AG[owner].name} is on it`,n:'just started'});
       render(S.route!=='threads');
       showToast(`${AG[from].name} handed “${T.title.length>34?T.title.slice(0,34)+'…':T.title}” to ${AG[owner].name}`,null,'<a href="#ledger">See it on the Ledger</a>');
       return;
     }
     const task=startTask(T.holder,g,'',T.id);if(!T.task)T.task=task.id;
-    T.msgs.push({k:'m',a:T.holder,t:clock(),x:T.holder==='pepper'&&T.msgs.length<5?'Nobody owns that area yet, so I’ll hold this thread and do it myself. It’s on the Ledger under my name.':`On it. I’ve put it on the Ledger as #${task.id.slice(1)}.`});
+    addFlow(T,{a:T.holder,k:'task',g,st:'working',res:'Just started',dur:''});
+    T.msgs.push({k:'m',a:T.holder,t:clock(),x:T.holder==='pepper'&&T.msgs.length<5?'Nobody owns that area yet, so I’ll hold this thread and do it myself. It’s on the Ledger under my name.':`On it. It’s on the Ledger as <a class="lk" href="#ledger">${taskName(task)}</a>.`});
     T.msgs.push({k:'work',a:T.holder,x:`${AG[T.holder].name} is working`,n:'just started'});
     render(S.route!=='threads');
   },1100);
@@ -705,7 +881,7 @@ function send(text,threadId){
 function newThread(text){
   const id='th-n'+(++S.tseq);
   const title=text?gistOf(text):'New thread';
-  S.threads.unshift({id,title:title.length>48?title.slice(0,48)+'…':title,holder:'pepper',people:['pepper'],task:null,msgs:[{k:'day',t:'Today'}].concat(text?[]:[{k:'m',a:'pepper',t:clock(),x:'What’s this thread about? Tell me, and I’ll hold it or hand it to whoever owns it.'}])});
+  S.threads.unshift({id,title:title.length>48?title.slice(0,48)+'…':title,holder:'pepper',people:['pepper'],task:null,flow:[],msgs:[{k:'day',t:'Today'}].concat(text?[]:[{k:'m',a:'pepper',t:clock(),x:'What’s this thread about? Tell me, and I’ll hold it or hand it to whoever owns it.'}])});
   S.thread=id;S.tfilter=null;
   return id;
 }
@@ -724,13 +900,17 @@ document.addEventListener('click',e=>{
   const act=e.target.closest('[data-act]');if(act)return decide(act.dataset.id,act.dataset.act==='ok');
   const why=e.target.closest('[data-why]');if(why){const n=need(why.dataset.why);const T=thr(n.thread);S.thread=T.id;
     T.msgs.push({k:'me',x:'Why did this one wait?'},n.agent===T.holder?{k:'m',a:n.agent,t:clock(),x:n.explain}:{k:'consult',a:n.agent,x:n.explain});go('threads');render();return}
-  const ot=e.target.closest('[data-open-thread]');if(ot){e.preventDefault();S.thread=ot.dataset.openThread;S.tfilter=null;go('threads');render();return}
+  const ot=e.target.closest('[data-open-thread]');if(ot){e.preventDefault();S.thread=ot.dataset.openThread;S.tfilter=null;S.mOpen=true;S.tab='conv';toast.classList.remove('on');go('threads');render();return}
+  const tb=e.target.closest('[data-tab]');if(tb){S.tab=tb.dataset.tab;render();return}
+  const bk=e.target.closest('[data-back]');if(bk){S.mOpen=false;render();return}
+  if(e.target.closest('[data-mlist]'))S.mOpen=false;
+  const lx=e.target.closest('[data-lx]');if(lx&&!e.target.closest('a,button')){S.lx=S.lx===lx.dataset.lx?null:lx.dataset.lx;render(true);return}
   const sm=e.target.closest('[data-swapmenu]');if(sm){S.swapOpen=!S.swapOpen;render(true);return}
   const sw=e.target.closest('[data-swap]');if(sw)return swapTo(sw.dataset.swap);
-  const nt=e.target.closest('[data-newthread]');if(nt){newThread('');go('threads');render();setTimeout(()=>document.querySelector('.composer input')?.focus(),50);return}
-  const sug=e.target.closest('[data-suggest]');if(sug){const id=newThread(sug.dataset.suggest);go('threads');setTimeout(()=>send(sug.dataset.suggest,id),250);return}
+  const nt=e.target.closest('[data-newthread]');if(nt){newThread('');S.mOpen=true;S.tab='conv';go('threads');render();setTimeout(()=>document.querySelector('.composer input')?.focus(),50);return}
+  const sug=e.target.closest('[data-suggest]');if(sug){const id=newThread(sug.dataset.suggest);S.mOpen=true;S.tab='conv';go('threads');setTimeout(()=>send(sug.dataset.suggest,id),250);return}
   const tf=e.target.closest('[data-tfilter]');if(tf){S.tfilter=tf.dataset.tfilter||null;render();return}
-  const th=e.target.closest('[data-thread]');if(th){S.thread=th.dataset.thread;S.swapOpen=false;go('threads');render();return}
+  const th=e.target.closest('[data-thread]');if(th){if(S.thread!==th.dataset.thread)S.tab='conv';S.thread=th.dataset.thread;S.swapOpen=false;S.mOpen=true;go('threads');render();return}
   const fl=e.target.closest('[data-filter]');if(fl){S.laneFilter=S.laneFilter===fl.dataset.filter?null:fl.dataset.filter;render(true);return}
   const ag=e.target.closest('[data-agent]');if(ag){e.preventDefault();const id=ag.dataset.agent;
     if(ag.dataset.to==='ledger'||S.route==='ledger'){S.laneFilter=id;go('ledger');render()}else{S.tfilter=S.tfilter===id?null:id;S.thread=null;go('threads');render()}return}
@@ -738,7 +918,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('submit',e=>{
   e.preventDefault();
   const q=e.target.q.value;
-  if(e.target.matches('[data-ask]')){if(!q.trim())return;const id=newThread(q);go('threads');setTimeout(()=>send(q,id),200);return}
+  if(e.target.matches('[data-ask]')){if(!q.trim())return;const id=newThread(q);S.mOpen=true;S.tab='conv';go('threads');setTimeout(()=>send(q,id),200);return}
   if(e.target.matches('[data-compose]')){send(q,S.thread);e.target.q.value=''}
 });
 addEventListener('keydown',e=>{if(e.key==='Escape'&&S.swapOpen){S.swapOpen=false;render(true)}});
