@@ -1,0 +1,67 @@
+[0:00] Clone your executive.
+[0:03] Open Executive gives your company its own AI executive.
+[0:07] It reads your email, calendar, documents, and goals,
+[0:11] works out what matters, and gets it moving.
+[0:15] Your brief reaches you where you prefer.
+[0:18] Email, Slack, Telegram, or here on home.
+[0:22] It shows what needs you, like a step waiting for your yes,
+[0:25] and what it has done for you.
+[0:30] With As Me On, it acts in its own name, without being asked.
+[0:37] It follows up, books meetings, starts workflows, and updates your files.
+[0:47] Overnight, it booked the weekly plant review, followed up with Lina,
+[0:51] updated the supplier sheet, and answered a customer.
+[0:54] It's all underdone for you.
+[0:57] With As You On, it reads your incoming email and writes the replies that need you,
+[1:02] in your own words, from your own mailbox.
+[1:05] Sure, simple replies go on their own.
+[1:08] Anything about money, or anything it isn't sure of, waits for you.
+[1:12] Approvals decides what goes on its own and what comes to you first, as an approve card.
+[1:18] It's one setting, for everything it does as you and as me.
+[1:25] Pick a level on the delegate page.
+[1:27] Careful asks first, before almost anything.
+[1:30] Balanced goes ahead with your team and the people in people,
+[1:33] and asks before it reaches anyone else.
+[1:36] Hands off just does it.
+[1:38] And your rules can make one kind of thing always wait, or let it go on its own.
+[1:45] Behind one voice are specialists in strategy, finance, marketing, legal, people, and more.
+[1:51] A question goes to the ones it needs, and you get one answer.
+[1:56] Say a competitor just cut prices.
+[2:00] Ask in plain words.
+[2:05] It weighs margin, positioning, and demand,
+[2:08] and comes back with a recommendation and the numbers behind it.
+[2:14] Those specialists are your agent counsel in settings under Advanced.
+[2:26] Quality makes every agent fast, balanced, or thorough.
+[2:29] Any agent can take your own instructions, like always show the five-year cost.
+[2:34] And under Advanced, you choose each agent's model and deep reasoning.
+[2:39] Ask from the web, email, Slack, Google Chat, Telegram, or Discord.
+[2:45] It's the same executive with the same memory in each one.
+[2:50] Every conversation is kept under Chats.
+[2:53] Open an old one and pick up where you left off with all of its context.
+[3:00] Add your team on People, under Company.
+[3:03] It knows each person's role, how to reach them, and what they can approve.
+[3:07] Contacts outside the team it keeps up to date from your email.
+[3:11] When something needs a yes, it goes to the person whose approval range covers it.
+[3:16] A $48,000 fee goes to Jordan, not to Sam.
+[3:21] Departments group the work.
+[3:23] Each has a mission, a head, goals, and its own approvals level.
+[3:27] You can see at a glance which goals are at risk.
+[3:31] Open one.
+[3:33] Finance has its mission, Sam as its head, its budget, and a Monday check-in.
+[3:39] The finance specialist works toward its goals.
+[3:42] Your executive can also run a department itself.
+[3:46] People ask it for things by email or chat.
+[3:49] It plans each week toward the goals, works through the plan, and reports to the department's head.
+[3:55] It keeps watch on competitors, prices, suppliers, and new rules, and researches what's worth watching.
+[4:10] On the watch list, what it's sure about is added on its own, and the rest is suggested for your yes.
+[4:17] When something urgent happens, it reaches you on your preferred channel, here in Slack, with what changed and a suggested next step.
+[4:25] Reply there, and it gets to work.
+[4:28] Describe a recurring job in one sentence.
+[4:31] It turns it into a workflow with a schedule and steps, and delivers spreadsheets, Word documents, web pages, and Google Docs.
+[4:44] You stay in charge.
+[4:46] You choose how far it goes and what always waits for your yes.
+[4:49] Private notes stay private.
+[4:51] Every step is in the audit log, and one switch pauses everything.
+[4:58] OpenExecutive is open source.
+[5:00] Clone the repo and run it with Claude through OpenRouter or on your own local models with Olama or LM Studio.
+[5:07] The quick start has the details, and if you build something useful, contribute it back.
+[5:12] Pull requests are welcome.

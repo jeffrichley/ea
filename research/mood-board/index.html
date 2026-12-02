@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ea mood board</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working reference sheet, plain and exact, for one reader deciding a look.
+   IDEA: a designer's contact sheet: frames pinned in rows, each with a grease-pencil note.
+   PICTURE: the screenshots are the picture; the first frame fills the first screen.
+   COLOUR and TYPE: aluminium ground, black ink, one orange pointer for "take this"; Geist.
+   LAYOUT: three bands (talk, team, board), each a grid of frames with notes under them. */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#fff,#1d1f22);--ink:light-dark(#0c0c0d,#ecedef);--mute:light-dark(#5b5e64,#9a9ea6);--line:light-dark(#d3d5d9,#2c2f34);--acc:#ff4f00}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px);max-width:1340px;margin:0 auto}
+header.band{padding-bottom:8px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 12px;font-weight:700;text-wrap:balance}
+h2{font-size:26px;line-height:1.15;margin:0 0 6px;font-weight:700;text-wrap:balance}
+.lede{max-width:68ch;color:var(--mute);margin:0}
+.sec-p{max-width:70ch;color:var(--mute);margin:0 0 22px}
+nav.scroll{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap}
+nav a{flex:none;padding:10px 14px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;font-weight:500;font-size:15px;min-height:44px;display:inline-flex;align-items:center}
+nav a:hover,nav a:focus-visible{border-color:var(--acc);outline:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:22px}
+.wide{grid-column:1/-1}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+figure button{all:unset;cursor:zoom-in;display:block;background:#0b0b0c;line-height:0}
+figure button:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
+figure img{width:100%;height:auto;display:block}
+figcaption{padding:16px 18px 18px;display:grid;gap:8px}
+.name{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
+.name b{font-size:18px}
+.name a{color:var(--mute);font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.take{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.take li{padding-left:18px;position:relative}
+.take li::before{content:"";position:absolute;left:0;top:.6em;width:8px;height:8px;border-radius:50%;background:var(--acc)}
+.skip{color:var(--mute);font-size:15px;margin:0}
+.sum{background:var(--ink);color:var(--bg)}
+.sum .band{padding-block:clamp(28px,4vw,48px)}
+.sum h2{color:var(--bg)}
+.sum ol{margin:12px 0 0;padding-left:22px;display:grid;gap:8px;max-width:76ch}
+.sum li::marker{color:var(--acc);font-weight:700}
+footer{color:var(--mute);font-size:14px}
+dialog{border:0;padding:0;background:transparent;max-width:96vw;max-height:94vh}
+dialog::backdrop{background:rgb(0 0 0/.82)}
+dialog img{max-width:96vw;max-height:88vh;display:block;border-radius:8px}
+dialog p{color:#fff;margin:8px 0 0;font-size:14px;text-align:center}
+@media(prefers-reduced-motion:no-preference){figure{transition:transform .2s}figure:hover{transform:translateY(-2px)}}
+@media(max-width:600px){.name b{font-size:17px}}
+</style>
+</head>
+<body>
+<header class="band">
+<h1>How talking to ea could look: Open Executive leads, Krafty second</h1>
+<p class="lede">Collected for the interface prototype ticket. Open Executive frames come from Jeff's screenshots and its demo video; the rest come from each app's own site or README. The orange dots mark what's worth taking for ea. Click any frame to enlarge it.</p>
+<nav class="scroll" aria-label="Sections"><a href="#oe">Open Executive</a><a href="#oe-how">How OE works</a><a href="#talk">Talk anywhere</a><a href="#team">A team you message</a><a href="#board">The ledger as a board</a><a href="#takeaways">Takeaways</a></nav>
+</header>
+
+<main id="app"></main>
+
+<section class="band" id="oe-how"><h2>How Open Executive does it, from its repo</h2>
+<p class="sec-p">From the README, the architecture doc and the in-app user guide (github.com/ForeactLabs/OpenExecutive, Apache 2.0). These are the parts worth borrowing.</p>
+<div class="grid">
+<figure><figcaption><div class="name"><b>One voice, hidden specialists</b></div><ul class="take"><li>The Executive is the only agent you see. It calls specialists through a <code>consult_specialist</code> tool, several in parallel, and blends their answers into one.</li><li>ea differs here: its agents own areas and have their own memory, but the principal can still talk to just the Assistant.</li></ul></figcaption></figure>
+<figure><figcaption><div class="name"><b>Home is three sections</b></div><ul class="take"><li><b>For you</b> (what's waiting on you), <b>What I'm doing</b> (follow-ups, done in the last day), <b>Ideas</b> (what it could take on next). Each item shows in only one place.</li><li>An empty day starts "All clear." Text and email replies stack into one row each, with Do it or Review, and Skip all comes with Undo.</li></ul></figcaption></figure>
+<figure><figcaption><div class="name"><b>As you vs as itself</b></div><ul class="take"><li><b>As you</b>: from your own mailbox, looks like you did it. <b>As me</b>: from its own accounts, so people can see the Executive did it.</li><li>Every card and log line is tagged with which one it was.</li></ul></figcaption></figure>
+<figure><figcaption><div class="name"><b>Approvals: three checks, every channel</b></div><ul class="take"><li>1 Level (Careful, Balanced, Hands-off), 2 Your rules ("always waits" beats "goes on its own", by amount, person or company), 3 In training (everything becomes a card first).</li><li>Approve a card with "on its own next time" ticked, and trust is earned one kind of action at a time.</li></ul></figcaption></figure>
+<figure><figcaption><div class="name"><b>Showing its work</b></div><ul class="take"><li>While working, a chip shows "Checking the sales pipeline · 5 steps · 0:19". Tap it for a timeline of every step.</li><li>Afterwards it becomes "8 steps · 52s · See what I did". Like ea's gist with the detail one tap away.</li></ul></figcaption></figure>
+<figure><figcaption><div class="name"><b>Memory and the brief</b></div><ul class="take"><li>After every reply, a cheap background pass pulls out decisions, initiatives and advice into SQLite. The next session starts with them.</li><li>A morning brief, an evening digest and, in solo mode, a Friday weekly review are sent to you. One switch pauses everything, and every step is in the audit log.</li></ul></figcaption></figure>
+</div></section>
+
+<section class="sum" id="takeaways"><div class="band">
+<h2>What keeps coming up</h2>
+<ol>
+<li>Home is a brief, not a dashboard. Open Executive opens on one sentence ("3 things need you. I handled 6 since yesterday."), then Needs you cards, then Done for you.</li>
+<li>Each card says why it waited ("because it's about money") and who it speaks as (As me, Sent as you). That reason line builds trust.</li>
+<li>One approvals dial (Careful, Balanced, Hands-off), then your rules, then an in-training switch: the same checks on every channel. A strong model for how ea decides when to ask.</li>
+<li>The Assistant feels like a contact, not an app. Poke lives in your texts, and Krafty lists each bot like a person in a messenger.</li>
+<li>"Needs you" is the most important signal. Krafty shows "2 approvals needed" in the chat list, and Agent Teams has a "Needs you" count and an Approved column.</li>
+<li>Every column of a board has its own purpose. The task boards split work into queued, running, needs-your-eyes and done, which maps straight onto the ledger.</li>
+<li>Each agent has a face and a colour, so you can see who did what at a glance.</li>
+<li>A work log sits behind every task: tap a card to see what the agent did, a light version of gist plus references.</li>
+</ol>
+</div></section>
+
+<footer class="band">Screenshots taken 2 Dec 2026 from the linked pages, for internal reference only. Not covered: Lindy, Manus, Dume, BABA. Open Executive transcript and repo notes are kept locally.</footer>
+
+<dialog id="zoom"><img alt=""><p></p></dialog>
+
+<script>
+{
+const S=[
+ {id:'oe',h:'Open Executive: the sharpest one',p:'One Executive voice backed by nine specialists. Its Home, Delegate and Council screens are the closest thing out there to ea: an Assistant fronting a workforce for one principal.',items:[
+  {img:'img/oe-1.jpg',n:'Home: Needs you',u:'https://youtu.be/Z8UC-mnY7dU',wide:1,take:['The headline is the brief: "3 things need you. I handled 6 since yesterday." The "needs you" part is the only coloured text.','An "Ask your Executive anything" box sits right under the headline, so chatting is one step from Home.','Each card has a status ("Needs your OK"), who it acts as ("As me"), how long ago, the exact action, and why it waited ("because it deletes, cancels or shares something").','Approve or Decline right on the card. No need to open anything.'],skip:''},
+  {img:'img/oe-2.jpg',n:'Home: Done for you',u:'https://youtu.be/Z8UC-mnY7dU',take:['Last day\'s work as a quiet list: what was done, "As me" or "Sent as you", time, and Done.','At the bottom: "2 waiting on Taylor and Chris", "Everything else is on track".','"See all in Activity" leads to the full log, so Home stays short.'],skip:''},
+  {img:'img/oe-3.jpg',n:'Delegate: Approvals',u:'https://youtu.be/Z8UC-mnY7dU',take:['Three numbered checks, in the order they run: 1 Level, 2 Your rules, 3 In training.','The level explains itself in the Executive\'s own words: "I go ahead with your team… I ask first before I reach anyone else."','"Goes on its own" lists earned trust: "Book the weekly plant review · allowed Nov 7, done 3 times since."','Approvals: Balanced always shows in the sidebar, with Change next to it.'],skip:''},
+  {img:'img/oe-4.jpg',n:'New chat',u:'https://youtu.be/Z8UC-mnY7dU',take:['"What\'s on your mind, Jordan?" with four starter prompts drawn from your own context.','"Pick up where we left off: decisions to revisit, risks to size, people to pull in."'],skip:''},
+  {img:'img/oev-008.jpg',n:'Chat answer',u:'https://youtu.be/Z8UC-mnY7dU',take:['A plain question gets one answer that starts with the recommendation ("hold the C1 price…"), then the numbers behind it.','A "Writing the answer" status while the specialists work.'],skip:''},
+  {img:'img/oe-5.jpg',n:'Agent Council',u:'https://youtu.be/Z8UC-mnY7dU',take:['Your agents as a grid of cards: initials, title, area, and either the model or "Has your instructions".','Hidden under Settings → Advanced. You talk to one voice; the workforce is there when you want it.'],skip:'ea shows its workforce more openly than this.'},
+  {img:'img/oev-011.jpg',n:'People',u:'https://youtu.be/Z8UC-mnY7dU',take:['"Needs a look": a new contact it picked up from email ("I filled in 1 detail from your email"), with Undo and Got it.','Team list with roles. Approvals go to whoever\'s range covers the amount.'],skip:''},
+  {img:'img/oev-013.jpg',n:'Departments',u:'https://youtu.be/Z8UC-mnY7dU',take:['Each department card has a mission, its approvals level, a goal count, and "at risk" or "on track".','Close to ea\'s areas: each one owned, each with goals, at-risk status visible at a glance.'],skip:''},
+  {img:'img/oev-015.jpg',n:'Watch list',u:'https://youtu.be/Z8UC-mnY7dU',take:['Things it is sure about are added on their own. The rest are Suggested, waiting for your yes.','Tabs: Tasks, Workflows, Made for you, Watch list, Schedule. Work lives on one page.'],skip:''},
+  {img:'img/oev-016.jpg',n:'Reaches you in Slack',u:'https://youtu.be/Z8UC-mnY7dU',take:['Urgent things come to your preferred channel: what changed, a suggested next step, and "Open in Open Executive".','Reply right there and it gets to work.'],skip:''},
+  {img:'img/oev-005.jpg',n:'Demo diagram: approvals',u:'https://youtu.be/Z8UC-mnY7dU',take:['How the video explains approvals: simple replies go out as you, money and uncertain things become Approve cards on Home.'],skip:''},
+  {img:'img/oev-001.jpg',n:'Demo diagram: inputs',u:'https://youtu.be/Z8UC-mnY7dU',take:['Email, calendar, documents, team chat and goals feed one Executive. A clean picture for ea\'s own explainer.'],skip:''}
+ ]},
+ {id:'talk',h:'Talk anywhere',p:'The Assistant shows up where you already talk, and can start the conversation itself.',items:[
+  {img:'img/poke2.jpg',n:'Poke',u:'https://poke.com',take:['Lives in iMessage, SMS, WhatsApp and Telegram. No app, no dashboard to open.','Proactive: it texts you first ("100°F! don\'t forget your sunscreen").','A lowercase, friendly tone, like a contact rather than a tool.'],skip:'No sign of the workforce behind it, so it would never show the ledger.'},
+  {img:'img/kraftysite2.jpg',n:'Krafty, desktop',u:'https://kraftybot.app',take:['Each bot is a row in a messenger-style list, with a face, a last line and a time.','"2 approvals needed" and "Waiting for your response" shown in orange, right in the list.','Multiple-choice replies (A/B/C) plus "type your own answer", which makes answering fast.'],skip:''}
+ ]},
+ {id:'team',h:'A team you message',p:'Several agents, each with a role, reachable one-to-one or in a group.',items:[
+  {img:'img/krafty1.jpg',n:'Krafty, mobile case study',u:'https://contra.com/p/oLQv2N7v-krafty-designing-an-ai-workspace-for-everyday-delegation',wide:1,take:['"For you: nothing needs you right now" at the top, so the first thing you see is whether you\'re needed.','"Your teammates" with role and status ("Ready · Project planner"): a workforce screen.','Starting roles (Research · Scout, Writing · Quill, Planning · Atlas) are like ea agents, each owning an area.','A Group chat button next to Create bot.'],skip:''},
+  {img:'img/ateams-chat.jpg',n:'Agent Teams AI, group chat',u:'https://github.com/777genius/agent-teams-ai',take:['A messages sidebar with one row per agent and one per topic group ("Release planning").','Agents post progress updates with attachments and charts inline.','You @mention one agent to hand something off.'],skip:'Built for coding teams and dense. Too busy for a personal assistant.'}
+ ]},
+ {id:'board',h:'The ledger as a board',p:'Tasks moving between agents and you, with a clear point where you review.',items:[
+  {img:'img/ateams-1.jpg',n:'Agent Teams AI, task board',u:'https://github.com/777genius/agent-teams-ai',take:['Chat on the left, board on the right: talk and ledger side by side.','Columns: Todo, In progress, Review, Done, Approved.','Badges like "Awaiting user" and "Blocked by RUN-111" match ledger blocked-by.','Each card shows the owning agent\'s avatar.'],skip:''},
+  {img:'img/taskboard.jpg',n:'Agent Taskboard',u:'https://github.com/davidcjw/agent-task-board',take:['Each column has a subtitle: "Agent finished, needs your eyes".','Header counts: 08 total · 02 run · 02 review.','Elapsed time on running cards.'],skip:'Monospace, terminal look. Fine for developers, cold for a life assistant.'},
+  {img:'img/epatel.jpg',n:'claude-agents-dashboard',u:'https://github.com/epatel/claude-agents-dashboard',wide:1,take:['A Clarify column: the agent is stuck and has a question for you.','Open a card to see a Work log of what the agent said, did and thought.','A cost and usage strip across the top.'],skip:'Raw tool calls in the log are too low-level. ea would show gists.'}
+ ]}
+];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+document.getElementById('app').innerHTML=S.map(s=>`<section class="band" id="${s.id}"><h2>${esc(s.h)}</h2><p class="sec-p">${esc(s.p)}</p><div class="grid">${s.items.map(i=>`<figure class="${i.wide?'wide':''}"><button type="button" data-src="${i.img}" data-cap="${esc(i.n)}" aria-label="Enlarge ${esc(i.n)}"><img src="${i.img}" alt="Screenshot of ${esc(i.n)}" loading="lazy"></button><figcaption><div class="name"><b>${esc(i.n)}</b><a href="${i.u}" target="_blank" rel="noopener">source</a></div><ul class="take">${i.take.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>${i.skip?`<p class="skip">Skip: ${esc(i.skip)}</p>`:''}</figcaption></figure>`).join('')}</div></section>`).join('');
+document.getElementById('oe').after(document.getElementById('oe-how'));
+const dlg=document.getElementById('zoom');
+document.getElementById('app').addEventListener('click',e=>{const b=e.target.closest('button[data-src]');if(!b)return;dlg.querySelector('img').src=b.dataset.src;dlg.querySelector('p').textContent=b.dataset.cap+' (click or Esc to close)';try{dlg.showModal()}catch(_){}});
+dlg.addEventListener('click',()=>dlg.close());
+}
+</script>
+</body>
+</html>
