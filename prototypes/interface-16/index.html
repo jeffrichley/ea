@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ea · prototype round 2</title>
+<title>ea · prototype round 3</title>
 <!--
   PROTOTYPE, throwaway. Ticket #16, round 2.
   One connected app: Home (from variant A), Chat (from B), Ledger (from C), all in A's visual language.
-  Sample data, held in memory. Routes: #home #chat #ledger. Approving anywhere updates every screen;
+  Sample data, held in memory. Routes: #home #threads #ledger. Round 3: chats are threads with one swappable holder. Approving anywhere updates every screen;
   typing to Pepper in Chat (or Home's ask box) hands work to the agent who owns the area.
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -144,7 +144,7 @@ h2 .more{margin-left:auto;font-size:13px;color:var(--acc);font-weight:600;text-d
 .tail a{color:var(--acc);font-weight:600;text-decoration:none}.tail span{color:var(--mute)}
 
 /* ---------- CHAT ---------- */
-.chat{display:grid;grid-template-columns:260px minmax(0,1fr);grid-template-rows:minmax(0,1fr);flex:none;height:calc(100vh - 60px)}
+.chat{display:grid;grid-template-columns:300px minmax(0,1fr);grid-template-rows:minmax(0,1fr);flex:none;height:calc(100vh - 60px)}
 .threads{border-right:1px solid var(--line);padding:16px 12px;overflow:auto;display:flex;flex-direction:column;gap:4px}
 .threads h4{margin:8px 8px 6px;font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.06em;text-transform:uppercase}
 .th{display:flex;gap:10px;align-items:center;padding:10px;border-radius:12px;width:100%;text-align:left}
@@ -285,6 +285,55 @@ h2 .more{margin-left:auto;font-size:13px;color:var(--acc);font-weight:600;text-d
 @media(max-width:1000px){.tr{grid-template-columns:30px minmax(0,1fr) auto}.tr .chain,.tr .due{display:none}.lhead{grid-template-columns:1fr}}
 @media(max-width:900px){.shell{grid-template-columns:1fr}aside{display:none}.wrap{padding:32px 18px 120px}.chat{grid-template-columns:1fr}.threads{display:none}.lanes{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---------- THREADS (round 3) ---------- */
+.threads{width:auto}
+.threads h4{display:flex;justify-content:space-between}
+.threads h4 span{color:var(--dim);font-weight:500}
+.tf{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 6px 6px;padding:8px 10px;border-radius:10px;background:#14142a;font-size:12.5px;color:#c7c7ff}
+.tf button{color:var(--acc);font-weight:600;font-size:12.5px}
+.tl{display:flex;gap:10px;align-items:center;padding:10px;border-radius:12px;width:100%;text-align:left}
+.tl:hover{background:#12121b}.tl.on{background:#16162a;box-shadow:inset 0 0 0 1px #26264a}
+.tl .orb{--s:30px}
+.tl b{font-size:13.5px;display:block;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl span{font-size:12px;color:var(--mute);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv .hd{gap:20px;flex-wrap:wrap;padding:14px 22px 14px 26px}
+.tt{flex:1;min-width:220px}
+.tt b{display:block;font-size:17px;letter-spacing:-.01em;line-height:1.3}
+.tt>span{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:4px;font-size:12.5px}
+.tt a{color:var(--acc);text-decoration:none;font-weight:600}
+.st{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px}
+.st.w{background:rgb(242 178 82/.14);color:var(--amber)}.st.k{background:rgb(139 139 255/.14);color:#b4b4ff}.st.q{background:#1c1c28;color:#8b8ba0}
+.ppl{display:inline-flex;align-items:center}
+.ppl .orb{margin-left:-6px;box-shadow:0 0 0 2px var(--bg)}
+.ppl .orb:first-child{margin-left:0}
+.ppl em{font-style:normal;color:var(--dim);margin-left:8px}
+.holder{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 12px;border-radius:14px;border:1px solid var(--line);background:#101018}
+.holder .hl{font-size:11px;color:var(--dim);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.holder .orb{--s:30px}
+.holder b{font-size:14px;display:block;line-height:1.2}.holder small{font-size:12px;color:var(--mute)}
+.swap{position:relative}
+.menu{position:absolute;right:0;top:44px;z-index:20;width:290px;padding:10px;border-radius:16px;background:#14141e;border:1px solid #2c2c40;box-shadow:0 24px 50px -16px rgb(0 0 0/.8);animation:rise .2s ease both}
+.menu p{margin:4px 8px 8px;font-size:12.5px;color:var(--mute);font-weight:600}
+.menu p.fine{font-weight:400;color:var(--dim);margin:8px 8px 2px}
+.menu button{display:flex;gap:10px;align-items:center;width:100%;padding:8px;border-radius:10px;text-align:left}
+.menu button:hover{background:#1c1c2c}
+.menu b{display:block;font-size:14px}.menu small{font-size:12px;color:var(--mute)}
+.ho{display:flex;align-items:center;gap:12px;margin:10px 0 0;animation:rise .3s ease both}
+.ho .ln{flex:1;height:1px;background:linear-gradient(90deg,transparent,#34345a,transparent)}
+.hoc{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:#b9b9cc;padding:6px 12px;border-radius:999px;border:1px solid #2c2c48;background:#11111c;white-space:nowrap}
+.hoc .orb{--s:20px}.hoc b{color:var(--ink)}
+.brief{align-self:center;width:min(520px,100%);margin:-6px 0 4px;border-radius:12px;border:1px dashed #33334f;background:#0f0f18;font-size:13.5px;animation:rise .3s ease both}
+.brief summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:10px;padding:9px 14px;color:#c7c7ff;font-weight:600}
+.brief summary::-webkit-details-marker{display:none}
+.brief summary em{font-style:normal;color:var(--dim);font-weight:500;font-size:12px}
+.brief p{margin:0;padding:0 14px 12px;color:#cfcfe0}
+.m.consult{margin-left:42px;max-width:560px}
+.m.consult .orb{margin-top:20px}
+.m.consult .bub{background:transparent;border:1px dashed #3a3a55;font-size:14px;color:#cfcfe0}
+.at{display:inline;color:#fff;background:rgb(255 255 255/.18);padding:0 4px;border-radius:5px;font-weight:600}
+.lk{color:var(--acc);font-weight:600;text-decoration:none;cursor:pointer}
+@media(max-width:1100px){.holder .hl{display:none}}
 </style>
 </head>
 <body>
@@ -295,7 +344,7 @@ h2 .more{margin-left:auto;font-size:13px;color:var(--acc);font-weight:600;text-d
 <div class="scrim" id="scrim"></div>
 <div class="drawer" id="drawer"></div>
 <div id="toast"><span id="toastMsg"></span><span id="toastLink"></span><button id="toastUndo">Undo</button></div>
-<div class="proto">PROTOTYPE · round 2 · sample data<a href="round1.html">round 1 →</a></div>
+<div class="proto">PROTOTYPE · round 3 · sample data<a href="round2.html">round 2</a><a href="round1.html">round 1</a></div>
 
 <script>
 {
@@ -313,7 +362,7 @@ const AG={
   juno:{name:'Juno',area:'Daku Press shop',icon:'shop',c:['#ffd3b0','#ff8a5c','#b4422a'],busy:true,now:'Rewriting holiday listings',kw:/shop|etsy|listing|buyer|order|print|daku/i},
   wren:{name:'Wren',area:'Research',icon:'book',c:['#b8f0e0','#2fbf9b','#136e5c'],busy:true,now:'Reading 6 papers on agent memory',kw:/paper|research|stud|literature|cite|neurips|arxiv/i},
   moss:{name:'Moss',area:'Home & family',icon:'home',c:['#e1f5b5','#8cc63f','#4a7417'],busy:false,now:'Idle · next job 7:00 am',kw:/house|home|gutter|furnace|yard|deck|paint|roof|school|dinner|grocer|repair|plumb/i},
-  penny:{name:'Penny',area:'Money',icon:'coin',c:['#fff0a8','#f2c230','#9a6b05'],busy:false,now:'Idle · statement due Friday',kw:/money|bill|tax|budget|bank|card|subscription|invoice|pay/i}
+  penny:{name:'Penny',area:'Money',icon:'coin',c:['#fff0a8','#f2c230','#9a6b05'],busy:false,now:'Idle · statement due Friday',kw:/money|bill|tax|budget|bank|card|subscription|invoice|pay|cost|fee|price|spend|afford/i}
 };
 const S={
   route:'home', level:'Balanced', training:{you:false,me:true}, laneFilter:null, thread:'pepper', seq:300,
@@ -338,21 +387,43 @@ const S={
     {id:'t199',agent:'moss',from:'',g:'Gutter quotes from 3 companies',s:'2 quotes in, waiting on Lakeside',pct:70,due:'Fri Dec 4',tag:'Waiting on Lakeside',kind:'wait',lane:[13,14.2]},
     {id:'t214',agent:'penny',from:'',g:'Q4 estimated tax worksheet',s:'Needs the shop’s November sales',pct:10,due:'Jan 15',tag:'Blocked by #207',kind:'blk',lane:null}
   ],
-  chats:{
-    pepper:[
+  threads:[
+    {id:'th-paper',title:'Memory paper: what’s new in 2026',holder:'wren',people:['pepper','wren'],task:'t212',msgs:[
       {k:'day',t:'Today'},
-      {k:'m',a:'pepper',t:'7:02 am',x:'Morning, Jeff. Quiet night. Juno answered three buyers, Penny matched November’s card charges, and Moss ordered the furnace filters. Four things need you today. They’re on Home, and I’ll drop the quick ones in here as they come up.'},
-      {k:'card',id:'n2'},
       {k:'me',x:'Can you get Wren to pull together what’s new on agent memory for the paper? Focus on 2026.'},
-      {k:'m',a:'pepper',t:'3:41 pm',x:'On it. Research is Wren’s area, so I’ve handed it over with your note. I’ll tell you when the notes land.'},
-      {k:'hand',from:'pepper',to:'wren',task:'t212'},
-      {k:'work',a:'wren',x:'Wren is reading papers',n:'4 of 6 · 12m'}
-    ],
-    juno:[{k:'day',t:'Today'},{k:'m',a:'juno',t:'4:06 pm',x:'Heads up: a buyer’s print arrived creased. It was one of the thin sleeves from October. I’ve asked you about a refund on Home.'},{k:'card',id:'n1'}],
-    wren:[{k:'day',t:'Today'},{k:'m',a:'wren',t:'10:25 am',x:'Store tidied. I merged two duplicate notes about the paper’s related work. One conflict I can’t settle on my own: the workshop deadline.'},{k:'card',id:'n3'}],
-    moss:[{k:'day',t:'Yesterday'},{k:'m',a:'moss',t:'6:12 pm',x:'Two gutter quotes are in: $640 and $780. Waiting on Lakeside. I’ll bring you all three side by side on Friday.'}],
-    penny:[{k:'day',t:'Today'},{k:'m',a:'penny',t:'1:20 pm',x:'November’s card charges are matched to receipts, all 41. One thing to look at: Adobe Stock hasn’t been used since August.'},{k:'card',id:'n4'}]
-  },
+      {k:'m',a:'pepper',t:'3:41 pm',x:'Research is Wren’s area, so I’m handing this thread to Wren.'},
+      {k:'handoff',from:'pepper',to:'wren',by:'agent',n:2,brief:'Jeff wants what’s new on agent memory, 2026 only, for the paper’s related work. Linked task: ledger #212.'},
+      {k:'m',a:'wren',t:'3:44 pm',x:'Got it, I’ve read Pepper’s brief. I’m starting with the six papers I flagged last week. One thing first: I hold two different dates for the workshop deadline, and I won’t guess.'},
+      {k:'card',id:'n3'},
+      {k:'work',a:'wren',x:'Wren is reading papers',n:'4 of 6 · 12m'}]},
+    {id:'th-4417',title:'Order #4417 arrived creased',holder:'juno',people:['juno'],task:null,msgs:[
+      {k:'day',t:'Today'},
+      {k:'m',a:'juno',t:'4:06 pm',x:'A buyer’s giclée print arrived creased across the corner. They sent two photos. It was one of the thin sleeves we stopped using in October. I’d like to refund in full and apologise.'},
+      {k:'card',id:'n1'}]},
+    {id:'th-sale',title:'Holiday sale: 20% or 25% off?',holder:'penny',people:['juno','penny'],task:'t207',msgs:[
+      {k:'day',t:'Today'},
+      {k:'m',a:'juno',t:'11:05 am',x:'Planning the holiday sale. Last year 20% off moved 31 prints. You asked whether 25% is worth it.'},
+      {k:'m',a:'juno',t:'11:06 am',x:'That turns on margins after Etsy fees and shipping, which is Penny’s area. Passing this thread to Penny.'},
+      {k:'handoff',from:'juno',to:'penny',by:'agent',n:2,brief:'Compare 20% and 25% off for the holiday sale: margin per print after Etsy fees and shipping, against last year’s 31 sales.'},
+      {k:'m',a:'penny',t:'11:20 am',x:'At 20% off you keep about $14.10 a print; at 25%, about $11.60. 25% needs roughly 38 sales just to match last year. I’d stay at 20%.'},
+      {k:'me',x:'@Juno can the listings be updated by Friday either way?'},
+      {k:'consult',a:'juno',x:'Yes. 11 of 18 are rewritten and the rest are done tonight. The sale price itself is one bulk change.'}]},
+    {id:'th-health',title:'Dentist and Dr. Okafor',holder:'pepper',people:['pepper'],task:null,msgs:[
+      {k:'day',t:'Today'},
+      {k:'m',a:'pepper',t:'12:10 pm',x:'Your dentist cleaning is moved to Thursday at 9:00. Dr. Okafor’s office also wrote asking to book your follow-up. Thursday 2:30 is free.'},
+      {k:'card',id:'n2'}]},
+    {id:'th-subs',title:'Subscriptions to trim',holder:'penny',people:['penny'],task:null,msgs:[
+      {k:'day',t:'Today'},
+      {k:'m',a:'penny',t:'1:20 pm',x:'November’s card charges are matched to receipts, all 41. One subscription stands out: Adobe Stock hasn’t had a download since August.'},
+      {k:'card',id:'n4'}]},
+    {id:'th-gutter',title:'Gutter quotes',holder:'moss',people:['moss'],task:'t199',msgs:[
+      {k:'day',t:'Yesterday'},
+      {k:'m',a:'moss',t:'6:12 pm',x:'Two quotes are in: $640 and $780. Waiting on Lakeside. I’ll lay all three side by side on Friday.'}]},
+    {id:'th-brief',title:'Morning brief',holder:'pepper',people:['pepper'],task:null,msgs:[
+      {k:'day',t:'Today'},
+      {k:'m',a:'pepper',t:'7:02 am',x:'Morning, Jeff. Quiet night. Juno answered three buyers, Penny matched November’s card charges, and Moss ordered the furnace filters. Four things need you today; they’re on Home.'}]}
+  ],
+  thread:'th-paper', tfilter:null, tseq:0, swapOpen:false,
   undo:null
 };
 const HOUR0=8,HOURS=10,NOW=16.6;
@@ -377,17 +448,17 @@ const actions=(n,sm)=>`<div class="acts"><button class="btn pri ${sm?'sm':''}" d
 /* ================================================================== sidebar + top */
 function side(){
   const k=S.needs.length;
-  const unread=Object.keys(S.chats).filter(a=>S.chats[a].some(m=>m.k==='card'&&need(m.id))).length;
+  const waiting=S.threads.filter(t=>tstatus(t)==='wait').length;
   return `<div class="brand"><span class="mark"><i></i></span><div><b>ea</b><span>Jeff’s install</span></div></div>
-  <button class="new" data-go="chat" data-thread="pepper">${sv(IC.plus)} New chat</button>
+  <button class="new" data-newthread>${sv(IC.plus)} New thread</button>
   <nav>
     <a href="#home" class="${S.route==='home'?'on':''}">${sv(IC.home)}Home${k?`<span class="n">${k}</span>`:''}</a>
-    <a href="#chat" class="${S.route==='chat'?'on':''}">${sv(IC.chat)}Chat${unread?`<span class="n soft">${unread}</span>`:''}</a>
+    <a href="#threads" class="${S.route==='threads'?'on':''}">${sv(IC.chat)}Threads${waiting?`<span class="n soft">${waiting}</span>`:''}</a>
     <a href="#ledger" class="${S.route==='ledger'?'on':''}">${sv(IC.ledger)}Ledger<span class="n soft">${S.open.length+k}</span></a>
     <a href="#" class="off">${sv(IC.mem)}Memory</a>
   </nav>
   <div class="team"><h4>Workforce</h4>
-    ${Object.keys(AG).map(id=>`<button data-agent="${id}" class="${(S.route==='chat'&&S.thread===id)||(S.route==='ledger'&&S.laneFilter===id)?'on':''}">${orb(id,26)}<div><b>${AG[id].name}</b><span>${AG[id].now}</span></div></button>`).join('')}
+    ${Object.keys(AG).map(id=>`<button data-agent="${id}" class="${(S.route==='threads'&&S.tfilter===id)||(S.route==='ledger'&&S.laneFilter===id)?'on':''}">${orb(id,26)}<div><b>${AG[id].name}</b><span>${AG[id].now}</span></div></button>`).join('')}
   </div>
   <div class="foot">
     <button class="appr" data-open="appr"><span class="dot"></span><span><small>APPROVALS</small><b>${S.level}</b></span><em>Change</em></button>
@@ -396,11 +467,19 @@ function side(){
 }
 function top(){
   const busy=Object.values(AG).filter(a=>a.busy).length;
-  const t={home:'Home',chat:'Chat',ledger:'Ledger'}[S.route];
-  const sub=S.route==='chat'?`<span class="sep">·</span>${AG[S.thread].name}`:S.route==='ledger'&&S.laneFilter?`<span class="sep">·</span>${AG[S.laneFilter].name}`:'';
+  const t={home:'Home',threads:'Threads',ledger:'Ledger'}[S.route];
+  const sub=S.route==='threads'&&thr(S.thread)?`<span class="sep">·</span>${esc(thr(S.thread).title)}`:S.route==='ledger'&&S.laneFilter?`<span class="sep">·</span>${AG[S.laneFilter].name}`:'';
   return `${t} ${sub}<span class="live"><i></i>5 agents · ${busy} working</span>`;
 }
-
+const thr=id=>S.threads.find(t=>t.id===id);
+const taskOf=id=>S.open.find(t=>t.id===id);
+function tstatus(t){
+  if(t.msgs.some(m=>m.k==='card'&&need(m.id)))return 'wait';
+  const tk=t.task&&taskOf(t.task);
+  if(tk&&tk.kind==='run')return 'work';
+  return 'quiet';
+}
+const STL={wait:['Waiting on you','w'],work:['Working','k'],quiet:['Quiet','q']};
 /* ================================================================== HOME */
 function home(){
   const k=S.needs.length;
@@ -427,34 +506,45 @@ function home(){
   </div>`;
 }
 
-/* ================================================================== CHAT */
-function msg(m,thread){
+/* ================================================================== THREADS */
+S.needs.forEach(n=>{const t=S.threads.find(t=>t.msgs.some(m=>m.k==='card'&&m.id===n.id));n.thread=t&&t.id});
+S.open.forEach(o=>{const t=S.threads.find(t=>t.task===o.id);o.thread=t&&t.id});
+function msg(m){
   if(m.k==='day')return `<span class="day">${m.t}</span>`;
-  if(m.k==='me')return `<div class="m me"><div><div class="bub">${esc(m.x)}</div></div></div>`;
+  if(m.k==='me')return `<div class="m me"><div><div class="bub">${esc(m.x).replace(/@(\w+)/g,'<b class="at">@$1</b>')}</div></div></div>`;
   if(m.k==='m')return `<div class="m">${orb(m.a,30,false)}<div><p class="nm">${AG[m.a].name} · ${m.t}</p><div class="bub">${m.x}</div></div></div>`;
+  if(m.k==='consult')return `<div class="m consult">${orb(m.a,26,false)}<div><p class="nm">${AG[m.a].name} · answered your @mention · didn’t take the thread</p><div class="bub">${m.x}</div></div></div>`;
   if(m.k==='typing')return `<div class="m">${orb(m.a,30,false)}<div><p class="nm">${AG[m.a].name}</p><div class="bub typing"><i></i><i></i><i></i></div></div></div>`;
-  if(m.k==='hand')return `<div class="hand">${orb(m.from,22,false)}<span>${AG[m.from].name} handed a task to</span>${orb(m.to,22,false)}<b>${AG[m.to].name}</b><span class="ln"></span><a href="#ledger" data-agent="${m.to}" data-to="ledger">ledger #${m.task.replace('t','')}</a></div>`;
+  if(m.k==='handoff')return `<div class="ho"><span class="ln"></span><span class="hoc">${m.by==='you'?'You':AG[m.from].name} handed this thread to ${orb(m.to,20,false)}<b>${AG[m.to].name}</b></span><span class="ln"></span></div>
+    <details class="brief"><summary><span>Brief for ${AG[m.to].name}</span><em>${m.n} message${m.n===1?'':'s'} before this · full thread on request</em></summary><p>${esc(m.brief)}</p></details>`;
   if(m.k==='work')return `<div class="work"><span class="sp"></span>${m.x}<span class="mono">· ${m.n}</span></div>`;
-  if(m.k==='sys')return `<div class="sys"><i></i>${m.x}</div>`;
+  if(m.k==='sys')return `<div class="sys"><i></i>${esc(m.x)}</div>`;
   if(m.k==='card'){const n=need(m.id);if(!n)return '';return `<div class="incard" data-card="${n.id}"><div class="meta">${kindPill(n)}${asPill(n)}<span class="ago">${n.ago}</span><span class="who">${orb(n.agent,22,false)}${AG[n.agent].name}</span></div><h3>${n.title}</h3><p class="why">${n.why}</p>${choices(n)}${actions(n,true)}</div>`}
   return '';
 }
-function chat(){
-  const t=S.thread,a=AG[t];
-  const last=id=>{const m=[...S.chats[id]].reverse().find(m=>m.k==='m'||m.k==='me');return m?strip(m.x):''};
-  const pend=id=>S.chats[id].filter(m=>m.k==='card'&&need(m.id)).length;
+function lastLine(t){const m=[...t.msgs].reverse().find(m=>m.k==='m'||m.k==='me'||m.k==='consult'||m.k==='handoff');if(!m)return 'New thread';if(m.k==='handoff')return `Handed to ${AG[m.to].name}`;return (m.k==='me'?'You: ':'')+strip(m.x)}
+function threads(){
+  const list=S.threads.filter(t=>!S.tfilter||t.people.includes(S.tfilter)||t.holder===S.tfilter);
+  const t=thr(S.thread)||list[0]||S.threads[0];S.thread=t.id;
+  const groups=['wait','work','quiet'].map(g=>[g,list.filter(x=>tstatus(x)===g)]).filter(g=>g[1].length);
+  const tk=t.task&&taskOf(t.task);
+  const h=AG[t.holder];
   return `<div class="chat view">
     <div class="threads">
-      <h4>Your Assistant</h4>
-      ${['pepper'].map(id=>`<button class="th ${t===id?'on':''}" data-thread="${id}">${orb(id,34)}<div style="flex:1;min-width:0"><b>${AG[id].name}<em>Assistant</em></b><span>${esc(last(id))}</span></div>${pend(id)?`<span class="ct">${pend(id)}</span>`:''}</button>`).join('')}
-      <h4>The team</h4>
-      ${['juno','wren','moss','penny'].map(id=>`<button class="th ${t===id?'on':''}" data-thread="${id}">${orb(id,34)}<div style="flex:1;min-width:0"><b>${AG[id].name}</b><span>${esc(last(id))}</span></div>${pend(id)?`<span class="ct">${pend(id)}</span>`:''}</button>`).join('')}
+      ${S.tfilter?`<div class="tf">Threads with ${AG[S.tfilter].name} <button data-tfilter="">Show all</button></div>`:''}
+      ${groups.map(([g,xs])=>`<h4>${STL[g][0]} <span>${xs.length}</span></h4>${xs.map(x=>`<button class="tl ${x.id===t.id?'on':''}" data-thread="${x.id}">${orb(x.holder,30)}<div><b>${esc(x.title)}</b><span>${AG[x.holder].name} · ${esc(lastLine(x))}</span></div></button>`).join('')}`).join('')}
     </div>
     <div class="conv">
-      <div class="hd">${orb(t,34)}<div><b>${a.name}</b><span>${t==='pepper'?'Your Assistant · hands work to whoever owns it':a.area+' · '+a.now}</span></div><span class="x">${t==='pepper'?'':'You can talk to any agent directly'}</span></div>
-      <div class="msgs" id="msgs"><div class="in">${S.chats[t].map(m=>msg(m,t)).join('')}</div></div>
-      <form class="composer" data-compose><span class="to">@${a.name}</span><input name="q" placeholder="${t==='pepper'?'Message Pepper. Try “get quotes for repainting the deck”':'Message '+a.name+'…'}" aria-label="Message" autocomplete="off"><button type="button" aria-label="Talk">${sv(IC.mic)}</button><button class="go" aria-label="Send">${sv(IC.arrow)}</button></form>
-      <p class="hint">${t==='pepper'?'Pepper hands work to the agent who owns the area. Ask about the shop, research, the house or money.':''}</p>
+      <div class="hd">
+        <div class="tt"><b>${esc(t.title)}</b><span><span class="st ${STL[tstatus(t)][1]}">${STL[tstatus(t)][0]}</span>${tk?`<a href="#ledger" data-agent="${tk.agent}" data-to="ledger">ledger #${tk.id.slice(1)}</a>`:''}${t.people.length>1?`<span class="ppl">${t.people.map(p=>orb(p,20,false)).join('')}<em>${t.people.length} have held it</em></span>`:''}</span></div>
+        <div class="holder"><span class="hl">Held by</span>${orb(t.holder,30)}<div><b>${h.name}</b><small>${h.area}</small></div>
+          <div class="swap"><button class="btn ghost sm" data-swapmenu aria-expanded="${S.swapOpen}">Hand to… ▾</button>
+          ${S.swapOpen?`<div class="menu" role="menu"><p>Who should hold this thread?</p>${Object.keys(AG).filter(a=>a!==t.holder).map(a=>`<button role="menuitem" data-swap="${a}">${orb(a,26,false)}<span><b>${AG[a].name}</b><small>${AG[a].area}</small></span></button>`).join('')}<p class="fine">They get a short brief and can read the whole thread.</p></div>`:''}</div>
+        </div>
+      </div>
+      <div class="msgs" id="msgs"><div class="in">${t.msgs.map(msg).join('')}</div></div>
+      <form class="composer" data-compose><span class="to">@${h.name}</span><input name="q" placeholder="Message ${h.name}, or @ someone for a quick answer" aria-label="Message" autocomplete="off"><button type="button" aria-label="Talk">${sv(IC.mic)}</button><button class="go" aria-label="Send">${sv(IC.arrow)}</button></form>
+      <p class="hint">${h.name} holds this thread. Ask about another agent’s area and ${h.name} hands it over; @mention someone for a quick answer that doesn’t move the thread.</p>
     </div>
   </div>`;
 }
@@ -474,9 +564,9 @@ function ledger(){
   const hrs=Array.from({length:HOURS},(_,i)=>{const h=HOUR0+i;return `<span>${h>12?h-12:h}${h<12?'a':'p'}</span>`}).join('');
   const lanes=Object.keys(AG).map(id=>`<div class="lane ${f&&f!==id?'dim':''}"><button class="lw" data-filter="${id}">${orb(id,26)}<span>${AG[id].name}<small>${AG[id].area}</small></span></button><div class="track">${blocks(id)}</div></div>`).join('');
   const show=x=>!f||x.agent===f;
-  const needRows=S.needs.filter(show).map(n=>`<div class="tr" data-card="${n.id}">${orb(n.agent,28,false)}<div class="g"><b>${n.title}</b><span class="w">${strip(n.why).replace('It waited because ','Waiting because ')}</span></div><div class="chain">${orb(n.agent,18,false)}${AG[n.agent].name} → you</div><span class="due">${n.ago}</span><div class="act"><button class="btn ghost sm" data-act="no" data-id="${n.id}">${n.kind==='choice'?'Later':'Decline'}</button><button class="btn pri sm" data-act="ok" data-id="${n.id}">${n.verb}</button></div></div>`).join('');
+  const needRows=S.needs.filter(show).map(n=>`<div class="tr" data-card="${n.id}">${orb(n.agent,28,false)}<div class="g"><b>${n.title}</b><span class="w">${strip(n.why).replace('It waited because ','Waiting because ')}</span></div><div class="chain">${orb(n.agent,18,false)}${AG[n.agent].name} → you · <a class="lk" data-open-thread="${n.thread}">thread</a></div><span class="due">${n.ago}</span><div class="act"><button class="btn ghost sm" data-act="no" data-id="${n.id}">${n.kind==='choice'?'Later':'Decline'}</button><button class="btn pri sm" data-act="ok" data-id="${n.id}">${n.verb}</button></div></div>`).join('');
   const tagCls={run:'run',wait:'wait',blk:'blk2'};
-  const openRows=S.open.filter(show).map(t=>`<div class="tr ${t.fresh?'new':''}">${orb(t.agent,28)}<div class="g"><b>${esc(t.g)}</b><span data-st="${t.id}">${esc(t.s)}</span></div><div class="chain">${t.from?`${orb(t.from,18,false)}${AG[t.from].name} → ${orb(t.agent,18,false)}${AG[t.agent].name}`:`${orb(t.agent,18,false)}${AG[t.agent].name}`}</div><span class="due">${t.due}</span><span class="tag ${tagCls[t.kind]}">${esc(t.tag)}</span></div>`).join('');
+  const openRows=S.open.filter(show).map(t=>`<div class="tr ${t.fresh?'new':''}">${orb(t.agent,28)}<div class="g"><b>${esc(t.g)}</b><span><span data-st="${t.id}">${esc(t.s)}</span>${t.thread?` · <a class="lk" data-open-thread="${t.thread}">Open thread</a>`:''}</span></div><div class="chain">${t.from?`${orb(t.from,18,false)}${AG[t.from].name} → ${orb(t.agent,18,false)}${AG[t.agent].name}`:`${orb(t.agent,18,false)}${AG[t.agent].name}`}</div><span class="due">${t.due}</span><span class="tag ${tagCls[t.kind]}">${esc(t.tag)}</span></div>`).join('');
   const doneRows=S.done.filter(show).map(d=>`<div class="tr done">${orb(d.agent,28,false)}<div class="g"><b>${esc(d.title)}</b><span>${d.as}</span></div><div class="chain">${orb(d.agent,18,false)}${AG[d.agent].name}</div><span class="due">${d.t}</span><span class="ok" style="justify-self:end">Done</span></div>`).join('');
   return `<div class="lwrap view">
     <div class="lhead"><div><p class="greet">${dateStr}</p><h1>${k?`<span class="hi">${NUM[k]} on your desk.</span> The rest is moving.`:`<span class="hi">A clear desk.</span> The rest is moving.`}</h1></div>
@@ -509,7 +599,7 @@ function drawerHTML(){
 }
 
 /* ================================================================== render + routing */
-const VIEWS={home,chat,ledger};
+const VIEWS={home,threads,ledger};
 let lastRoute=null;
 function render(keepScroll){
   const y=scrollY,same=lastRoute===S.route;lastRoute=S.route;
@@ -517,7 +607,7 @@ function render(keepScroll){
   document.getElementById('top').innerHTML=top();
   document.getElementById('view').innerHTML=VIEWS[S.route]();
   if(same){const v=document.querySelector('#view .view');if(v)v.style.animation='none'}
-  if(S.route==='chat')scrollMsgs();
+  if(S.route==='threads')scrollMsgs();
   if(keepScroll)scrollTo(0,y);
   if(drawer.classList.contains('on'))drawer.innerHTML=drawerHTML();
   [...S.done,...S.open].forEach(x=>delete x.fresh);
@@ -554,62 +644,104 @@ function decide(id,ok){
     let d=null,e=null;const sys={k:'sys',x:(ok?'You approved: ':'You declined: ')+strip(n.title)};
     if(ok){d={agent:n.agent,t:clock(),title:n.past,as:n.as==='you'?'Sent as you':'As me',lane:n.lane,fresh:true};S.done.unshift(d)}
     if(ok&&earn){e={t:strip(n.title).replace(/\(.*\)|“.*”|#\d+/g,'').trim(),a:n.agent,s:'allowed today'};S.earned.unshift(e)}
-    S.chats[n.agent].push(sys);
+    const T=thr(n.thread);if(T)T.msgs.push(sys);
     render(true);
     showToast(ok?(n.past+(e?' · it can do this on its own next time':'')):`Declined. ${AG[n.agent].name} won’t do it.`,()=>{
       S.needs.splice(idx,0,n);if(d)S.done.splice(S.done.indexOf(d),1);if(e)S.earned.splice(S.earned.indexOf(e),1);
-      const c=S.chats[n.agent];c.splice(c.indexOf(sys),1);
+      if(T)T.msgs.splice(T.msgs.indexOf(sys),1);
     });
   },360);
 }
 
-/* ================================================================== talking to Pepper: route to an owner, create a ledger task */
-function send(text,thread){
+/* ================================================================== talking in a thread: holder answers, hands off by area, @mentions consult */
+const gistOf=text=>{const g=text.replace(/@\w+\s*/g,'').replace(/^(can you|could you|please|ask \w+ to|get \w+ to)\s*/i,'').replace(/[?.!]+$/,'').trim();return g.charAt(0).toUpperCase()+g.slice(1)};
+function startTask(owner,g,from,threadId){
+  const id='t'+(++S.seq),start=NOW+.02;
+  const task={id,agent:owner,from,g,s:'Just started',pct:4,due:'Today',tag:'Working',kind:'run',lane:[start,Math.min(start+1.2,HOUR0+HOURS)],fresh:true,thread:threadId};
+  S.open.unshift(task);AG[owner].busy=true;AG[owner].now=g.length>34?g.slice(0,34)+'…':g;
+  let p=4;const tick=setInterval(()=>{p+=Math.round(8+Math.random()*12);task.pct=Math.min(p,92);task.s=p<40?'Gathering what it needs':p<75?'Working on it':'Nearly done';
+    document.querySelectorAll(`[data-pct="${id}"]`).forEach(el=>el.style.width=task.pct+'%');document.querySelectorAll(`[data-st="${id}"]`).forEach(el=>el.textContent=task.s);if(p>=92)clearInterval(tick)},2600);
+  return task;
+}
+function handTo(T,to,by,brief){
+  const from=T.holder;
+  T.msgs.push({k:'handoff',from,to,by,n:T.msgs.filter(m=>m.k==='m'||m.k==='me'||m.k==='consult').length,brief});
+  T.holder=to;if(!T.people.includes(from))T.people.push(from);if(!T.people.includes(to))T.people.push(to);
+}
+function send(text,threadId){
   text=text.trim();if(!text)return;
-  const c=S.chats[thread];
-  c.push({k:'me',x:text});
-  const typing={k:'typing',a:thread};c.push(typing);
-  if(S.route==='chat')render();
-  const owner=thread==='pepper'?(Object.keys(AG).find(id=>AG[id].kw&&AG[id].kw.test(text))||'pepper'):thread;
+  const T=thr(threadId);
+  T.msgs.push({k:'me',x:text});
+  const mention=Object.keys(AG).find(k=>new RegExp('@'+AG[k].name+'\\b','i').test(text));
+  const typing={k:'typing',a:mention&&mention!==T.holder?mention:T.holder};T.msgs.push(typing);
+  if(S.route==='threads')render();
   setTimeout(()=>{
-    c.splice(c.indexOf(typing),1);
-    const gist=text.replace(/^(can you|could you|please|ask \w+ to|get \w+ to)\s*/i,'').replace(/[?.!]+$/,'');
-    const g=gist.charAt(0).toUpperCase()+gist.slice(1);
-    const id='t'+(++S.seq);
-    const start=NOW+.02,task={id,agent:owner,from:thread==='pepper'&&owner!=='pepper'?'pepper':'',g,s:'Just started',pct:4,due:'Today',tag:'Working',kind:'run',lane:[start,Math.min(start+1.2,HOUR0+HOURS)],fresh:true};
-    S.open.unshift(task);AG[owner].busy=true;AG[owner].now=g.length>34?g.slice(0,34)+'…':g;
-    if(thread==='pepper'&&owner!=='pepper'){
-      c.push({k:'m',a:'pepper',t:clock(),x:`That’s ${AG[owner].area.toLowerCase()}, so it’s ${AG[owner].name}’s. I’ve handed it over with your words. You’ll see it on the Ledger, and I’ll tell you when it’s done.`});
-      c.push({k:'hand',from:'pepper',to:owner,task:id});
-      c.push({k:'work',a:owner,x:`${AG[owner].name} is on it`,n:'just started'});
-    }else{
-      c.push({k:'m',a:thread,t:clock(),x:thread==='pepper'?'Nobody owns that area yet, so I’ll take it myself. It’s on the Ledger under my name.':`Got it. I’ve put it on the Ledger and started.`});
-      c.push({k:'work',a:thread,x:`${AG[thread].name} is working`,n:'just started'});
+    T.msgs.splice(T.msgs.indexOf(typing),1);
+    const g=gistOf(text);
+    if(mention&&mention!==T.holder){
+      T.msgs.push({k:'consult',a:mention,x:`Quick answer from me: yes, I can take care of that, and I’ve noted it. ${AG[T.holder].name} still holds this thread.`});
+      render(S.route!=='threads');return;
     }
-    if(S.route==='chat')render();else render(true);
-    showToast(`${AG[owner].name} picked up: ${g.length>40?g.slice(0,40)+'…':g}`,null,'<a href="#ledger">See it on the Ledger</a>');
-    let p=4;const tick=setInterval(()=>{p+=Math.round(8+Math.random()*12);task.pct=Math.min(p,92);task.s=p<40?'Gathering what it needs':p<75?'Working on it':'Nearly done';document.querySelectorAll(`[data-pct="${id}"]`).forEach(el=>el.style.width=task.pct+'%');document.querySelectorAll(`[data-st="${id}"]`).forEach(el=>el.textContent=task.s);if(p>=92)clearInterval(tick)},2600);
+    const score=k=>AG[k].kw?(text.match(new RegExp(AG[k].kw.source,'gi'))||[]).length:0;
+    const best=Object.keys(AG).sort((a,b)=>score(b)-score(a))[0];
+    const owner=score(best)>score(T.holder)?best:null;
+    if(owner&&owner!==T.holder){
+      const from=T.holder;
+      T.msgs.push({k:'m',a:from,t:clock(),x:`That’s ${AG[owner].area.toLowerCase()}, which is ${AG[owner].name}’s area. Passing this thread to ${AG[owner].name}.`});
+      handTo(T,owner,'agent',`${g}. Asked by Jeff ${from==='pepper'&&T.msgs.length<6?'as a new thread':'in “'+T.title+'”'}.`);
+      const task=startTask(owner,g,from,T.id);if(!T.task)T.task=task.id;
+      T.msgs.push({k:'m',a:owner,t:clock(),x:`Got it. I’ve read ${AG[from].name}’s brief and I’m on it. It’s on the Ledger as #${task.id.slice(1)}.`});
+      T.msgs.push({k:'work',a:owner,x:`${AG[owner].name} is on it`,n:'just started'});
+      render(S.route!=='threads');
+      showToast(`${AG[from].name} handed “${T.title.length>34?T.title.slice(0,34)+'…':T.title}” to ${AG[owner].name}`,null,'<a href="#ledger">See it on the Ledger</a>');
+      return;
+    }
+    const task=startTask(T.holder,g,'',T.id);if(!T.task)T.task=task.id;
+    T.msgs.push({k:'m',a:T.holder,t:clock(),x:T.holder==='pepper'&&T.msgs.length<5?'Nobody owns that area yet, so I’ll hold this thread and do it myself. It’s on the Ledger under my name.':`On it. I’ve put it on the Ledger as #${task.id.slice(1)}.`});
+    T.msgs.push({k:'work',a:T.holder,x:`${AG[T.holder].name} is working`,n:'just started'});
+    render(S.route!=='threads');
   },1100);
+}
+function newThread(text){
+  const id='th-n'+(++S.tseq);
+  const title=text?gistOf(text):'New thread';
+  S.threads.unshift({id,title:title.length>48?title.slice(0,48)+'…':title,holder:'pepper',people:['pepper'],task:null,msgs:[{k:'day',t:'Today'}].concat(text?[]:[{k:'m',a:'pepper',t:clock(),x:'What’s this thread about? Tell me, and I’ll hold it or hand it to whoever owns it.'}])});
+  S.thread=id;S.tfilter=null;
+  return id;
+}
+function swapTo(to){
+  const T=thr(S.thread),from=T.holder;S.swapOpen=false;
+  const last=[...T.msgs].reverse().find(m=>m.k==='m'||m.k==='me');
+  handTo(T,to,'you',`Jeff moved this thread from ${AG[from].name}. Picks up from: “${last?strip(last.x).slice(0,110):T.title}”.`);
+  T.msgs.push({k:'m',a:to,t:clock(),x:`Got it, I’ve read the brief from ${AG[from].name}. I can read the whole thread if I need it. What would you like from me here?`});
+  render();
 }
 
 /* ================================================================== events */
 document.addEventListener('click',e=>{
+  if(S.swapOpen&&!e.target.closest('.swap')){S.swapOpen=false;render(true)}
   if(e.target.closest('[data-open="appr"]'))return openDrawer();
   const act=e.target.closest('[data-act]');if(act)return decide(act.dataset.id,act.dataset.act==='ok');
-  const why=e.target.closest('[data-why]');if(why){const n=need(why.dataset.why);S.thread=n.agent;S.chats[n.agent].push({k:'me',x:'Why did this one wait?'},{k:'m',a:n.agent,t:clock(),x:n.explain});go('chat');return}
-  const sug=e.target.closest('[data-suggest]');if(sug){S.thread='pepper';go('chat');setTimeout(()=>send(sug.dataset.suggest,'pepper'),250);return}
-  const th=e.target.closest('[data-thread]');if(th){S.thread=th.dataset.thread;go('chat');render();return}
+  const why=e.target.closest('[data-why]');if(why){const n=need(why.dataset.why);const T=thr(n.thread);S.thread=T.id;
+    T.msgs.push({k:'me',x:'Why did this one wait?'},n.agent===T.holder?{k:'m',a:n.agent,t:clock(),x:n.explain}:{k:'consult',a:n.agent,x:n.explain});go('threads');render();return}
+  const ot=e.target.closest('[data-open-thread]');if(ot){e.preventDefault();S.thread=ot.dataset.openThread;S.tfilter=null;go('threads');render();return}
+  const sm=e.target.closest('[data-swapmenu]');if(sm){S.swapOpen=!S.swapOpen;render(true);return}
+  const sw=e.target.closest('[data-swap]');if(sw)return swapTo(sw.dataset.swap);
+  const nt=e.target.closest('[data-newthread]');if(nt){newThread('');go('threads');render();setTimeout(()=>document.querySelector('.composer input')?.focus(),50);return}
+  const sug=e.target.closest('[data-suggest]');if(sug){const id=newThread(sug.dataset.suggest);go('threads');setTimeout(()=>send(sug.dataset.suggest,id),250);return}
+  const tf=e.target.closest('[data-tfilter]');if(tf){S.tfilter=tf.dataset.tfilter||null;render();return}
+  const th=e.target.closest('[data-thread]');if(th){S.thread=th.dataset.thread;S.swapOpen=false;go('threads');render();return}
   const fl=e.target.closest('[data-filter]');if(fl){S.laneFilter=S.laneFilter===fl.dataset.filter?null:fl.dataset.filter;render(true);return}
   const ag=e.target.closest('[data-agent]');if(ag){e.preventDefault();const id=ag.dataset.agent;
-    if(ag.dataset.to==='ledger'||S.route==='ledger'){S.laneFilter=id;go('ledger');render()}else{S.thread=id;go('chat');render()}return}
-  const g=e.target.closest('[data-go]');if(g){S.thread=g.dataset.thread||S.thread;go(g.dataset.go);return}
+    if(ag.dataset.to==='ledger'||S.route==='ledger'){S.laneFilter=id;go('ledger');render()}else{S.tfilter=S.tfilter===id?null:id;S.thread=null;go('threads');render()}return}
 });
 document.addEventListener('submit',e=>{
   e.preventDefault();
   const q=e.target.q.value;
-  if(e.target.matches('[data-ask]')){if(!q.trim())return;S.thread='pepper';go('chat');setTimeout(()=>send(q,'pepper'),200);return}
+  if(e.target.matches('[data-ask]')){if(!q.trim())return;const id=newThread(q);go('threads');setTimeout(()=>send(q,id),200);return}
   if(e.target.matches('[data-compose]')){send(q,S.thread);e.target.q.value=''}
 });
+addEventListener('keydown',e=>{if(e.key==='Escape'&&S.swapOpen){S.swapOpen=false;render(true)}});
 
 const r=location.hash.slice(1);S.route=VIEWS[r]?r:'home';
 render();
