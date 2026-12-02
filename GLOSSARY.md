@@ -39,3 +39,15 @@ _Avoid_: Worker, job runner, background agent
 **Subagent**:
 A short-lived helper a session spins off to do one piece of work in the background while the session keeps talking; it has no memory or area of its own and reports back to the session that spun it off. Not an agent.
 _Avoid_: Sub-agent (for a workforce agent), helper agent
+
+**Home**:
+An agent's own directory of who it is and how it works: identity, rules, playbooks. Written by people, read by the agent at every start.
+_Avoid_: Workspace, profile, agent folder
+
+**Store**:
+What one agent knows and tracks: facts, people, commitments, notes, journal. Every item is linked to what it is about and where it came from. Only its own agent writes it.
+_Avoid_: Memory file, vault, knowledge base
+
+**Ledger**:
+The install's one list of tasks, handed between agents and between the principal and agents, shown on the dashboard.
+_Avoid_: Queue, inbox, to-do list
