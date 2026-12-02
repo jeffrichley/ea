@@ -30,10 +30,18 @@ _Avoid_: Team, crew, fleet
 
 **Session**:
 One running conversation acting as an agent; an agent may have several at once, all sharing its memory.
-_Avoid_: Instance, worker, thread
+_Avoid_: Instance, worker
+
+**Thread**:
+A conversation between the principal and the workforce about one thing (a piece of work or a topic), held by one agent at a time. It can carry many tasks on the **Ledger**, and it can be opened by the principal or by an agent.
+_Avoid_: Chat, conversation, channel
+
+**Holder**:
+The one agent answering in a **Thread** right now. The principal or the holder can hand the thread to another agent, who takes it over from a short brief.
+_Avoid_: Owner, assignee
 
 **Chat session**:
-A long-lived session the principal talks to, lasting weeks.
+The session an agent runs while it is the **Holder** of a **Thread**.
 _Avoid_: Main session, live session
 
 **Worker session**:
