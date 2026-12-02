@@ -15,3 +15,7 @@ The five canonical roles under their default names. See `docs/agents/triage-labe
 ### Domain docs
 
 Single-context: `GLOSSARY.md` and `docs/adr/` at the root, created lazily. See `docs/agents/domain.md`.
+
+## Overrides of the handbook
+
+- The PWA (`web/`) is React + TypeScript + Vite, not plain browser scripts: see `docs/adr/0002-react-pwa-over-plain-scripts.md`.
