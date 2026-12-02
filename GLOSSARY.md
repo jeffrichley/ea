@@ -1,0 +1,29 @@
+# ea
+
+A personal executive assistant that leads a workforce of agents, each responsible for part of one person's life or company.
+
+## Language
+
+**Principal**:
+The one person an install serves.
+_Avoid_: User, owner, customer
+
+**Install**:
+One copy of ea serving one principal, with its own workforce and data.
+_Avoid_: Instance, tenant, deployment
+
+**Agent**:
+A member of the workforce: an identity bound to its own memory, responsible for an area of the principal's life or company.
+_Avoid_: Being, bot, worker
+
+**Assistant**:
+The agent the principal talks to by default, who delegates to the rest of the workforce.
+_Avoid_: EA, main agent, orchestrator
+
+**Workforce**:
+All the agents in one install.
+_Avoid_: Team, crew, fleet
+
+**Session**:
+One running conversation acting as an agent; an agent may have several at once, all sharing its memory.
+_Avoid_: Instance, worker, thread
