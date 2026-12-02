@@ -20,6 +20,10 @@ _Avoid_: Being, bot, worker
 The agent the principal talks to by default, who delegates to the rest of the workforce.
 _Avoid_: EA, main agent, orchestrator
 
+**Area**:
+A part of the principal's life or company owned by exactly one agent. Anything no agent owns belongs to the Assistant.
+_Avoid_: Domain, department, role
+
 **Workforce**:
 All the agents in one install.
 _Avoid_: Team, crew, fleet
@@ -51,3 +55,7 @@ _Avoid_: Memory file, vault, knowledge base
 **Ledger**:
 The install's one list of tasks, handed between agents and between the principal and agents, shown on the dashboard.
 _Avoid_: Queue, inbox, to-do list
+
+**Gist**:
+The required one-line summary carried by every write and every task result, enough to tell what something is without opening it; the detail sits behind references.
+_Avoid_: Summary, abstract, TL;DR
