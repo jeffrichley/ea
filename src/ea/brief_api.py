@@ -6,6 +6,7 @@ asks again. Read-only for the principal, except that a notice can be marked seen
 """
 
 import asyncio
+import contextlib
 from collections.abc import AsyncIterator
 
 from fastapi import APIRouter
@@ -14,6 +15,7 @@ from pydantic import BaseModel
 
 from ea.api_common import ItemOut
 from ea.ledger import ASK_KINDS, BLOCKED, DONE, OPEN, PRINCIPAL, RUNNING, Ledger
+from ea.push import Presence
 from ea.sessions import item_data
 from ea.store import Store
 from ea.task_api import TaskOut, task_out
@@ -87,7 +89,9 @@ def _held(store: Store, ledger: Ledger) -> list[TaskOut]:
     ]
 
 
-def brief_router(store: Store, ledger: Ledger) -> APIRouter:
+def brief_router(
+    store: Store, ledger: Ledger, presence: Presence | None = None
+) -> APIRouter:
     """Routes for the principal's Home, under `/brief`."""
     router = APIRouter(prefix="/brief")
 
@@ -129,7 +133,7 @@ def brief_router(store: Store, ledger: Ledger) -> APIRouter:
     async def stream() -> StreamingResponse:
         """Server-sent events: `hello` on opening, then `changed` after each write."""
         return StreamingResponse(
-            _changes(store),
+            _changes(store, presence),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache"},
         )
@@ -137,7 +141,13 @@ def brief_router(store: Store, ledger: Ledger) -> APIRouter:
     return router
 
 
-async def _changes(store: Store) -> AsyncIterator[str]:
+async def _changes(store: Store, presence: Presence | None) -> AsyncIterator[str]:
+    with presence.attend() if presence else contextlib.nullcontext():
+        async for frame in _frames(store):
+            yield frame
+
+
+async def _frames(store: Store) -> AsyncIterator[str]:
     seen = store.revision
     yield "event: hello\ndata: {}\n\n"
     idle = 0

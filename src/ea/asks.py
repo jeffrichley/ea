@@ -22,6 +22,7 @@ from ea.ledger import (
     NewTask,
     Task,
 )
+from ea.push import PushService
 from ea.sessions import SessionManager
 from ea.store import ASK_TYPES, Item, Store, make_gist
 from ea.tokens import AgentSession
@@ -84,12 +85,14 @@ class AskService:
         ledger: Ledger,
         sessions: SessionManager,
         workers: WorkerManager,
+        push: PushService | None = None,
     ) -> None:
         """Wire the service over the store, the ledger and the session managers."""
         self._store = store
         self._ledger = ledger
         self._sessions = sessions
         self._workers = workers
+        self._push = push
 
     # --- filing ---------------------------------------------------------------
 
@@ -170,6 +173,13 @@ class AskService:
             )
         )
         if session.thread_id is None:
+            if self._push is not None:
+                self._push.heads_up(
+                    "Needs you",
+                    make_gist(name),
+                    urgent=self._ledger.is_urgent(task),
+                    url="#/home",
+                )
             return Filed(task, None)  # held for Home's Needs-you
         item = self._sessions.append(
             session.thread_id,

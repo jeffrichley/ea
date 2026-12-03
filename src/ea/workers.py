@@ -38,6 +38,7 @@ from ea.ledger import (
     effective_max_turns,
 )
 from ea.limits import REJECTED, UsageLimits
+from ea.push import PushService
 from ea.store import GIST_MAX, Item, make_gist
 from ea.tokens import TokenRegistry
 
@@ -77,6 +78,7 @@ class WorkerManager:
         agents_root: Path,
         append: Append,
         limits: UsageLimits | None = None,
+        push: PushService | None = None,
     ) -> None:
         """Wire the manager; `append(thread, type, gist, body, author)` saves an item."""
         self._ledger = ledger
@@ -85,6 +87,7 @@ class WorkerManager:
         self._agents_root = agents_root
         self._append = append
         self._limits = limits
+        self._push = push
         self._lock = asyncio.Lock()
         self._ending: set[str] = set()
         self._tasks: set[asyncio.Task[None]] = set()
@@ -257,6 +260,9 @@ class WorkerManager:
             task_id=task.id,
             run_id=run_id,
         )
+        if task.thread_id is None and outcome != "blocked" and self._push:
+            # No thread item to push for: a failure still reaches the principal.
+            self._push.heads_up("A run failed", gist, urgent=urgent, url="#/home")
         if task.thread_id is not None:
             kind = "cap_hit" if outcome.startswith("cap_") else "run_failed"
             if outcome == "blocked":

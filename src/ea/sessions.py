@@ -109,8 +109,12 @@ class SessionManager:
         clock: Clock,
         settings: SessionSettings | None = None,
         limits: UsageLimits | None = None,
+        observe: Callable[[Item], None] | None = None,
     ) -> None:
-        """Wire the manager; `publish(thread_id, event, data, id)` feeds subscribers."""
+        """Wire the manager; `publish(thread_id, event, data, id)` feeds subscribers.
+
+        `observe` sees every item the moment it is saved (not in-place updates).
+        """
         self._store = store
         self._launcher = launcher
         self._publish = publish
@@ -119,6 +123,7 @@ class SessionManager:
         self._clock = clock
         self._settings = settings or SessionSettings()
         self._limits = limits or UsageLimits(store)
+        self._observe = observe
         self._lanes: dict[tuple[str, str], _Lane] = {}
         self._order = itertools.count()
         self._tasks: set[asyncio.Task[None]] = set()
@@ -234,6 +239,8 @@ class SessionManager:
         """Save an item and publish it to the thread's subscribers."""
         item = self._store.add_item(thread_id, type_, gist, body, author)
         self._publish(thread_id, "item", item_data(item), item.seq)
+        if self._observe is not None:
+            self._observe(item)
         return item
 
     def progress(

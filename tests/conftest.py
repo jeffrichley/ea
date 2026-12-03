@@ -18,6 +18,7 @@ from ea.daemon import create_app
 from ea.launcher import FakeLauncher
 from ea.ledger import Ledger
 from ea.limits import UsageLimits
+from ea.push import FakePushSender, PushMessage
 from ea.sessions import SessionManager
 from ea.store import Store, migrate
 from ea.tokens import TokenRegistry
@@ -94,6 +95,12 @@ class RunningDaemon:
     store: Store
     ledger: Ledger
     app: FastAPI
+    sender: FakePushSender
+
+    def pushed(self) -> list[PushMessage]:
+        """The pushes sent so far, once the ones in flight have gone."""
+        self.app.state.push.drain()
+        return [message for _, message in self.sender.sent]
 
     def workers_idle(self, settle=0.4):
         """Give the worker manager time to start whatever it is going to start."""
@@ -113,12 +120,14 @@ def make_daemon(tmp_path):
         sock = socket.socket()
         sock.bind(("127.0.0.1", 0))
         url = f"http://127.0.0.1:{sock.getsockname()[1]}"
+        sender = FakePushSender()
         app = create_app(
             store,
             launcher,
             agents_root=tmp_path / "agents",
             base_url=url,
             web_root=web_root,
+            push_sender=sender,
         )
         server = uvicorn.Server(
             uvicorn.Config(app, log_level="warning", timeout_graceful_shutdown=1)
@@ -138,6 +147,7 @@ def make_daemon(tmp_path):
             store=store,
             ledger=app.state.ledger,
             app=app,
+            sender=sender,
         )
 
     yield make

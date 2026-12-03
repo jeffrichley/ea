@@ -135,12 +135,37 @@ rate_limits_table = sa.Table(
     sa.Column("resets_at", sa.String),
 )
 
+push_subscriptions_table = sa.Table(
+    "push_subscriptions",
+    metadata,
+    sa.Column("endpoint", sa.String, primary_key=True),
+    sa.Column("p256dh", sa.String, nullable=False),
+    sa.Column("auth", sa.String, nullable=False),
+    sa.Column("created_at", sa.String, nullable=False),
+)
+
+settings_table = sa.Table(
+    "settings",
+    metadata,
+    sa.Column("key", sa.String, primary_key=True),
+    sa.Column("value", sa.String, nullable=False),
+)
+
 Clock = Callable[[], datetime]
 SchemaState = Literal["missing", "outdated", "current"]
 
 ITEM_SCHEMA_VERSION = 1
 GIST_MAX = 200
 ASK_TYPES = ("approval_request", "choice")
+
+
+@dataclass(frozen=True)
+class PushSubscription:
+    """One device's Web Push subscription."""
+
+    endpoint: str
+    p256dh: str
+    auth: str
 
 
 @dataclass(frozen=True)
@@ -472,4 +497,56 @@ class Store:
                 sa.insert(chat_sessions_table).values(
                     thread_id=thread_id, holder=holder, session_id=session_id
                 )
+            )
+
+    def add_push_subscription(self, sub: PushSubscription) -> None:
+        """Keep a device's subscription; the same endpoint replaces its old keys."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.delete(push_subscriptions_table).where(
+                    push_subscriptions_table.c.endpoint == sub.endpoint
+                )
+            )
+            conn.execute(
+                sa.insert(push_subscriptions_table).values(
+                    **sub.__dict__, created_at=self._now()
+                )
+            )
+
+    def remove_push_subscription(self, endpoint: str) -> None:
+        """Forget a device's subscription, if it has one."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.delete(push_subscriptions_table).where(
+                    push_subscriptions_table.c.endpoint == endpoint
+                )
+            )
+
+    def push_subscriptions(self) -> list[PushSubscription]:
+        """Every subscribed device, oldest first."""
+        stmt = sa.select(
+            push_subscriptions_table.c.endpoint,
+            push_subscriptions_table.c.p256dh,
+            push_subscriptions_table.c.auth,
+        ).order_by(push_subscriptions_table.c.created_at)
+        with self._engine.connect() as conn:
+            return [PushSubscription(*row) for row in conn.execute(stmt)]
+
+    def setting(self, key: str) -> str | None:
+        """Return a daemon setting, or None."""
+        stmt = sa.select(settings_table.c.value).where(settings_table.c.key == key)
+        with self._engine.connect() as conn:
+            return conn.execute(stmt).scalar()
+
+    def set_setting_once(self, key: str, value: str) -> str:
+        """Keep `value` under `key` unless one is kept; return what is kept."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.text("INSERT OR IGNORE INTO settings (key, value) VALUES (:k, :v)"),
+                {"k": key, "v": value},
+            )
+            return str(
+                conn.execute(
+                    sa.select(settings_table.c.value).where(settings_table.c.key == key)
+                ).scalar()
             )

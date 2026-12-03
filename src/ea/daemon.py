@@ -34,6 +34,8 @@ from ea.home import DaemonState, EaHome
 from ea.launcher import FakeLauncher, Launcher
 from ea.ledger import ASSISTANT, PRINCIPAL, Ledger
 from ea.limits import UsageLimits
+from ea.push import FakePushSender, Presence, PushSender, PushService, WebPushSender
+from ea.push_api import push_router
 from ea.sdk_launcher import SdkLauncher
 from ea.sessions import SessionManager, SessionSettings, item_data
 from ea.store import Store, Thread, migrate
@@ -131,11 +133,17 @@ def _frame(event: str, data: dict[str, Any], event_id: int | None) -> str:
 
 
 async def event_stream(
-    store: Store, broker: Broker, thread_id: str, after: int
+    store: Store,
+    broker: Broker,
+    thread_id: str,
+    after: int,
+    presence: Presence | None = None,
 ) -> AsyncIterator[str]:
     """Replay the thread's items after `after`, then follow it live."""
     queue = broker.subscribe(thread_id)
+    attending = presence.attend() if presence else contextlib.nullcontext()
     try:
+        attending.__enter__()
         # Subscribed before replaying, so nothing lands in the gap; `last` drops
         # any item both the replay and the live queue carry.
         yield ": subscribed\n\n"
@@ -157,6 +165,7 @@ async def event_stream(
                 last = event_id
             yield _frame(event, data, event_id)
     finally:
+        attending.__exit__(None, None, None)
         broker.unsubscribe(thread_id, queue)
 
 
@@ -196,7 +205,7 @@ def _dispatching(workers: WorkerManager, every: float | None) -> Any:  # noqa: A
     return lifespan
 
 
-def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoint
+def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route per endpoint
     store: Store,
     launcher: Launcher,
     agents_root: Path,
@@ -205,6 +214,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoin
     settings: SessionSettings | None = None,
     web_root: Path | None = None,
     dispatch_every: float | None = DISPATCH_EVERY_SECONDS,
+    push_sender: PushSender | None = None,
 ) -> FastAPI:
     """Build the daemon's app over `store`, running sessions through `launcher`.
 
@@ -213,12 +223,15 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoin
     app runs it keeps a spare Assistant warm, sweeps idle sessions and dispatches
     worker sessions. With `web_root`, the PWA's build there is served at `/`, behind
     the API's routes. `dispatch_every` is how often the worker manager looks for tasks
-    that became startable by the clock; None leaves that to the caller. Attachments are
+    that became startable by the clock; None leaves that to the caller. `push_sender`
+    delivers web pushes (the real one when None). Attachments are
     kept in `attachments/` beside the agents' homes.
     """
     broker = Broker()
     tokens = TokenRegistry(base_url)
     limits = UsageLimits(store)
+    presence = Presence()
+    push = PushService(store, push_sender or WebPushSender(store), presence)
     sessions = SessionManager(
         store,
         launcher,
@@ -228,12 +241,13 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoin
         clock or (lambda: datetime.now(UTC)),  # noqa: TID251 - the real clock, unless a test injects one
         settings,
         limits,
+        push.item,
     )
     ledger = Ledger(store)
     workers = WorkerManager(
-        ledger, launcher, tokens, agents_root, sessions.append, limits
+        ledger, launcher, tokens, agents_root, sessions.append, limits, push
     )
-    asks = AskService(store, ledger, sessions, workers)
+    asks = AskService(store, ledger, sessions, workers, push)
     dispatching = _dispatching(workers, dispatch_every)
 
     @contextlib.asynccontextmanager
@@ -254,6 +268,8 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoin
     app.state.ledger = ledger
     app.state.workers = workers
     app.state.asks = asks
+    app.state.push = push
+    app.state.sessions = sessions
     for router in (
         agent_router(store, sessions, tokens, ledger, workers),
         attachments_router(store, files),
@@ -261,7 +277,8 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoin
         principal_router(ledger),
         ask_router(asks, session_dependency(tokens)),
         answer_router(asks),
-        brief_router(store, ledger),
+        brief_router(store, ledger, presence),
+        push_router(store),
     ):
         app.include_router(router)
 
@@ -322,7 +339,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoin
         require_thread(store, thread_id)
         start = after if after is not None else int(last_event_id or 0)
         return StreamingResponse(
-            event_stream(store, broker, thread_id, start),
+            event_stream(store, broker, thread_id, start, presence),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache"},
         )
@@ -337,6 +354,11 @@ def default_web_root() -> Path | None:
     """The PWA build beside the source tree (`web/dist`), if it has been built."""
     built = Path(__file__).resolve().parents[2] / "web" / "dist"
     return built if (built / "index.html").is_file() else None
+
+
+def _make_push_sender(name: str) -> PushSender | None:
+    # The fake launcher is for tests and demos: it never reaches a real push service.
+    return FakePushSender() if name == "fake" else None
 
 
 def _make_launcher(name: str, home: EaHome) -> Launcher:
@@ -365,6 +387,7 @@ def serve(
         clock=lambda: datetime.now(UTC),  # noqa: TID251
         settings=home.session_settings(),
         web_root=web_root,
+        push_sender=_make_push_sender(launcher_name),
     )
     home.write_state(DaemonState(pid=os.getpid(), host=host, port=port))
     try:
