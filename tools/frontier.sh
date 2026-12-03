@@ -14,6 +14,10 @@ done
 if [ -z "$map" ]; then
   maps=$(gh issue list --label wayfinder:map --state open --json number --jq '.[].number')
   count=$(printf '%s\n' "$maps" | grep -c . || true)
+  if [ "$count" = 0 ]; then
+    echo "frontier: no open wayfinder:map issues"
+    exit 0
+  fi
   if [ "$count" != 1 ]; then
     echo "frontier: $count open wayfinder:map issues; name one: just frontier <map>" >&2
     exit 1
