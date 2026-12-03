@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  answerAsk,
   postMessage,
   stopThread,
   uploadAttachment,
+  type AskAnswer,
   type ThreadOut,
 } from "../api/client";
 import { toItem } from "../api/toItem";
@@ -43,8 +45,9 @@ export function ThreadPane({
 }: ThreadPaneProps) {
   const holderId = thread?.holder ?? "assistant";
   const holder = useAgent(holderId);
-  const { items, writing } = useThread(threadId);
+  const { items, writing, apply } = useThread(threadId);
   const [failed, setFailed] = useState(false);
+  const [refused, setRefused] = useState(false);
   const [attached, setAttached] = useState<Attached[]>([]);
   const end = useRef<HTMLDivElement>(null);
 
@@ -92,6 +95,19 @@ export function ThreadPane({
     );
   };
 
+  const answer = (itemId: string, answer: AskAnswer) => {
+    setRefused(false);
+    answerAsk(threadId, itemId, answer).then(
+      (saved) => {
+        apply(saved);
+        onActivity();
+      },
+      () => {
+        setRefused(true);
+      },
+    );
+  };
+
   const running = writing !== "" || waiting;
   const stop = () => {
     void stopThread(threadId).then(onActivity, () => {
@@ -115,7 +131,22 @@ export function ThreadPane({
       </header>
       <div className={styles.items} role="log" aria-label="Messages">
         {items.map((item) => (
-          <ThreadItem key={item.id} item={toItem(item, holderId)} />
+          <ThreadItem
+            key={item.id}
+            item={toItem(item, holderId)}
+            onApprovalAnswer={(itemId, decision) => {
+              answer(
+                itemId,
+                decision.decision === "approved"
+                  ? {
+                      decision: "approved",
+                      edited_payload: decision.edited_payload,
+                    }
+                  : { decision: "declined" },
+              );
+            }}
+            onChoiceAnswer={answer}
+          />
         ))}
         {writing !== "" && (
           <Message kind="agent" from={holder}>
@@ -135,6 +166,7 @@ export function ThreadPane({
           </Button>
         </div>
       )}
+      {refused && <Toast>That answer didn’t go through. Try again.</Toast>}
       {failed && <Toast>Your message didn’t send. Try again.</Toast>}
       <div className={styles.composer}>
         <Composer

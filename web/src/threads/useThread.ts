@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ItemOut } from "../api/client";
 import { followThread } from "../api/stream";
 
@@ -7,7 +7,11 @@ export interface LiveThread {
   items: readonly ItemOut[];
   /** The reply being written, so far. Empty when nobody is writing. */
   writing: string;
+  /** Take in an item the daemon just answered with, ahead of the stream's copy. */
+  apply: (item: ItemOut) => void;
 }
+
+type Held = Omit<LiveThread, "apply">;
 
 /**
  * A thread's items and the reply being streamed into it, following it live. A screen
@@ -15,7 +19,7 @@ export interface LiveThread {
  * never show under another.
  */
 export function useThread(threadId: string): LiveThread {
-  const [state, setState] = useState<LiveThread>({ items: [], writing: "" });
+  const [state, setState] = useState<Held>({ items: [], writing: "" });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -49,5 +53,12 @@ export function useThread(threadId: string): LiveThread {
     };
   }, [threadId]);
 
-  return state;
+  const apply = useCallback((item: ItemOut) => {
+    setState((now) => ({
+      ...now,
+      items: now.items.map((i) => (i.id === item.id ? item : i)),
+    }));
+  }, []);
+
+  return { ...state, apply };
 }

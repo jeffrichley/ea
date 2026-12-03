@@ -94,3 +94,22 @@ export function getTask(
     signal ? { signal } : undefined,
   );
 }
+
+/** What the principal sends to answer an approval request or a choice. */
+export type AskAnswer =
+  | { decision: "approved"; edited_payload: string | null }
+  | { decision: "declined" }
+  | { option_id: string }
+  | { something_else: string };
+
+/** Answers an ask once; the daemon refuses (409) one already answered or withdrawn. */
+export function answerAsk(
+  threadId: string,
+  itemId: string,
+  answer: AskAnswer,
+): Promise<ItemOut> {
+  return post<ItemOut>(`/threads/${threadId}/items/${itemId}/answer`, {
+    ...answer,
+    via: "pwa",
+  });
+}

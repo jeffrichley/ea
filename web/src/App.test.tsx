@@ -448,3 +448,165 @@ test("a message's attachments are listed with a link to the file", async () => {
     expect.stringContaining("/threads/t1/attachments/a1"),
   );
 });
+
+const approval = {
+  task_id: "k1",
+  action: {
+    kind: "mail.send",
+    summary: "Email Dr. Okafor",
+    target: "Dr. Okafor's office",
+    acts_as: "you",
+    payload: "Can we move to Friday?",
+    payload_editable: true,
+  },
+  why: "Tuesday clashes",
+  needed_by: null,
+  state: "open",
+  answer: null,
+};
+
+const flightChoice = {
+  task_id: "k2",
+  question: "Which flight?",
+  options: [
+    { id: "1", label: "Morning", detail: "07:10" },
+    { id: "2", label: "Evening", detail: null },
+  ],
+  recommended_option_id: "1",
+  allow_something_else: true,
+  state: "open",
+  answer: null,
+};
+
+/** Answer `POST .../items/:id/answer` the way the daemon does, recording what came. */
+function daemonTakesAnswers(
+  asked: ReturnType<typeof item>,
+  answered: unknown[],
+) {
+  server.use(
+    http.post("*/threads/t1/items/:id/answer", async ({ request }) => {
+      const sent = (await request.json()) as Record<string, unknown>;
+      answered.push(sent);
+      return HttpResponse.json({
+        ...asked,
+        body: {
+          ...asked.body,
+          state: "answered",
+          answer: {
+            by: "principal",
+            at: "2026-01-01T10:00:00+00:00",
+            via: "pwa",
+            ...sent,
+          },
+        },
+      });
+    }),
+  );
+}
+
+async function openAsk(asked: ReturnType<typeof item>) {
+  daemonHas(thread());
+  const stream = new FakeStream();
+  stream.serve();
+  openThread("t1");
+  render(<App />);
+  await screen.findByRole("log", { name: "Messages" });
+  stream.send("item", asked, asked.seq);
+}
+
+test("approving an approval request sends the decision and shows it answered", async () => {
+  const asked = item(1, {
+    type: "approval_request",
+    author: "assistant",
+    body: approval,
+  });
+  const answered: unknown[] = [];
+  daemonTakesAnswers(asked, answered);
+  await openAsk(asked);
+
+  await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
+
+  await waitFor(() => {
+    expect(answered).toEqual([
+      { decision: "approved", edited_payload: null, via: "pwa" },
+    ]);
+  });
+  expect(await screen.findByText(/You approved/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+});
+
+test("editing and approving sends the edited text", async () => {
+  const asked = item(1, {
+    type: "approval_request",
+    author: "assistant",
+    body: approval,
+  });
+  const answered: unknown[] = [];
+  daemonTakesAnswers(asked, answered);
+  await openAsk(asked);
+
+  await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  const box = screen.getByRole("textbox", { name: "What it sends" });
+  await userEvent.clear(box);
+  await userEvent.type(box, "Friday works.");
+  await userEvent.click(screen.getByRole("button", { name: "Approve edited" }));
+
+  await waitFor(() => {
+    expect(answered).toEqual([
+      { decision: "approved", edited_payload: "Friday works.", via: "pwa" },
+    ]);
+  });
+});
+
+test("declining an approval sends a decline", async () => {
+  const asked = item(1, {
+    type: "approval_request",
+    author: "assistant",
+    body: approval,
+  });
+  const answered: unknown[] = [];
+  daemonTakesAnswers(asked, answered);
+  await openAsk(asked);
+
+  await userEvent.click(await screen.findByRole("button", { name: "Decline" }));
+
+  await waitFor(() => {
+    expect(answered).toEqual([{ decision: "declined", via: "pwa" }]);
+  });
+});
+
+test("picking an option on a choice sends its id", async () => {
+  const asked = item(1, {
+    type: "choice",
+    author: "assistant",
+    body: flightChoice,
+  });
+  const answered: unknown[] = [];
+  daemonTakesAnswers(asked, answered);
+  await openAsk(asked);
+
+  await userEvent.click(await screen.findByRole("radio", { name: /Evening/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Choose" }));
+
+  await waitFor(() => {
+    expect(answered).toEqual([{ option_id: "2", via: "pwa" }]);
+  });
+});
+
+test("an answer the daemon refuses says so and leaves the ask open", async () => {
+  const asked = item(1, {
+    type: "approval_request",
+    author: "assistant",
+    body: approval,
+  });
+  server.use(
+    http.post("*/threads/t1/items/:id/answer", () =>
+      HttpResponse.json({ detail: "final" }, { status: 409 }),
+    ),
+  );
+  await openAsk(asked);
+
+  await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
+
+  expect(await screen.findByText(/answer didn.t go through/)).toBeVisible();
+});
