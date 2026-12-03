@@ -182,6 +182,12 @@ class SessionManager:
         self._kick(lane)
         return order
 
+    def turn_running(self, thread_id: str) -> bool:
+        """Whether the thread's holder is in a turn right now."""
+        thread = self._store.get_thread(thread_id)
+        lane = self._lanes.get((thread.id, thread.holder)) if thread else None
+        return lane is not None and lane.in_turn
+
     async def stop(self, thread_id: str) -> bool:
         """Interrupt the current turn of the thread's holder at once.
 
@@ -357,6 +363,7 @@ class SessionManager:
         entry = heapq.heappop(lane.queue)  # popped last: a better one may have come
         _, _, prompt, attachments = entry
         lane.in_turn = True
+        self._publish(lane.thread_id, "turn", {"running": True}, None)
         lane.closed = False
         lane.hit_limit = False
         lane.stop_requested = lane.stop_pending = False
@@ -382,6 +389,7 @@ class SessionManager:
             return outcome.limited
         finally:
             lane.in_turn = False
+            self._publish(lane.thread_id, "turn", {"running": False}, None)
             lane.last_active = self._clock()
             await self._release(lane.holder)
 

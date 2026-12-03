@@ -132,14 +132,20 @@ def _frame(event: str, data: dict[str, Any], event_id: int | None) -> str:
     return f"{head}event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
-async def event_stream(
+async def event_stream(  # noqa: PLR0913 -- a stream is these, two of them optional
     store: Store,
     broker: Broker,
     thread_id: str,
     after: int,
+    *,
     presence: Presence | None = None,
+    running: Callable[[str], bool] | None = None,
 ) -> AsyncIterator[str]:
-    """Replay the thread's items after `after`, then follow it live."""
+    """Replay the thread's items after `after`, then follow it live.
+
+    After the replay it says whether a turn is running (`running`), then each
+    turn's start and end as they happen.
+    """
     queue = broker.subscribe(thread_id)
     attending = presence.attend() if presence else contextlib.nullcontext()
     try:
@@ -155,6 +161,8 @@ async def event_stream(
         for item in store.list_items(thread_id, after):
             last = item.seq
             yield _frame("item", item_data(item), item.seq)
+        if running is not None:
+            yield _frame("turn", {"running": running(thread_id)}, None)
         while True:
             try:
                 event, data, event_id = await asyncio.wait_for(
@@ -374,7 +382,14 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         require_thread(store, thread_id)
         start = after if after is not None else int(last_event_id or 0)
         return StreamingResponse(
-            event_stream(store, broker, thread_id, start, presence),
+            event_stream(
+                store,
+                broker,
+                thread_id,
+                start,
+                presence=presence,
+                running=sessions.turn_running,
+            ),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache"},
         )

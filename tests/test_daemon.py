@@ -1,4 +1,5 @@
 import json
+import threading
 import time
 from pathlib import Path
 
@@ -305,3 +306,39 @@ def test_a_session_cap_holds_the_second_threads_turn_until_the_first_finishes(
     gate.open("second")
 
     assert wait_for_item(daemon, second, "assistant")["body"]["text"] == "ok"
+
+
+def turn_states(daemon, thread_id, until_false=True):
+    """The `turn` events the stream sends, up to the first that says not running."""
+    states = []
+    with daemon.client.stream(
+        "GET", f"/threads/{thread_id}/stream", params={"after": 10**9}
+    ) as response:
+        for event, _id, data in sse_events(response.iter_lines()):
+            if event == "turn":
+                states.append(data["running"])
+                if until_false and not data["running"]:
+                    return states
+    return states
+
+
+def test_the_stream_says_a_turn_is_running_and_when_it_ends(make_daemon):
+    gate = Gate()
+    daemon = make_daemon(FakeLauncher(gate.script))
+    thread_id = daemon.client.post("/threads", json={"text": "one"}).json()["id"]
+    wait_for(lambda: gate.entered == ["one"])
+
+    def open_soon():
+        time.sleep(0.3)
+        gate.open("one")
+
+    threading.Thread(target=open_soon).start()
+
+    assert turn_states(daemon, thread_id) == [True, False]
+
+
+def test_the_stream_says_no_turn_runs_in_an_idle_thread(daemon):
+    thread_id = daemon.client.post("/threads", json={"text": "hi"}).json()["id"]
+    wait_for_item(daemon, thread_id, "assistant")
+
+    assert turn_states(daemon, thread_id) == [False]

@@ -7,6 +7,8 @@ export interface ThreadStreamHandlers {
   onItem: (item: ItemOut) => void;
   /** A piece of the reply being written. */
   onDelta: (text: string) => void;
+  /** Whether the holder is in a turn: said on connecting, then at each start and end. */
+  onTurn: (running: boolean) => void;
   /** The stream dropped and is being reopened: a partial reply is gone. */
   onReconnect: () => void;
 }
@@ -62,6 +64,10 @@ export async function followThread(
             handlers.onItem(item);
           } else if (event.event === "delta") {
             handlers.onDelta((JSON.parse(event.data) as { text: string }).text);
+          } else if (event.event === "turn") {
+            handlers.onTurn(
+              (JSON.parse(event.data) as { running: boolean }).running,
+            );
           }
         }
       }

@@ -27,6 +27,8 @@ export interface ComposerProps {
   onVoice?: (() => void) | undefined;
   /** Put the cursor in the box when it appears. */
   autoFocus?: boolean;
+  /** While a reply is being written: Stop takes Send's place until you type. */
+  onStop?: (() => void) | undefined;
 }
 
 /**
@@ -44,6 +46,7 @@ export function Composer({
   onDetach,
   onVoice,
   autoFocus = false,
+  onStop,
 }: ComposerProps) {
   const [text, setText] = useState("");
   const picker = useRef<HTMLInputElement>(null);
@@ -145,9 +148,15 @@ export function Composer({
             <Icon name="mic" label="Talk" />
           </button>
         )}
-        <button type="submit" className={styles.send} disabled={uploading}>
-          <Icon name="arrow" label="Send" />
-        </button>
+        {onStop !== undefined && text.trim() === "" && !ready ? (
+          <button type="button" className={styles.send} onClick={onStop}>
+            <Icon name="stop" label="Stop" />
+          </button>
+        ) : (
+          <button type="submit" className={styles.send} disabled={uploading}>
+            <Icon name="arrow" label="Send" />
+          </button>
+        )}
       </div>
     </form>
   );

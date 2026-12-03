@@ -149,3 +149,20 @@ export const ShiftEnterStartsANewLine = meta.story({
     await expect(args.onSend).toHaveBeenCalledWith("first\nsecond");
   },
 });
+
+export const StopTakesSendsPlaceDuringARun = meta.story({
+  tags: ["!dev"],
+  args: { onStop: fn() },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.queryByRole("button", { name: "Send" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Stop" }));
+    await expect(args.onStop).toHaveBeenCalled();
+
+    await userEvent.type(
+      canvas.getByRole("textbox", { name: "Message" }),
+      "and also",
+    );
+    await expect(canvas.queryByRole("button", { name: "Stop" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Send" })).toBeVisible();
+  },
+});

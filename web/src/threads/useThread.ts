@@ -7,6 +7,8 @@ export interface LiveThread {
   items: readonly ItemOut[];
   /** The reply being written, so far. Empty when nobody is writing. */
   writing: string;
+  /** Whether the holder is in a turn, as the daemon says. */
+  running: boolean;
   /** Take in an item the daemon just answered with, ahead of the stream's copy. */
   apply: (item: ItemOut) => void;
 }
@@ -19,7 +21,11 @@ type Held = Omit<LiveThread, "apply">;
  * never show under another.
  */
 export function useThread(threadId: string): LiveThread {
-  const [state, setState] = useState<Held>({ items: [], writing: "" });
+  const [state, setState] = useState<Held>({
+    items: [],
+    writing: "",
+    running: false,
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -42,8 +48,11 @@ export function useThread(threadId: string): LiveThread {
         onDelta: (text) => {
           setState((now) => ({ ...now, writing: now.writing + text }));
         },
+        onTurn: (running) => {
+          setState((now) => ({ ...now, running }));
+        },
         onReconnect: () => {
-          setState((now) => ({ ...now, writing: "" }));
+          setState((now) => ({ ...now, writing: "", running: false }));
         },
       },
       controller.signal,

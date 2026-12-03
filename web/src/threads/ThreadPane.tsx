@@ -47,14 +47,13 @@ export function ThreadPane({
 }: ThreadPaneProps) {
   const holderId = thread?.holder ?? "assistant";
   const holder = useAgent(holderId);
-  const { items, writing, apply } = useThread(threadId);
+  const { items, writing, running, apply } = useThread(threadId);
   const [failed, setFailed] = useState(false);
   const [refused, setRefused] = useState(false);
   const [attached, setAttached] = useState<Attached[]>([]);
   const end = useRef<HTMLDivElement>(null);
 
-  const last = items.at(-1);
-  const waiting = writing === "" && last?.author === "principal";
+  const waiting = running && writing === "";
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
@@ -110,7 +109,6 @@ export function ThreadPane({
     );
   };
 
-  const running = writing !== "" || waiting;
   const stop = () => {
     void stopThread(threadId).then(onActivity, () => {
       setFailed(true);
@@ -153,13 +151,6 @@ export function ThreadPane({
       <p className={a11y.hidden} role="status">
         {running ? `${holder.name} is writing` : ""}
       </p>
-      {running && (
-        <div className={styles.stop}>
-          <Button variant="ghost" size="sm" onClick={stop}>
-            Stop
-          </Button>
-        </div>
-      )}
       {refused && <Toast>That answer didn’t go through. Try again.</Toast>}
       {failed && <Toast>Your message didn’t send. Try again.</Toast>}
       <div className={styles.composer}>
@@ -168,6 +159,7 @@ export function ThreadPane({
           placeholder={`Message the ${holder.name}…`}
           autoFocus={onDesktop()}
           onSend={send}
+          onStop={running ? stop : undefined}
           onAttach={attach}
           attachments={attached}
           onDetach={(key) => {

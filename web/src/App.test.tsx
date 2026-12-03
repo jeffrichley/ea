@@ -123,7 +123,7 @@ test("a thread shows its items and streams the reply as it is written", async ()
   });
 });
 
-test("the PWA shows the Assistant is writing between a message and its reply", async () => {
+test("the PWA shows the Assistant is writing while the daemon says its turn runs", async () => {
   daemonHas(thread());
   const stream = new FakeStream();
   stream.serve();
@@ -132,8 +132,14 @@ test("the PWA shows the Assistant is writing between a message and its reply", a
   await screen.findByRole("log", { name: "Messages" });
 
   stream.send("item", item(1), 1);
+  expect(screen.queryByText("Assistant is typing")).toBeNull();
+  stream.send("turn", { running: true });
 
   expect(await screen.findByText("Assistant is typing")).toBeInTheDocument();
+  stream.send("turn", { running: false });
+  await waitFor(() => {
+    expect(screen.queryByText("Assistant is typing")).toBeNull();
+  });
 });
 
 test("a dropped stream reopens after the last item it saw", async () => {
@@ -212,10 +218,16 @@ test("Stop interrupts the turn being written", async () => {
   expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
 
   stream.send("item", item(1), 1);
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+  stream.send("turn", { running: true });
   await userEvent.click(await screen.findByRole("button", { name: "Stop" }));
 
   await waitFor(() => {
     expect(stopped).toBe(1);
+  });
+  stream.send("turn", { running: false });
+  await waitFor(() => {
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
   });
 });
 
