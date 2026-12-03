@@ -76,7 +76,7 @@ def scrub(lines: list[str], private: list[str]) -> list[dict[str, Any]]:
             match.group(), f"{len(seen) + 1:08x}-0000-4000-8000-000000000000"
         )
 
-    def clean(value: Any) -> Any:
+    def clean(value: Any) -> Any:  # noqa: ANN401 - JSON values are arbitrary
         if isinstance(value, dict):
             return {k: clean(v) for k, v in value.items() if k not in DROP_KEYS}
         if isinstance(value, list):

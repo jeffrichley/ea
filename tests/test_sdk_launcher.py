@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
+from conftest import CASSETTES
 from ea.home import EaHome
 from ea.launcher import Caps, RateLimit, Result, StartRequest, TextDelta
 from ea.sdk_launcher import SdkLauncher
-from conftest import CASSETTES
 
 pytestmark = pytest.mark.anyio
 
