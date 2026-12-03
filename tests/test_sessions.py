@@ -1,4 +1,9 @@
-"""The session lifecycle, at the session manager's edge: FakeLauncher and a manual clock."""
+"""The session lifecycle, at the session manager's edge: FakeLauncher and a manual clock.
+
+A layer test: the lifecycle (idle close, compaction, spares, caps, priority) needs a
+clock the test moves and a gate on each turn. Resume and stop are also driven through
+the daemon's HTTP and SSE edge in `test_daemon.py`.
+"""
 
 import pytest
 

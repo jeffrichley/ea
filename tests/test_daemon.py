@@ -4,8 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from ea.launcher import FakeLauncher, Hang, Result, TextDelta
-from helpers import sse_events
+from ea.launcher import FakeLauncher, Hang, RateLimit, Result, TextDelta
+from ea.sessions import SessionSettings
+from helpers import Gate, sse_events, wait_for
 
 OPENAPI = Path(__file__).parent.parent / "docs" / "openapi.json"
 
@@ -225,3 +226,82 @@ def test_stop_with_nothing_running_says_nothing_stopped(daemon):
 
 def test_stopping_an_unknown_thread_is_404(daemon):
     assert daemon.client.post("/threads/nope/stop").status_code == 404
+
+
+def limited_launcher():
+    """A launcher whose every turn is rejected by the subscription's usage limit."""
+    return FakeLauncher(
+        lambda _r: [
+            RateLimit("rejected", "2026-01-01T12:00:00+00:00", "seven_day"),
+            Result("fake-limit", is_error=True),
+        ]
+    )
+
+
+def event_kinds(daemon, thread_id):
+    return [
+        i["body"]["kind"] for i in items_of(daemon, thread_id) if i["type"] == "event"
+    ]
+
+
+def test_a_usage_limit_holds_the_message_and_the_thread_is_told_when_it_resets(
+    make_daemon,
+):
+    daemon = make_daemon(limited_launcher())
+
+    thread_id = daemon.client.post("/threads", json={"text": "hello"}).json()["id"]
+    event = wait_for_item(daemon, thread_id, "daemon")
+
+    assert event["body"]["kind"] == "limit_hit"
+    assert event["body"]["resets_at"] == "2026-01-01T12:00:00+00:00"
+    assert "run_failed" not in event_kinds(daemon, thread_id)
+    assert [i["author"] for i in items_of(daemon, thread_id)] == ["principal", "daemon"]
+
+
+def test_a_message_sent_while_limited_is_answered_with_the_limit_and_starts_nothing(
+    make_daemon,
+):
+    daemon = make_daemon(limited_launcher())
+    first = daemon.client.post("/threads", json={"text": "hello"}).json()["id"]
+    wait_for_item(daemon, first, "daemon")
+
+    other = daemon.client.post("/threads", json={"text": "anyone there?"}).json()["id"]
+    wait_for_item(daemon, other, "daemon")
+
+    assert event_kinds(daemon, other) == ["limit_hit"]
+    assert len(daemon.launcher.started) == 1
+
+
+def test_messages_in_one_thread_are_answered_in_the_order_they_were_sent(make_daemon):
+    gate = Gate()
+    daemon = make_daemon(FakeLauncher(gate.script))
+    thread_id = daemon.client.post("/threads", json={"text": "one"}).json()["id"]
+    wait_for(lambda: gate.entered == ["one"])
+    daemon.client.post(f"/threads/{thread_id}/messages", json={"text": "two"})
+    daemon.client.post(f"/threads/{thread_id}/messages", json={"text": "three"})
+
+    for prompt in ("one", "two", "three"):
+        gate.open(prompt)
+    wait_for(lambda: len(gate.entered) == 3)
+
+    assert gate.entered == ["one", "two", "three"]
+
+
+def test_a_session_cap_holds_the_second_threads_turn_until_the_first_finishes(
+    make_daemon,
+):
+    gate = Gate()
+    daemon = make_daemon(
+        FakeLauncher(gate.script), settings=SessionSettings(max_sessions=1)
+    )
+    daemon.client.post("/threads", json={"text": "first"})
+    wait_for(lambda: gate.entered == ["first"])
+    second = daemon.client.post("/threads", json={"text": "second"}).json()["id"]
+    time.sleep(0.3)
+    assert gate.entered == ["first"]  # held back by the cap
+
+    gate.open("first")
+    wait_for(lambda: gate.entered == ["first", "second"])
+    gate.open("second")
+
+    assert wait_for_item(daemon, second, "assistant")["body"]["text"] == "ok"

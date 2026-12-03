@@ -1,7 +1,9 @@
 """Usage limits: a rejected subscription holds work, never drops it, and resumes at reset.
 
 Driven at the session manager's and worker manager's edge, with `FakeLauncher` emitting
-rate-limit events and a clock the test moves.
+rate-limit events and a clock the test moves. A layer test, for the reset time and the
+held queue; the limit hold is also driven through the daemon's HTTP and SSE edge in
+`test_daemon.py`.
 """
 
 import pytest
