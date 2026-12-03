@@ -14,6 +14,8 @@ const badge = {
   running: { tone: "accent", text: "Working" },
   done: { tone: "success", text: "Done" },
   failed: { tone: "danger", text: "Failed" },
+  cancelled: { tone: "neutral", text: "Cancelled" },
+  blocked: { tone: "warning", text: "Blocked" },
 } as const;
 
 /** One task's live progress, updated in place until it settles done or failed. */

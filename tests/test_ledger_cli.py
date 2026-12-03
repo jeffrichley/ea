@@ -381,3 +381,52 @@ def test_a_failed_run_reaches_the_assistant_as_a_notice(make_daemon, agent_cli):
 
     assert notices[0].task_id == task["id"]
     assert show(ea, "report")["status"] == "blocked"
+
+
+def progress_card(daemon, thread):
+    [card] = [i for i in daemon.store.list_items(thread.id) if i.type == "progress"]
+    return card.body
+
+
+def held(assistant, name):
+    """A task of the Assistant's own that starts no session yet."""
+    create(assistant, name, "--not-before", "2099-01-01", "--reason", "held for a test")
+
+
+def started(assistant, name):
+    held(assistant, name)
+    assistant("post", "progress", "under way", "--task", name)
+
+
+def test_finishing_a_task_settles_its_progress_card_with_the_result(daemon, assistant):
+    started(assistant, "report")
+
+    assistant("task", "done", "report", "--gist", "shipped")
+
+    card = progress_card(daemon, assistant.thread)
+    assert (card["state"], card["text"]) == ("done", "shipped")
+
+
+def test_cancelling_a_task_settles_its_progress_card_as_cancelled(daemon, assistant):
+    started(assistant, "report")
+
+    assistant("task", "cancel", "report")
+
+    assert progress_card(daemon, assistant.thread)["state"] == "cancelled"
+
+
+def test_blocking_a_task_settles_its_progress_card_with_the_reason(daemon, assistant):
+    started(assistant, "report")
+
+    assistant("task", "block", "report", "--reason", "no access")
+
+    card = progress_card(daemon, assistant.thread)
+    assert (card["state"], card["text"]) == ("blocked", "no access")
+
+
+def test_assigning_a_task_leaves_its_progress_card_running(daemon, assistant):
+    started(assistant, "report")
+
+    assert assistant("task", "assign", "report", "researcher").exit_code == 0
+
+    assert progress_card(daemon, assistant.thread)["state"] == "running"

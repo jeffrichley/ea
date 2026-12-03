@@ -451,6 +451,16 @@ class Store:
             row = conn.execute(stmt).first()
         return Item(**row._mapping) if row else None
 
+    def live_progress_for_task(self, task: str) -> list[Item]:
+        """Return every still-running progress item for `task`, in any thread."""
+        stmt = sa.select(items_table).where(
+            items_table.c.type == "progress",
+            sa.func.json_extract(items_table.c.body, "$.task") == task,
+            sa.func.json_extract(items_table.c.body, "$.state") == "running",
+        )
+        with self._engine.connect() as conn:
+            return [Item(**r._mapping) for r in conn.execute(stmt)]
+
     def update_progress(self, item: Item, gist: str, body: dict[str, Any]) -> Item:
         """Rewrite a running progress item's gist and body, keeping its place."""
         with self._engine.begin() as conn:

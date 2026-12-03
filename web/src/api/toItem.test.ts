@@ -206,3 +206,18 @@ test("an ask with a body the PWA can't read is kept as its gist", () => {
 
   expect(odd).not.toHaveProperty("question");
 });
+
+test("a progress item settled by its task reads cancelled or blocked", () => {
+  const settled = (state: string) =>
+    toItem(
+      out({
+        type: "progress",
+        author: "assistant",
+        body: { task: "t1", task_name: "Report", state, text: "x" },
+      }),
+      "assistant",
+    );
+
+  expect(settled("cancelled")).toMatchObject({ status: "cancelled" });
+  expect(settled("blocked")).toMatchObject({ status: "blocked" });
+});

@@ -124,7 +124,7 @@ def post_progress(
     ),
     state: str = typer.Option("running", "--state", help="running, done or failed."),
 ) -> None:
-    """Post or update progress for a task; done or failed settles it."""
+    """Post or update a task's progress card; `ea task done`, `cancel` or `block` settle it."""
     _post("progress", text, task=task, state=state)
 
 

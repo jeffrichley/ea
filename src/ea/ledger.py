@@ -15,6 +15,7 @@ Every refusal is raised through `refuse`, one line naming the next command.
 """
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -176,10 +177,16 @@ def _task(row: Row[Any], blocked_by: tuple[str, ...]) -> Task:
 class Ledger:
     """Tasks, their blocked-by edges, runs and notices, over the daemon's store."""
 
-    def __init__(self, store: Store) -> None:
-        """Keep tasks in `store`, stamping times from its clock."""
+    def __init__(
+        self, store: Store, on_change: Callable[[Task], None] | None = None
+    ) -> None:
+        """Keep tasks in `store`, stamping times from its clock.
+
+        `on_change` hears every task after it changes.
+        """
         self._store = store
         self._engine = store.engine
+        self._on_change = on_change
 
     def _now(self) -> str:
         return self._store.now().isoformat()
@@ -516,7 +523,10 @@ class Ledger:
                 .where(tasks_table.c.id == task_id)
                 .values(updated_at=self._now(), **values)
             )
-        return self.require(task_id)
+        task = self.require(task_id)
+        if self._on_change is not None:
+            self._on_change(task)
+        return task
 
     def fail(self, task_id: str, reason: str) -> Task:
         """Stop a task whose run went wrong, unless it has already closed."""

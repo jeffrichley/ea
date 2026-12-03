@@ -282,6 +282,13 @@ class SessionManager:
         self._publish(thread_id, "item", item_data(item), None)
         return item
 
+    def settle_progress(self, task: str, state: str, text: str) -> None:
+        """Settle every running progress item for `task` as `state`, saying `text`."""
+        for live in self._store.live_progress_for_task(task):
+            body = {**live.body, "state": state, "text": text}
+            item = self._store.update_progress(live, make_gist(text), body)
+            self._publish(item.thread_id, "item", item_data(item), None)
+
     def revise_ask(self, item: Item, body: dict[str, Any]) -> Item:
         """Change an open ask's state or answer in place and tell its subscribers."""
         revised = self._store.revise_ask(item, body)

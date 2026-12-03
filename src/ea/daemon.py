@@ -32,7 +32,7 @@ from ea.brief_api import brief_router
 from ea.demo import demo_script
 from ea.home import DaemonState, EaHome
 from ea.launcher import FakeLauncher, Launcher
-from ea.ledger import ASSISTANT, PRINCIPAL, Ledger
+from ea.ledger import ASSISTANT, BLOCKED, CANCELLED, DONE, PRINCIPAL, Ledger, Task
 from ea.limits import UsageLimits
 from ea.push import FakePushSender, Presence, PushSender, PushService, WebPushSender
 from ea.push_api import push_router
@@ -189,6 +189,20 @@ async def _keep_house(
             asks.sweep_overdue()
 
 
+def _settle_progress(sessions: SessionManager) -> Callable[[Task], None]:
+    """Settle a task's running progress cards when the task finishes or stops."""
+
+    def settle(task: Task) -> None:
+        if task.status == DONE:
+            sessions.settle_progress(task.id, "done", task.result_gist or "Done")
+        elif task.status == CANCELLED:
+            sessions.settle_progress(task.id, "cancelled", "Cancelled")
+        elif task.status == BLOCKED:
+            sessions.settle_progress(task.id, "blocked", task.block_reason or "Blocked")
+
+    return settle
+
+
 def _dispatching(workers: WorkerManager, every: float | None) -> Any:  # noqa: ANN401 -- FastAPI's lifespan type
     """A lifespan that dispatches worker sessions at start and then on a timer."""
 
@@ -247,7 +261,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         limits,
         push.item,
     )
-    ledger = Ledger(store)
+    ledger = Ledger(store, _settle_progress(sessions))
     workers = WorkerManager(
         ledger, launcher, tokens, agents_root, sessions.append, limits, push
     )

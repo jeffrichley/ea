@@ -14,6 +14,20 @@ import { toApproval, toChoice } from "./toAsk";
  *
  * `holder` is the agent holding the thread, which the daemon's own events speak for.
  */
+const PROGRESS_STATES = [
+  "running",
+  "done",
+  "failed",
+  "cancelled",
+  "blocked",
+] as const;
+
+function isProgressState(
+  value: unknown,
+): value is (typeof PROGRESS_STATES)[number] {
+  return PROGRESS_STATES.some((state) => state === value);
+}
+
 export function toItem(out: ItemOut, holder: string): Item | UnknownItem {
   const base = {
     id: out.id,
@@ -39,7 +53,7 @@ export function toItem(out: ItemOut, holder: string): Item | UnknownItem {
     if (
       typeof task === "string" &&
       typeof text === "string" &&
-      (state === "running" || state === "done" || state === "failed")
+      isProgressState(state)
     ) {
       return {
         ...base,

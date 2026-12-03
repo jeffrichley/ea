@@ -153,7 +153,8 @@ export interface ProgressItem extends ItemBase {
   /** Left out when the agent can't say how far along it is. */
   percent: number | null;
   latest: string;
-  status: "running" | "done" | "failed";
+  /** Cancelled and blocked come from the task's own state, never from the agent. */
+  status: "running" | "done" | "failed" | "cancelled" | "blocked";
 }
 
 // ---- handoff ----
