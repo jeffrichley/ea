@@ -193,6 +193,30 @@ test("a failed run shows in the thread", async () => {
   expect(await screen.findByText(/the session ended in error/)).toBeVisible();
 });
 
+test("Stop interrupts the turn being written", async () => {
+  daemonHas(thread());
+  const stream = new FakeStream();
+  stream.serve();
+  let stopped = 0;
+  server.use(
+    http.post("*/threads/t1/stop", () => {
+      stopped += 1;
+      return HttpResponse.json({ stopped: true });
+    }),
+  );
+  openThread("t1");
+  render(<App />);
+  await screen.findByRole("log", { name: "Messages" });
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+
+  stream.send("item", item(1), 1);
+  await userEvent.click(await screen.findByRole("button", { name: "Stop" }));
+
+  await waitFor(() => {
+    expect(stopped).toBe(1);
+  });
+});
+
 test("a message written in a thread is posted to it", async () => {
   daemonHas(thread());
   new FakeStream().serve();

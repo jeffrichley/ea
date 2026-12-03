@@ -7,16 +7,17 @@ migrate the store (the only place that does), record its pid, then serve.
 
 import argparse
 import asyncio
+import contextlib
 import json
 import os
 from collections import defaultdict
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
 import uvicorn
-from fastapi import FastAPI, Header, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, model_validator
@@ -28,13 +29,14 @@ from ea.attachments_api import attachments_router, resolve_attachments
 from ea.home import DaemonState, EaHome
 from ea.launcher import FakeLauncher, Launcher
 from ea.sdk_launcher import SdkLauncher
-from ea.sessions import SessionManager, item_data
+from ea.sessions import SessionManager, SessionSettings, item_data
 from ea.store import Store, Thread, migrate
 from ea.tokens import TokenRegistry
 
 ASSISTANT = "assistant"
 PRINCIPAL = "principal"
 KEEPALIVE_SECONDS = 15
+SWEEP_SECONDS = 30
 
 
 class NewMessage(BaseModel):
@@ -66,6 +68,12 @@ class ThreadOut(BaseModel):
     created_at: str
     updated_at: str
     latest_gist: str | None = None
+
+
+class Stopped(BaseModel):
+    """Whether a turn was running to stop."""
+
+    stopped: bool
 
 
 class Health(BaseModel):
@@ -146,25 +154,56 @@ async def event_stream(
         broker.unsubscribe(thread_id, queue)
 
 
-def create_app(
+async def _keep_house(sessions: SessionManager) -> None:  # pragma: no cover
+    """Warm the spare Assistant, then sweep idle sessions on a timer, until cancelled."""
+    with contextlib.suppress(Exception):  # no spare only costs the first thread time
+        await sessions.warm_spare()
+    while True:
+        await asyncio.sleep(SWEEP_SECONDS)
+        with contextlib.suppress(Exception):  # one bad sweep must not end the timer
+            await sessions.sweep()
+
+
+def create_app(  # noqa: C901, PLR0913, PLR0917 - wiring: one route per endpoint
     store: Store,
     launcher: Launcher,
     agents_root: Path,
     base_url: str = "",
+    clock: Callable[[], datetime] | None = None,
+    settings: SessionSettings | None = None,
     web_root: Path | None = None,
 ) -> FastAPI:
     """Build the daemon's app over `store`, running sessions through `launcher`.
 
     `base_url` is the address agents' `ea` reaches the daemon at; sessions get it
-    beside their token. With `web_root`, the PWA's build there is served at `/`,
-    behind the API's routes. Attachments are kept in `attachments/` beside the agents'
-    homes.
+    beside their token. `clock` and `settings` drive the session lifecycle; while the
+    app runs it keeps a spare Assistant warm and sweeps idle sessions. With
+    `web_root`, the PWA's build there is served at `/`, behind the API's routes.
+    Attachments are kept in `attachments/` beside the agents' homes.
     """
     broker = Broker()
     tokens = TokenRegistry(base_url)
-    sessions = SessionManager(store, launcher, broker.publish, agents_root, tokens)
+    sessions = SessionManager(
+        store,
+        launcher,
+        broker.publish,
+        agents_root,
+        tokens,
+        clock or (lambda: datetime.now(UTC)),  # noqa: TID251 - the real clock, unless a test injects one
+        settings,
+    )
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        housekeeping = asyncio.get_running_loop().create_task(_keep_house(sessions))
+        try:
+            yield
+        finally:
+            housekeeping.cancel()
+            await asyncio.gather(housekeeping, return_exceptions=True)
+
     files = AttachmentStore(agents_root.parent / "attachments")
-    app = FastAPI(title="ea daemon", version="0.1.0")
+    app = FastAPI(title="ea daemon", version="0.1.0", lifespan=lifespan)
     app.state.tokens = tokens
     app.include_router(agent_router(store, sessions, tokens))
     app.include_router(attachments_router(store, files))
@@ -190,6 +229,14 @@ def create_app(
         attached = resolve_attachments(files, thread_id, body.attachments)
         item = sessions.post(thread_id, PRINCIPAL, body.text, attached)
         return ItemOut(**item_data(item))
+
+    @app.post("/threads/{thread_id}/stop", response_model=Stopped)
+    async def stop_thread(thread_id: str) -> Stopped:
+        """Interrupt the thread's current turn at once."""
+        try:
+            return Stopped(stopped=await sessions.stop(thread_id))
+        except KeyError:
+            raise HTTPException(status_code=404, detail="no such thread") from None
 
     @app.get("/threads/{thread_id}/items", response_model=list[ItemOut])
     def list_items(thread_id: str, after: int = 0) -> list[ItemOut]:
@@ -258,6 +305,8 @@ def serve(
         _make_launcher(launcher_name, home),
         home.agents,
         base_url=f"http://{host}:{port}",
+        clock=lambda: datetime.now(UTC),  # noqa: TID251
+        settings=home.session_settings(),
         web_root=web_root,
     )
     home.write_state(DaemonState(pid=os.getpid(), host=host, port=port))

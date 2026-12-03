@@ -1,9 +1,10 @@
 import json
+import time
 from pathlib import Path
 
 import pytest
 
-from ea.launcher import FakeLauncher, Result, TextDelta
+from ea.launcher import FakeLauncher, Hang, Result, TextDelta
 from helpers import sse_events
 
 OPENAPI = Path(__file__).parent.parent / "docs" / "openapi.json"
@@ -182,3 +183,28 @@ def test_the_api_still_answers_beside_the_pwa(make_daemon, web_root):
 
 def test_with_no_build_the_daemon_serves_only_its_api(daemon):
     assert daemon.client.get("/").status_code == 404
+
+
+def test_stop_interrupts_the_running_turn_of_a_new_thread(make_daemon):
+    daemon = make_daemon(FakeLauncher(lambda _r: [Hang()]))
+    thread_id = daemon.client.post("/threads", json={"text": "go"}).json()["id"]
+    deadline = time.monotonic() + 5
+    while not daemon.launcher.started and time.monotonic() < deadline:
+        time.sleep(0.01)
+
+    stopped = daemon.client.post(f"/threads/{thread_id}/stop")
+
+    assert stopped.json() == {"stopped": True}
+    event = wait_for_item(daemon, thread_id, "daemon")
+    assert event["body"]["kind"] == "run_stopped"
+
+
+def test_stop_with_nothing_running_says_nothing_stopped(daemon):
+    thread_id = daemon.client.post("/threads", json={"text": "hi"}).json()["id"]
+    wait_for_item(daemon, thread_id, "assistant")
+
+    assert daemon.client.post(f"/threads/{thread_id}/stop").json() == {"stopped": False}
+
+
+def test_stopping_an_unknown_thread_is_404(daemon):
+    assert daemon.client.post("/threads/nope/stop").status_code == 404

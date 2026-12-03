@@ -34,6 +34,11 @@ export function listThreads(signal?: AbortSignal): Promise<ThreadOut[]> {
   return request<ThreadOut[]>("/threads", signal ? { signal } : undefined);
 }
 
+/** Interrupts the thread's current turn at once. */
+export function stopThread(threadId: string): Promise<{ stopped: boolean }> {
+  return post<{ stopped: boolean }>(`/threads/${threadId}/stop`, {});
+}
+
 /** Starts a thread held by the Assistant, which answers at once. */
 export function createThread(text: string): Promise<ThreadOut> {
   return post<ThreadOut>("/threads", { text });

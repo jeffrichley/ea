@@ -1,12 +1,17 @@
 """Builders and doubles shared by the tests."""
 
+import asyncio
 import json
 import os
 import socket
 import subprocess
 import sys
-from datetime import UTC, datetime
+import threading
+import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+from ea.launcher import TextDelta
 
 
 def fixed_clock():
@@ -48,3 +53,54 @@ def run_ea(request, *args):
     ea = Path(sys.executable).parent / "ea"
     env = {**os.environ, **request.env}
     return subprocess.run([str(ea), *args], env=env, check=True, capture_output=True)
+
+
+class Gate:
+    """Holds a fake session's turn open until the test lets that prompt through.
+
+    Use as a `FakeLauncher` script: `FakeLauncher(gate.script)`. A turn whose prompt is
+    not yet opened blocks (the script runs in a thread); `entered` lists the prompts
+    that have started.
+    """
+
+    def __init__(self, reply="ok"):
+        self._events = {}
+        self._lock = threading.Lock()
+        self._reply = reply
+        self.entered = []
+
+    def _event(self, prompt):
+        with self._lock:
+            return self._events.setdefault(prompt, threading.Event())
+
+    def open(self, prompt):
+        """Let the turn for `prompt` finish."""
+        self._event(prompt).set()
+
+    def script(self, request):
+        """The `FakeLauncher` script: wait for the gate, then reply."""
+        self.entered.append(request.prompt)
+        assert self._event(request.prompt).wait(10), "gate never opened"
+        return [TextDelta(self._reply)]
+
+
+async def until(predicate, timeout=5.0):
+    """Wait for `predicate()` to hold, polling the event loop."""
+    deadline = time.monotonic() + timeout
+    while not predicate():
+        assert time.monotonic() < deadline, "condition never held"
+        await asyncio.sleep(0.01)
+
+
+class ManualClock:
+    """A clock that stands still until the test advances it."""
+
+    def __init__(self):
+        self.now = datetime(2026, 1, 1, tzinfo=UTC)
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, seconds):
+        """Move time forward."""
+        self.now += timedelta(seconds=seconds)

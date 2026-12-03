@@ -15,9 +15,10 @@ from typer.testing import CliRunner
 from ea.cli import app
 from ea.daemon import create_app
 from ea.launcher import FakeLauncher
+from ea.sessions import SessionManager
 from ea.store import Store, migrate
 from ea.tokens import TokenRegistry
-from helpers import fixed_clock
+from helpers import ManualClock, fixed_clock
 
 # Output reads the same on a laptop and in CI. Typer forces colour when any of these is
 # set (GITHUB_ACTIONS is, on CI) and reads them once, at import, so they go before any
@@ -194,3 +195,47 @@ def agent_cli(ea_home):
         return run
 
     return bind
+
+
+@dataclass
+class Managed:
+    """A session manager on a temp store, with what a test needs to watch it."""
+
+    sessions: SessionManager
+    launcher: FakeLauncher
+    store: Store
+    clock: ManualClock
+    tokens: TokenRegistry
+    published: list
+
+
+@pytest.fixture
+def make_manager(tmp_path):
+    """Build a `SessionManager` over a temp store, a fake launcher and a manual clock."""
+    stores = []
+
+    def make(launcher=None, settings=None):
+        launcher = launcher or FakeLauncher()
+        db = tmp_path / f"m{len(stores)}.db"
+        migrate(db)
+        clock = ManualClock()
+        store = Store(db, clock=clock)
+        stores.append(store)
+        published = []
+        tokens = TokenRegistry("http://daemon")
+        sessions = SessionManager(
+            store,
+            launcher,
+            lambda thread, event, data, event_id: published.append(
+                (thread, event, data)
+            ),
+            tmp_path / "agents",
+            tokens,
+            clock,
+            settings,
+        )
+        return Managed(sessions, launcher, store, clock, tokens, published)
+
+    yield make
+    for store in stores:
+        store.close()
