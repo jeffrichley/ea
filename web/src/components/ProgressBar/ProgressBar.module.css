@@ -1,0 +1,15 @@
+.track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--color-line);
+}
+
+.fill {
+  display: block;
+  width: var(--percent);
+  height: 100%;
+  border-radius: 4px;
+  background: var(--gradient-progress);
+  transition: width 0.6s var(--ease-standard);
+}
