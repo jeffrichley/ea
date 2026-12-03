@@ -1,5 +1,6 @@
 """Where an install keeps its files, and the record of its running daemon."""
 
+import contextlib
 import json
 import os
 from dataclasses import dataclass
@@ -18,6 +19,19 @@ class DaemonState:
     def url(self) -> str:
         """The address the daemon serves on, where the PWA will be."""
         return f"http://{self.host}:{self.port}/"
+
+
+def process_alive(pid: int) -> bool:
+    """Whether `pid` is a live process. A finished child of ours is reaped first."""
+    with contextlib.suppress(ChildProcessError):  # not our child: nothing to reap
+        os.waitpid(pid, os.WNOHANG)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 class EaHome:
@@ -67,10 +81,4 @@ class EaHome:
             state = DaemonState(**json.loads(self.state_file.read_text()))
         except (FileNotFoundError, ValueError, TypeError):
             return None
-        try:
-            os.kill(state.pid, 0)
-        except ProcessLookupError:
-            return None
-        except PermissionError:
-            return state
-        return state
+        return state if process_alive(state.pid) else None

@@ -231,6 +231,8 @@ def serve(
     try:
         uvicorn.run(app, host=host, port=port, timeout_graceful_shutdown=2)
     finally:
+        # uvicorn re-raises SIGTERM after shutdown, so on `ea stop` this never runs
+        # and `ea stop` clears the state file itself.
         home.clear_state()
         store.close()
 

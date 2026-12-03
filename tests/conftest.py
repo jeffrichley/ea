@@ -25,14 +25,23 @@ os.environ["COLUMNS"] = "100"
 
 
 @pytest.fixture
-def cli():
+def ea_home(tmp_path, monkeypatch):
+    """A temp install directory, named to `ea` by EA_HOME."""
+    home = tmp_path / "ea-home"
+    monkeypatch.setenv("EA_HOME", str(home))
+    return home
+
+
+@pytest.fixture
+def cli(ea_home):
     """Run `ea <args>` as a user would, and return typer's result."""
     runner = CliRunner()
 
     def run(*args: str):
         return runner.invoke(app, list(args), prog_name="ea")
 
-    return run
+    yield run
+    runner.invoke(app, ["stop"], prog_name="ea")
 
 
 @dataclass
