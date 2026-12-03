@@ -24,6 +24,8 @@ from pydantic import BaseModel, model_validator
 
 from ea.agent_api import agent_router, session_dependency
 from ea.api_common import ItemOut, Text, require_thread
+from ea.asks import AskService
+from ea.asks_api import answer_router, ask_router
 from ea.attachments import AttachmentStore
 from ea.attachments_api import attachments_router, resolve_attachments
 from ea.home import DaemonState, EaHome
@@ -155,14 +157,18 @@ async def event_stream(
         broker.unsubscribe(thread_id, queue)
 
 
-async def _keep_house(sessions: SessionManager) -> None:  # pragma: no cover
-    """Warm the spare Assistant, then sweep idle sessions on a timer, until cancelled."""
+async def _keep_house(
+    sessions: SessionManager, asks: AskService
+) -> None:  # pragma: no cover
+    """Warm the spare Assistant, then sweep idle sessions and overdue asks on a timer."""
     with contextlib.suppress(Exception):  # no spare only costs the first thread time
         await sessions.warm_spare()
     while True:
         await asyncio.sleep(SWEEP_SECONDS)
         with contextlib.suppress(Exception):  # one bad sweep must not end the timer
             await sessions.sweep()
+        with contextlib.suppress(Exception):
+            asks.sweep_overdue()
 
 
 def _dispatching(workers: WorkerManager, every: float | None) -> Any:  # noqa: ANN401 -- FastAPI's lifespan type
@@ -218,11 +224,14 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoin
     )
     ledger = Ledger(store)
     workers = WorkerManager(ledger, launcher, tokens, agents_root, sessions.append)
+    asks = AskService(store, ledger, sessions, workers)
     dispatching = _dispatching(workers, dispatch_every)
 
     @contextlib.asynccontextmanager
     async def lifespan(app_: FastAPI) -> AsyncIterator[None]:
-        housekeeping = asyncio.get_running_loop().create_task(_keep_house(sessions))
+        housekeeping = asyncio.get_running_loop().create_task(
+            _keep_house(sessions, asks)
+        )
         try:
             async with dispatching(app_):
                 yield
@@ -235,10 +244,16 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoin
     app.state.tokens = tokens
     app.state.ledger = ledger
     app.state.workers = workers
-    app.include_router(agent_router(store, sessions, tokens))
-    app.include_router(attachments_router(store, files))
-    app.include_router(task_router(ledger, workers, session_dependency(tokens)))
-    app.include_router(principal_router(ledger))
+    app.state.asks = asks
+    for router in (
+        agent_router(store, sessions, tokens),
+        attachments_router(store, files),
+        task_router(ledger, workers, session_dependency(tokens)),
+        principal_router(ledger),
+        ask_router(asks, session_dependency(tokens)),
+        answer_router(asks),
+    ):
+        app.include_router(router)
 
     @app.get("/health", response_model=Health)
     def health() -> Health:

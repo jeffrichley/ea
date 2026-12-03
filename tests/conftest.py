@@ -10,6 +10,7 @@ from pathlib import Path
 import httpx
 import pytest
 import uvicorn
+from fastapi import FastAPI
 from typer.testing import CliRunner
 
 from ea.cli import app
@@ -91,6 +92,7 @@ class RunningDaemon:
     tokens: TokenRegistry
     store: Store
     ledger: Ledger
+    app: FastAPI
 
     def workers_idle(self, settle=0.4):
         """Give the worker manager time to start whatever it is going to start."""
@@ -134,6 +136,7 @@ def make_daemon(tmp_path):
             tokens=app.state.tokens,
             store=store,
             ledger=app.state.ledger,
+            app=app,
         )
 
     yield make

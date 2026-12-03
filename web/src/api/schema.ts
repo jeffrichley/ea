@@ -4,6 +4,57 @@
  */
 
 export interface paths {
+    "/agent/asks/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approval */
+        post: operations["approval_agent_asks_approval_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/asks/choice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Choice */
+        post: operations["choice_agent_asks_choice_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/asks/{ref}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw */
+        post: operations["withdraw_agent_asks__ref__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/items": {
         parameters: {
             query?: never;
@@ -298,6 +349,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/threads/{thread_id}/items/{item_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer */
+        post: operations["answer_threads__thread_id__items__item_id__answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/threads/{thread_id}/messages": {
         parameters: {
             query?: never;
@@ -357,6 +425,60 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AnswerBody
+         * @description The principal's answer: a decision, an option, or something else.
+         */
+        AnswerBody: {
+            /** Decision */
+            decision?: ("approved" | "declined") | null;
+            /** Edited Payload */
+            edited_payload?: string | null;
+            /** Option Id */
+            option_id?: string | null;
+            /** Something Else */
+            something_else?: string | null;
+            /**
+             * Via
+             * @default pwa
+             */
+            via: string;
+        };
+        /**
+         * ApprovalBody
+         * @description What `ea ask approval` sends.
+         */
+        ApprovalBody: {
+            /**
+             * Acts As
+             * @default agent
+             * @enum {string}
+             */
+            acts_as: "you" | "agent";
+            /** Kind */
+            kind: string;
+            /** Needed By */
+            needed_by?: string | null;
+            /** Payload */
+            payload?: string | null;
+            /** Summary */
+            summary: string;
+            /** Target */
+            target: string;
+            /** Why */
+            why: string;
+        };
+        /**
+         * AskOut
+         * @description A filed ask: its task and, if its session had a thread, its item.
+         */
+        AskOut: {
+            /** Item Id */
+            item_id: string | null;
+            task: components["schemas"]["TaskOut"];
+            /** Task Id */
+            task_id: string;
+        };
+        /**
          * AssignBody
          * @description Who a task goes to, and its due date if it goes to the principal.
          */
@@ -389,6 +511,23 @@ export interface components {
             on?: string | null;
             /** Reason */
             reason: string;
+        };
+        /**
+         * ChoiceBody
+         * @description What `ea ask choice` sends.
+         */
+        ChoiceBody: {
+            /**
+             * Allow Something Else
+             * @default false
+             */
+            allow_something_else: boolean;
+            /** Options */
+            options: components["schemas"]["OptionBody"][];
+            /** Question */
+            question: string;
+            /** Recommended */
+            recommended: number;
         };
         /**
          * DependBody
@@ -524,6 +663,16 @@ export interface components {
         NewThread: {
             /** Text */
             text: string;
+        };
+        /**
+         * OptionBody
+         * @description One option of a choice.
+         */
+        OptionBody: {
+            /** Detail */
+            detail?: string | null;
+            /** Label */
+            label: string;
         };
         /**
          * RunOut
@@ -719,6 +868,109 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    approval_agent_asks_approval_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choice_agent_asks_choice_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChoiceBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_agent_asks__ref__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     post_item_agent_items_post: {
         parameters: {
             query?: never;
@@ -1328,6 +1580,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_threads__thread_id__items__item_id__answer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemOut"];
                 };
             };
             /** @description Validation Error */

@@ -5,7 +5,9 @@ that opens it, the CLI included, asks `schema_state` first and refuses one that 
 `current`.
 
 Items are append-only: triggers refuse DELETE on them, and UPDATE except of a progress
-item that is still running (`update_progress`), whose gist and body may change.
+item that is still running (`update_progress`) and of an approval request or choice that
+is still open or overdue (`revise_ask`), whose body may change until it is answered or
+withdrawn.
 """
 
 import sqlite3
@@ -128,6 +130,7 @@ SchemaState = Literal["missing", "outdated", "current"]
 
 ITEM_SCHEMA_VERSION = 1
 GIST_MAX = 200
+ASK_TYPES = ("approval_request", "choice")
 
 
 @dataclass(frozen=True)
@@ -356,6 +359,53 @@ class Store:
                 .values(updated_at=self._now())
             )
         return Item(**{**item.__dict__, "gist": gist, "body": body})
+
+    def get_item(self, thread_id: str, item_id: str) -> Item | None:
+        """Return the thread's item with this id, or None."""
+        stmt = sa.select(items_table).where(
+            items_table.c.thread_id == thread_id, items_table.c.id == item_id
+        )
+        with self._engine.connect() as conn:
+            row = conn.execute(stmt).first()
+        return Item(**row._mapping) if row else None
+
+    def find_ask(self, task_id: str) -> Item | None:
+        """Return the approval request or choice filed for this ledger task, if any."""
+        stmt = sa.select(items_table).where(
+            items_table.c.type.in_(ASK_TYPES),
+            sa.func.json_extract(items_table.c.body, "$.task_id") == task_id,
+        )
+        with self._engine.connect() as conn:
+            row = conn.execute(stmt).first()
+        return Item(**row._mapping) if row else None
+
+    def open_asks(self) -> list[Item]:
+        """Return the approval requests and choices still waiting on the principal."""
+        stmt = (
+            sa.select(items_table)
+            .where(
+                items_table.c.type.in_(ASK_TYPES),
+                sa.func.json_extract(items_table.c.body, "$.state") == "open",
+            )
+            .order_by(items_table.c.seq)
+        )
+        with self._engine.connect() as conn:
+            return [Item(**r._mapping) for r in conn.execute(stmt)]
+
+    def revise_ask(self, item: Item, body: dict[str, Any]) -> Item:
+        """Rewrite an open or overdue ask's body (its state, its answer), in place."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.update(items_table)
+                .where(items_table.c.id == item.id)
+                .values(body=body)
+            )
+            conn.execute(
+                sa.update(threads_table)
+                .where(threads_table.c.id == item.thread_id)
+                .values(updated_at=self._now())
+            )
+        return Item(**{**item.__dict__, "body": body})
 
     def item_seq(self, thread_id: str, item_id: str) -> int | None:
         """Return the seq of the thread's item with this id, or None."""

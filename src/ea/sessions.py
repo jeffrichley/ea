@@ -246,6 +246,13 @@ class SessionManager:
         self._publish(thread_id, "item", item_data(item), None)
         return item
 
+    def revise_ask(self, item: Item, body: dict[str, Any]) -> Item:
+        """Change an open ask's state or answer in place and tell its subscribers."""
+        revised = self._store.revise_ask(item, body)
+        # No event id, as for progress: clients replace the item by its id.
+        self._publish(item.thread_id, "item", item_data(revised), None)
+        return revised
+
     def _lane(self, thread_id: str, holder: str) -> _Lane:
         return self._lanes.setdefault((thread_id, holder), _Lane(thread_id, holder))
 

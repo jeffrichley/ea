@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from ea.api_common import refuse
-from ea.ledger import ASSISTANT, PRINCIPAL, Ledger, NewTask, Run, Task
+from ea.ledger import ASK_KINDS, ASSISTANT, PRINCIPAL, Ledger, NewTask, Run, Task
 from ea.tokens import AgentSession
 from ea.workers import WorkerManager
 
@@ -142,6 +142,18 @@ def _detail(ledger: Ledger, task: Task) -> TaskDetail:
     return TaskDetail(**task_out(task).model_dump(), runs=runs)
 
 
+def _refuse_ask_kind(kind: str) -> None:
+    if kind in ASK_KINDS:
+        raise refuse(
+            403, f"a {kind} is filed with `ea ask {kind}`, not `ea task create`"
+        )
+
+
+def _refuse_ask_cancel(task: Task) -> None:
+    if task.kind in ASK_KINDS:
+        raise refuse(403, f"withdraw {task.name} with `ea ask withdraw {task.name}`")
+
+
 def _require_party(task: Task, session: AgentSession, who: tuple[str, ...]) -> None:
     if session.agent not in who:
         raise refuse(
@@ -178,6 +190,7 @@ def task_router(
 
     @router.post("", response_model=TaskOut, status_code=201)
     async def create(body: NewTaskBody, session: acting) -> TaskOut:
+        _refuse_ask_kind(body.kind)
         new = NewTask(
             name=body.name,
             assignee=body.assignee or session.agent,
@@ -247,6 +260,7 @@ def task_router(
     @router.post("/{ref}/cancel", response_model=TaskOut)
     async def cancel(ref: str, session: acting) -> TaskOut:
         task = ledger.resolve(ref)
+        _refuse_ask_cancel(task)
         _require_party(task, session, (task.requester, task.assignee))
         cancelled = ledger.cancel(task)
         workers.kick()

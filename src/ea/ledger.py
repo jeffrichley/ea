@@ -37,6 +37,7 @@ ASSISTANT = "assistant"
 PRINCIPAL = "principal"
 
 KINDS = ("task", "question", "approval", "choice", "review")
+ASK_KINDS = ("approval", "choice")  # filed with `ea ask`, answered by the principal
 OPEN = "open"
 RUNNING = "running"
 BLOCKED = "blocked"
