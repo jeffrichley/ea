@@ -52,6 +52,22 @@ _Avoid_: Sub-thread, subtask
 A **Thread** opened from another to take the conversation in a new direction; linked both ways, it owes nothing back.
 _Avoid_: Fork, branch
 
+**Item**:
+One typed entry in a **Thread**: a message, an approval request, a choice, progress, a handoff, a mention answer, a child result, or an event. Agents post items only of the types they're allowed to, never free-form UI, and every item carries a **Gist**.
+_Avoid_: Card, post, block
+
+**Approval request**:
+An **Item** asking the principal's OK for one action before an agent does it; behind it is a task on the **Ledger** assigned to the principal.
+_Avoid_: Permission prompt, confirmation
+
+**Choice**:
+An **Item** asking the principal to pick between options an agent laid out; like an approval request, it is a task on the **Ledger** assigned to the principal.
+_Avoid_: Review item, poll, decision card
+
+**Event**:
+An **Item** only the daemon posts, recording what happened to a thread (holder changed, mention waiting or answered, thread linked, run failed).
+_Avoid_: System message, notice
+
 **Chat session**:
 The session an agent runs while it is the **Holder** of a **Thread**; each thread its holder holds has its own.
 _Avoid_: Main session, live session
