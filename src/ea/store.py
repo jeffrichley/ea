@@ -191,6 +191,19 @@ class Store:
         with self._engine.connect() as conn:
             return [Thread(**r._mapping) for r in conn.execute(stmt)]
 
+    def latest_gists(self) -> dict[str, str]:
+        """Return each thread's latest item's gist, by thread id."""
+        newest = (
+            sa.select(sa.func.max(items_table.c.seq))
+            .group_by(items_table.c.thread_id)
+            .scalar_subquery()
+        )
+        stmt = sa.select(items_table.c.thread_id, items_table.c.gist).where(
+            items_table.c.seq.in_(newest)
+        )
+        with self._engine.connect() as conn:
+            return {row.thread_id: row.gist for row in conn.execute(stmt)}
+
     def add_item(
         self,
         thread_id: str,

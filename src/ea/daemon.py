@@ -18,6 +18,7 @@ from typing import Annotated, Any
 import uvicorn
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 
 from ea.home import DaemonState, EaHome
@@ -46,6 +47,7 @@ class ThreadOut(BaseModel):
     holder: str
     created_at: str
     updated_at: str
+    latest_gist: str | None = None
 
 
 class ItemOut(BaseModel):
@@ -68,8 +70,8 @@ class Health(BaseModel):
     status: str
 
 
-def _thread_out(thread: Thread) -> ThreadOut:
-    return ThreadOut(**thread.__dict__)
+def _thread_out(thread: Thread, latest_gist: str | None = None) -> ThreadOut:
+    return ThreadOut(**thread.__dict__, latest_gist=latest_gist)
 
 
 class Broker:
@@ -148,8 +150,16 @@ def require_thread(store: Store, thread_id: str) -> Thread:
     return thread
 
 
-def create_app(store: Store, launcher: Launcher, agents_root: Path) -> FastAPI:
-    """Build the daemon's app over `store`, running sessions through `launcher`."""
+def create_app(
+    store: Store,
+    launcher: Launcher,
+    agents_root: Path,
+    web_root: Path | None = None,
+) -> FastAPI:
+    """Build the daemon's app over `store`, running sessions through `launcher`.
+
+    With `web_root`, the PWA's build there is served at `/`, behind the API's routes.
+    """
     broker = Broker()
     sessions = SessionManager(store, launcher, broker.publish, agents_root)
     app = FastAPI(title="ea daemon", version="0.1.0")
@@ -160,7 +170,8 @@ def create_app(store: Store, launcher: Launcher, agents_root: Path) -> FastAPI:
 
     @app.get("/threads", response_model=list[ThreadOut])
     def list_threads() -> list[ThreadOut]:
-        return [_thread_out(t) for t in store.list_threads()]
+        gists = store.latest_gists()
+        return [_thread_out(t, gists.get(t.id)) for t in store.list_threads()]
 
     @app.post("/threads", response_model=ThreadOut, status_code=201)
     async def create_thread(body: NewMessage) -> ThreadOut:
@@ -207,7 +218,16 @@ def create_app(store: Store, launcher: Launcher, agents_root: Path) -> FastAPI:
             headers={"Cache-Control": "no-cache"},
         )
 
+    if web_root is not None:
+        # Last, so every route above wins; the PWA keeps its place in its own state.
+        app.mount("/", StaticFiles(directory=web_root, html=True), name="pwa")
     return app
+
+
+def default_web_root() -> Path | None:
+    """The PWA build beside the source tree (`web/dist`), if it has been built."""
+    built = Path(__file__).resolve().parents[2] / "web" / "dist"
+    return built if (built / "index.html").is_file() else None
 
 
 def _make_launcher(name: str) -> Launcher:
@@ -217,7 +237,7 @@ def _make_launcher(name: str) -> Launcher:
 
 
 def serve(
-    home: EaHome, host: str, port: int, launcher_name: str
+    home: EaHome, host: str, port: int, launcher_name: str, web_root: Path | None
 ) -> None:  # pragma: no cover
     """Migrate the store, record this process, and serve until told to stop.
 
@@ -226,7 +246,9 @@ def serve(
     migrate(home.db)
     # The one place the clock is wired in.
     store = Store(home.db, clock=lambda: datetime.now(UTC))  # noqa: TID251
-    app = create_app(store, _make_launcher(launcher_name), home.agents)
+    app = create_app(
+        store, _make_launcher(launcher_name), home.agents, web_root=web_root
+    )
     home.write_state(DaemonState(pid=os.getpid(), host=host, port=port))
     try:
         uvicorn.run(app, host=host, port=port, timeout_graceful_shutdown=2)
@@ -245,8 +267,15 @@ def main() -> None:  # pragma: no cover
     parser.add_argument("--port", type=int, required=True)
     # The Agent SDK launcher (#63) becomes the default; `fake` plays scripted replies.
     parser.add_argument("--launcher", default="fake")
+    parser.add_argument("--web", type=Path, help="The PWA build to serve.")
     args = parser.parse_args()
-    serve(EaHome(args.home), args.host, args.port, args.launcher)
+    serve(
+        EaHome(args.home),
+        args.host,
+        args.port,
+        args.launcher,
+        args.web or default_web_root(),
+    )
 
 
 if __name__ == "__main__":
