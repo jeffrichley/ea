@@ -145,12 +145,12 @@ def test_setup_refuses_when_claude_is_not_logged_in_naming_the_login_command(
 
 
 def test_setup_refuses_a_claude_that_is_too_old(setup, fake_claude, files):
-    fake_claude(version="1.0.3")
+    fake_claude(version="2.1.334")
 
     result = setup()
 
     assert result.exit_code == EXIT_FAILED
-    assert "1.0.3" in result.output
+    assert "2.1.334" in result.output
     assert not files.exists()
 
 

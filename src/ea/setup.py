@@ -14,7 +14,7 @@ from typing import cast
 
 from ea.hooks import settings_hooks
 
-MIN_CLAUDE = (2, 1, 0)
+MIN_CLAUDE = (2, 1, 335)  # the version ea was tested against, not a researched minimum
 ASSISTANT = "assistant"
 CHECK_TIMEOUT = 30
 
