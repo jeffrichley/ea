@@ -431,3 +431,29 @@ def test_a_real_fake_session_files_an_ask_end_to_end(make_daemon):
     )
 
     assert items[0].body["state"] == "open"
+
+
+def test_the_demo_fake_files_asks_and_finishes_the_work_it_is_handed(make_daemon):
+    from ea.demo import demo_script
+
+    daemon = make_daemon(FakeLauncher(demo_script))
+    thread = daemon.client.post("/threads", json={"text": "ask approval please"}).json()
+    [item] = wait_for(
+        lambda: [
+            i
+            for i in daemon.store.list_items(thread["id"])
+            if i.type == "approval_request"
+        ]
+    )
+
+    daemon.client.post(
+        f"/threads/{thread['id']}/items/{item.id}/answer",
+        json={"decision": "approved"},
+    )
+
+    wait_for(
+        lambda: any(
+            t.name.startswith("Carry on") and t.status == "done"
+            for t in daemon.ledger.tasks()
+        )
+    )

@@ -28,6 +28,7 @@ from ea.asks import AskService
 from ea.asks_api import answer_router, ask_router
 from ea.attachments import AttachmentStore
 from ea.attachments_api import attachments_router, resolve_attachments
+from ea.demo import demo_script
 from ea.home import DaemonState, EaHome
 from ea.launcher import FakeLauncher, Launcher
 from ea.ledger import ASSISTANT, PRINCIPAL, Ledger
@@ -340,7 +341,7 @@ def _make_launcher(name: str, home: EaHome) -> Launcher:
     if name == "sdk":
         return SdkLauncher(models=home.models())
     if name == "fake":
-        return FakeLauncher()
+        return FakeLauncher(demo_script)
     raise SystemExit(f"unknown launcher: {name}")
 
 
