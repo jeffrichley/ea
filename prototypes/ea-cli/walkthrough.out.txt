@@ -1,0 +1,200 @@
+## 1. Session start: what the hook injects (L0)
+
+$ EA_AGENT=pepper ea index
+Kinds: person 1, organization 1, project 1, fact 1, commitment 1
+Due in 7 days:
+  c1 Send Dana the 1099s  due 2026-12-15
+Top entities:
+  e3 2026 taxes · Federal + state filing for tax year 2026
+  e2 Lee & Co CPA · Accounting firm doing 2026 taxes
+  e1 Dana Lee · Jeff's accountant at Lee & Co CPA
+Next: ea about <name> · ea find <words> · ea timeline <name>
+  (exit 0)
+
+## 2. Recall, drilling down L1 -> L2 -> L3
+
+$ EA_AGENT=pepper ea about Dana
+e1    person       Dana Lee  ·  Jeff's accountant at Lee & Co CPA  (confirmed 4d ago)
+  aliases: Dana   fields: {'email': 'dana@leeco.example'}
+  link: e1 -works_at-> e2
+  f1    fact         Dana's office moved to 12 Elm St  (confirmed 12d ago)
+  c1    commitment   Send Dana the 1099s  (confirmed 2d ago)
+Next: ea show <id> · ea timeline e1
+  (exit 0)
+
+$ EA_AGENT=pepper ea show f1
+{
+  "id": "f1",
+  "kind": "fact",
+  "title": "Dana's office moved to 12 Elm St",
+  "about": [
+    "e1",
+    "e2"
+  ],
+  "body": "",
+  "fields": {},
+  "source": "email:8812",
+  "written": "2026-11-20",
+  "confirmed": "2026-11-20",
+  "valid_to": null,
+  "supersedes": null,
+  "superseded_by": null
+}
+Next: ea about <entity> · ea find <words>
+  (exit 0)
+
+$ EA_AGENT=pepper ea find accountant offce
+e1    person       Dana Lee  ·  Jeff's accountant at Lee & Co CPA  (confirmed 4d ago)
+  (exit 0)
+
+$ EA_AGENT=pepper ea timeline e3
+2026-11-30  c1    commitment   Send Dana the 1099s  (confirmed 2d ago)
+2026-11-01  e3    project      2026 taxes  ·  Federal + state filing for tax year 2026  (confirmed 2d ago)
+  (exit 0)
+
+## 3. Writing: similar-item check, then supersede
+
+$ EA_AGENT=pepper ea write fact --title Dana's office moved to 40 Oak Ave --about Dana --source email:9001
+Similar current items on the same entities:
+  f1    fact         Dana's office moved to 12 Elm St  (confirmed 12d ago)
+Nothing written. Re-run with --supersedes <id> if one is now wrong, or --new if this is different.
+  (exit 3)
+
+$ EA_AGENT=pepper ea write fact --title Dana's office moved to 40 Oak Ave --about Dana --source email:9001 --supersedes f1
+wrote f101  fact         Dana's office moved to 40 Oak Ave  (confirmed today)  (supersedes f1)
+  (exit 0)
+
+$ EA_AGENT=pepper ea add person Sam Ortiz --gist Roofer who quoted the 2026 roof repair --source email:9002 --alias Sam
+added e102  person       Sam Ortiz  ·  Roofer who quoted the 2026 roof repair  (confirmed today)
+  (exit 0)
+
+$ EA_AGENT=pepper ea alias add e1 Sam
+warning: 'Sam' already means e102 Sam Ortiz. Consider 'Sam (Jeff's…)' or 'Dana Lee'.
+Dana Lee aliases: Dana, Sam
+  (exit 0)
+
+$ EA_AGENT=pepper ea confirm c1 --source session:s52
+confirmed c1    commitment   Send Dana the 1099s  (confirmed today)  via session:s52
+  (exit 0)
+
+## 4. Kinds: the duplicate guard
+
+$ EA_AGENT=pepper ea kind create bills --description Money owed --field amount --field due --field payee
+  bill: same name  (A recurring or one-off amount owed to a payee.)
+Not created. If it's the same thing under a new name, use the existing kind. If it's a genuinely different grouping, re-run with --override "<why it differs>" (logged to the digest).
+  (exit 3)
+
+$ EA_AGENT=pepper ea kind create subscription --description Recurring service charge --field amount --field renews --field vendor
+created kind subscription. Shows in the digest.
+  (exit 0)
+
+## 5. Ledger: tasks, child tasks, depth cap, results
+
+$ EA_AGENT=pepper ea task create Ask Dana for her 1099 checklist --to principal --brief Need her list
+Tasks for the principal need --due (ask them if you don't know). For a decision use ea ask choice.
+  (exit 2)
+
+$ EA_AGENT=pepper ea task create Ask Dana for her 1099 checklist --to principal --brief Need her list --due 2026-12-05
+created t103 -> principal: Ask Dana for her 1099 checklist  [no session (principal)]
+  (exit 0)
+
+$ EA_AGENT=pepper ea task create Find brokerage 1099-B --to pepper --parent t1 --brief Schwab portal
+created t104 -> pepper: Find brokerage 1099-B  [pepper's worker session starts now]
+  (exit 0)
+
+$ EA_AGENT=pepper ea task create Download Schwab statement --to pepper --parent t104 --brief PDF
+created t105 -> pepper: Download Schwab statement  [pepper's worker session starts now]
+  (exit 0)
+
+$ EA_AGENT=pepper ea task create Log into Schwab --to pepper --parent t105 --brief creds
+Chain depth cap 3 hit. Chain: t105 (pepper: Download Schwab statement) <- t104 (pepper: Find brokerage 1099-B) <- t1 (pepper: Collect 2026 1099s from Drive). Not created; the principal has been notified (Needs-you card). Do the work yourself or mark your task blocked.
+  (exit 5)
+
+$ EA_AGENT=pepper ea task done t105 --gist Statement saved to Drive/Taxes/2026/schwab-1099b.pdf --ref document:d7
+done t105. Result goes to pepper.
+  (exit 0)
+
+$ EA_AGENT=pepper ea task list
+t1    open     task      principal->pepper     Collect 2026 1099s from Drive  due 2026-12-12
+t103  open     task      pepper->principal  Ask Dana for her 1099 checklist  due 2026-12-05
+t104  open     task      pepper->pepper     Find brokerage 1099-B  child of t1
+t105  done     task      pepper->pepper     Download Schwab statement  child of t104
+  (exit 0)
+
+## 6. Threads: read, mention, ask, handoff (as Pepper holding th1)
+
+$ EA_THREAD=th1 EA_AGENT=pepper ea whoami
+agent: pepper   session: chat   thread: th1   holder: yes   store: pepper (write)   reads: every store (Assistant)
+  (exit 0)
+
+$ EA_THREAD=th1 EA_AGENT=pepper ea mention marlow Did we pay Lee & Co's 2025 invoice?
+mentioned marlow in th1 (task t106). Thread shows 'waiting on marlow'; you're woken with the answer.
+  (exit 0)
+
+$ EA_THREAD=th1 EA_AGENT=pepper ea post progress t1 3 of 5 1099s found --percent 60
+progress on t1: 3 of 5 1099s found (60%)
+  (exit 0)
+
+$ EA_THREAD=th1 EA_AGENT=pepper ea ask approval --action email.send --target dana@leeco.example --as you --why She asked for the 1099s by Dec 15 --gist Send Dana the 3 1099s found so far --payload @draft.json --scope email.send to dana@leeco.example
+approval t108 in th1, pushed. End your session; you'll be restarted with the answer.
+  (exit 0)
+
+$ EA_THREAD=th1 EA_AGENT=pepper ea ask choice File an extension? --option No::all docs by Mar 1 --option Yes::Dana suggested it --recommend 1 --gist Extension for 2026 taxes?
+choice t110 in th1: File an extension?
+  1. No::all docs by Mar 1   <- recommended
+  2. Yes::Dana suggested it
+  (exit 0)
+
+$ EA_THREAD=th1 EA_AGENT=pepper ea thread read th1
+th1 Year-end taxes  holder: pepper
+  i1    message          principal  Can you get the tax stuff moving?
+  i2    message          pepper     On it: collecting 1099s, will ask Dana for her list.
+  i107  progress         pepper     3 of 5 1099s found
+  i109  approval request pepper     Send Dana the 3 1099s found so far
+  i111  choice           pepper     Extension for 2026 taxes?
+  (exit 0)
+
+## 7. Marlow answers the mention (worker session, no thread)
+
+$ EA_AGENT=marlow ea post answer t106 Yes, paid 2026-02-10, check #1142
+answered in th1; pepper is woken with it.
+  (exit 0)
+
+$ EA_AGENT=marlow ea about Dana --store pepper
+Only the Assistant reads other stores. Ask pepper instead: ea task create --kind question --to pepper ...
+  (exit 4)
+
+$ EA_AGENT=marlow ea thread read th1
+th1 Year-end taxes  holder: pepper
+  i1    message          principal  Can you get the tax stuff moving?
+  i2    message          pepper     On it: collecting 1099s, will ask Dana for her list.
+  i107  progress         pepper     3 of 5 1099s found
+  i109  approval request pepper     Send Dana the 3 1099s found so far
+  i111  choice           pepper     Extension for 2026 taxes?
+  i112  mention answer   marlow     Yes, paid 2026-02-10, check #1142
+  (exit 0)
+
+## 8. Forget is the principal's
+
+$ EA_THREAD=th1 EA_AGENT=pepper ea forget f1 --reason wrong
+forget is the principal's. If something should go, ask: ea ask approval --action forget --target <id> --why ...
+  (exit 4)
+
+$ EA_THREAD=th1 EA_AGENT=pepper ea forget f1 --reason old address, superseded anyway
+forgot f1 and its history: old address, superseded anyway
+  (exit 0)
+
+## 9. Hand the thread over
+
+$ EA_THREAD=th1 EA_AGENT=pepper ea post handoff marlow --reason Now it's a money question --gist Taxes: 3/5 1099s in Drive, Dana emailed, extension pending
+th1 handed to marlow. Your session ends now.
+  (exit 0)
+
+$ EA_THREAD=th1 EA_AGENT=pepper ea thread read th1 --since i2
+th1 Year-end taxes  holder: marlow
+  i107  progress         pepper     3 of 5 1099s found
+  i109  approval request pepper     Send Dana the 3 1099s found so far
+  i111  choice           pepper     Extension for 2026 taxes?
+  i112  mention answer   marlow     Yes, paid 2026-02-10, check #1142
+  i113  handoff          pepper     Taxes: 3/5 1099s in Drive, Dana emailed, extension pending
+  (exit 0)
