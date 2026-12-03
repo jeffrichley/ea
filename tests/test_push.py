@@ -218,9 +218,7 @@ def test_a_failed_run_in_a_thread_is_pushed(make_daemon):
         )
     )
 
-    wait_for(lambda: daemon.ledger.list_notices("assistant"))
-
-    [message] = daemon.pushed()
+    [message] = wait_for(daemon.pushed)
     assert "report" in message.body
 
 
@@ -234,9 +232,7 @@ def test_a_failed_run_with_no_thread_is_pushed(make_daemon):
         NewTask(name="report", assignee="researcher", requester="assistant")
     )
 
-    wait_for(lambda: daemon.ledger.list_notices("assistant"))
-
-    [message] = daemon.pushed()
+    [message] = wait_for(daemon.pushed)
     assert "report" in message.body
 
 
@@ -401,7 +397,7 @@ def test_a_failed_run_of_an_urgent_task_is_pushed_high(make_daemon):
         )
     )
 
-    wait_for(lambda: daemon.ledger.list_notices("assistant"))
+    wait_for(daemon.pushed)
 
     assert urgencies(daemon) == ["high"]
 
