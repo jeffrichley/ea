@@ -1,0 +1,48 @@
+/* Phone first: the page is the screen, the tab bar its foot. A desktop swaps the bar
+   for a sidebar (breakpoints: tokens.css). */
+.shell {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100dvh;
+}
+
+.side {
+  display: none;
+}
+
+.brand {
+  margin: 0;
+}
+
+.main {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.placeholder {
+  padding: var(--space-4);
+}
+
+@media (width >= 701px) {
+  .shell {
+    grid-template-columns: 264px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .side {
+    display: block;
+    padding: var(--space-5) var(--space-3);
+    border-right: 1px solid var(--color-line);
+    background: linear-gradient(180deg, var(--color-panel), var(--color-bg));
+  }
+
+  .brand {
+    margin: 0 var(--space-3) var(--space-5);
+    font-family: var(--font-serif);
+    font-size: var(--text-3xl);
+  }
+
+  .bottom {
+    display: none;
+  }
+}

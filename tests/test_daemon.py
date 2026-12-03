@@ -142,3 +142,43 @@ def test_the_served_openapi_schema_matches_the_committed_one(daemon):
 
 def test_health_answers(daemon):
     assert daemon.client.get("/health").json() == {"status": "ok"}
+
+
+def test_a_thread_lists_the_gist_of_its_latest_item(daemon):
+    created = daemon.client.post("/threads", json={"text": "hello there"}).json()
+    wait_for_item(daemon, created["id"], "assistant")
+
+    listed = daemon.client.get("/threads").json()
+
+    assert [t["latest_gist"] for t in listed] == ["You said: hello there"]
+
+
+@pytest.fixture
+def web_root(tmp_path):
+    """A stand-in for the PWA's build: an index page and an asset."""
+    root = tmp_path / "dist"
+    (root / "assets").mkdir(parents=True)
+    (root / "index.html").write_text("<!doctype html><title>ea</title>")
+    (root / "assets" / "app.js").write_text("export {};")
+    return root
+
+
+def test_the_daemon_serves_the_pwa_build_at_its_root(make_daemon, web_root):
+    daemon = make_daemon(web_root=web_root)
+
+    page = daemon.client.get("/")
+
+    assert page.status_code == 200
+    assert page.headers["content-type"].startswith("text/html")
+    assert daemon.client.get("/assets/app.js").status_code == 200
+
+
+def test_the_api_still_answers_beside_the_pwa(make_daemon, web_root):
+    daemon = make_daemon(web_root=web_root)
+
+    assert daemon.client.get("/health").json() == {"status": "ok"}
+    assert daemon.client.get("/threads").json() == []
+
+
+def test_with_no_build_the_daemon_serves_only_its_api(daemon):
+    assert daemon.client.get("/").status_code == 404
