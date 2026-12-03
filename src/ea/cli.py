@@ -18,6 +18,7 @@ from ea.agent_cli import post_app, thread_app, whoami
 from ea.home import DaemonState, EaHome
 from ea.setup import SetupError, create_homes, require_claude
 from ea.store import schema_state
+from ea.task_cli import task_app
 
 EXIT_STOPPED = 3
 EXIT_STORE_MISMATCH = 4
@@ -32,6 +33,7 @@ app = typer.Typer(no_args_is_help=True, rich_markup_mode="rich")
 app.command()(whoami)
 app.add_typer(post_app, name="post")
 app.add_typer(thread_app, name="thread")
+app.add_typer(task_app, name="task")
 
 
 @app.callback()

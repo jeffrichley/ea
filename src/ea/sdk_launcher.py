@@ -246,7 +246,7 @@ class SdkLauncher:
                         queue.put_nowait(event)
         except TimeoutError:
             await self._wind_down(client)
-            queue.put_nowait(Result(turn.session_id, is_error=True))
+            queue.put_nowait(Result(turn.session_id, is_error=True, cap="time"))
 
     def _track(
         self, session_id: str, client: ClaudeSDKClient, home: Path, known: set[str]
@@ -339,4 +339,6 @@ def _result(message: ResultMessage) -> Result:
             output_tokens=int(usage.get("output_tokens") or 0),
         ),
         cost_usd=message.total_cost_usd,
+        turns=message.num_turns,
+        cap="turns" if message.subtype == "error_max_turns" else None,
     )

@@ -6,6 +6,7 @@ An agent posts messages (holder only) and progress, and can never post an answer
 event: those are the principal's and the daemon's.
 """
 
+from collections.abc import Callable
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header
@@ -16,7 +17,13 @@ from ea.sessions import SessionManager, item_data
 from ea.store import Item, Store, make_gist
 from ea.tokens import AgentSession, TokenRegistry
 
-MAY = ["post message", "post progress", "thread read", "whoami"]
+MAY = [
+    "post message",
+    "post progress",
+    "thread read",
+    "whoami",
+    "task create|list|show|done|block|depend|assign|cancel",
+]
 POSTABLE = ("message", "progress")
 
 
@@ -48,8 +55,14 @@ def _post(
             f"agents cannot post a {body.type}: "
             "post with `ea post message` or `ea post progress`",
         )
+    if session.thread_id is None:
+        raise refuse(
+            403,
+            "this worker session has no thread to post in: "
+            "`ea task show` names its task",
+        )
     thread = require_thread(store, session.thread_id)
-    if thread.holder != session.agent:
+    if body.type == "message" and thread.holder != session.agent:
         raise refuse(
             403,
             f"{thread.holder} holds this thread, not {session.agent}: "
@@ -63,18 +76,16 @@ def _post(
             {"text": body.text},
             session.agent,
         )
-    if body.task is None:
+    task = body.task or session.task_id
+    if task is None:
         raise refuse(
             422, "progress needs a task: `ea post progress --task <name> <text>`"
         )
-    return sessions.progress(thread.id, session.agent, body.task, body.text, body.state)
+    return sessions.progress(thread.id, session.agent, task, body.text, body.state)
 
 
-def agent_router(
-    store: Store, sessions: SessionManager, tokens: TokenRegistry
-) -> APIRouter:
-    """Routes for agents, checking every call against `tokens`."""
-    router = APIRouter(prefix="/agent")
+def session_dependency(tokens: TokenRegistry) -> Callable[..., AgentSession]:
+    """The route dependency that finds the calling session from its token, or 401."""
 
     def current_session(
         authorization: Annotated[str | None, Header()] = None,
@@ -89,6 +100,16 @@ def agent_router(
             )
         return session
 
+    return current_session
+
+
+def agent_router(
+    store: Store, sessions: SessionManager, tokens: TokenRegistry
+) -> APIRouter:
+    """Routes for agents, checking every call against `tokens`."""
+    router = APIRouter(prefix="/agent")
+    current_session = session_dependency(tokens)
+
     acting = Annotated[AgentSession, Depends(current_session)]
 
     @router.get("/whoami", response_model=WhoAmI)
@@ -96,7 +117,7 @@ def agent_router(
         return WhoAmI(
             agent=session.agent,
             session=session.session,
-            thread=session.thread_id,
+            thread=session.thread_id or "",
             may=MAY,
         )
 

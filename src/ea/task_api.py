@@ -1,0 +1,274 @@
+"""The ledger's routes: `/agent/tasks` for agents, and read-only `/tasks` for the principal.
+
+Who may do what is decided here: the assignee finishes or blocks a task, the requester
+or assignee depends, cancels, and the requester, assignee or Assistant reassigns. Every
+change that could start work kicks the worker manager.
+"""
+
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+
+from ea.api_common import refuse
+from ea.ledger import ASSISTANT, PRINCIPAL, Ledger, NewTask, Run, Task
+from ea.tokens import AgentSession
+from ea.workers import WorkerManager
+
+
+class TaskOut(BaseModel):
+    """A task on the ledger."""
+
+    id: str
+    name: str
+    kind: str
+    assignee: str
+    requester: str
+    status: str
+    brief: str
+    due: str | None
+    not_before: str | None
+    not_before_reason: str | None
+    thread_id: str | None
+    parent_id: str | None
+    result_gist: str | None
+    result_refs: list[str]
+    block_reason: str | None
+    max_turns: int | None
+    max_seconds: float | None
+    created_at: str
+    updated_at: str
+    blocked_by: list[str]
+
+
+class RunOut(BaseModel):
+    """One run of a task."""
+
+    id: str
+    task_id: str | None
+    agent: str
+    kind: str
+    trigger: str
+    model: str | None
+    started_at: str
+    ended_at: str | None
+    turns: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float | None
+    outcome: str
+    error_gist: str | None
+    session_id: str | None
+    transcript: str | None
+
+
+class TaskDetail(TaskOut):
+    """A task with its runs."""
+
+    runs: list[RunOut]
+
+
+class NewTaskBody(BaseModel):
+    """What `ea task create` sends."""
+
+    name: str
+    assignee: str | None = None
+    kind: str = "task"
+    brief: str = ""
+    thread_id: str | None = None
+    due: str | None = None
+    not_before: str | None = None
+    reason: str | None = None
+    parent: str | None = None
+    blocked_by: list[str] = Field(default_factory=list)
+    max_turns: int | None = None
+    max_seconds: float | None = None
+
+
+class DoneBody(BaseModel):
+    """The result a task is closed with."""
+
+    gist: str
+    refs: list[str] = Field(default_factory=list)
+
+
+class BlockBody(BaseModel):
+    """Why a task stops, and optionally the task it waits for."""
+
+    reason: str
+    on: str | None = None
+
+
+class DependBody(BaseModel):
+    """The task another task waits for."""
+
+    on: str
+
+
+class AssignBody(BaseModel):
+    """Who a task goes to, and its due date if it goes to the principal."""
+
+    assignee: str
+    due: str | None = None
+
+
+def parse_time(text: str | None, flag: str) -> datetime | None:
+    """Read an ISO 8601 time (UTC if it names no zone), or refuse."""
+    if text is None:
+        return None
+    try:
+        when = datetime.fromisoformat(text)
+    except ValueError:
+        raise refuse(
+            422, f"{flag} is not a time: write it like 2026-12-05T09:00Z"
+        ) from None
+    return when if when.tzinfo else when.replace(tzinfo=UTC)
+
+
+def task_out(task: Task) -> TaskOut:
+    """A task as the API carries it."""
+    return TaskOut(**{**task.__dict__, "blocked_by": list(task.blocked_by)})
+
+
+def run_out(run: Run) -> RunOut:
+    """A run as the API carries it."""
+    return RunOut(**run.__dict__)
+
+
+def _detail(ledger: Ledger, task: Task) -> TaskDetail:
+    runs = [run_out(r) for r in ledger.list_runs(task.id)]
+    return TaskDetail(**task_out(task).model_dump(), runs=runs)
+
+
+def _require_party(task: Task, session: AgentSession, who: tuple[str, ...]) -> None:
+    if session.agent not in who:
+        raise refuse(
+            403,
+            f"{session.agent} may not change {task.name}: "
+            f"it is {task.requester}'s task for {task.assignee}, "
+            f"see `ea task show {task.name}`",
+        )
+
+
+def _require_assignee(task: Task, session: AgentSession) -> None:
+    if task.assignee == PRINCIPAL:
+        raise refuse(
+            403,
+            f"{task.name} is the principal's: only the principal closes it, "
+            f"`ea task cancel {task.name}` withdraws it",
+        )
+    if session.agent != task.assignee:
+        raise refuse(
+            403,
+            f"{task.name} is {task.assignee}'s, not {session.agent}'s: "
+            f"ask them, or `ea task assign {task.name} {session.agent}`",
+        )
+
+
+def task_router(
+    ledger: Ledger,
+    workers: WorkerManager,
+    current_session: Callable[..., AgentSession],
+) -> APIRouter:
+    """Routes for agents to work the ledger, under `/agent/tasks`."""
+    router = APIRouter(prefix="/agent/tasks")
+    acting = Annotated[AgentSession, Depends(current_session)]
+
+    @router.post("", response_model=TaskOut, status_code=201)
+    async def create(body: NewTaskBody, session: acting) -> TaskOut:
+        new = NewTask(
+            name=body.name,
+            assignee=body.assignee or session.agent,
+            requester=session.agent,
+            kind=body.kind,
+            brief=body.brief,
+            thread_id=body.thread_id or session.thread_id,
+            due=parse_time(body.due, "--due"),
+            not_before=parse_time(body.not_before, "--not-before"),
+            not_before_reason=body.reason,
+            parent_id=ledger.resolve(body.parent).id if body.parent else None,
+            blocked_by=[ledger.resolve(b).id for b in body.blocked_by],
+            max_turns=body.max_turns,
+            max_seconds=body.max_seconds,
+        )
+        task = ledger.create(new)
+        workers.kick()
+        return task_out(task)
+
+    @router.get(
+        "", response_model=list[TaskOut], dependencies=[Depends(current_session)]
+    )
+    async def list_tasks(
+        assignee: str | None = None,
+        status: str | None = None,
+        thread: str | None = None,
+    ) -> list[TaskOut]:
+        return [task_out(t) for t in ledger.tasks(assignee, status, thread)]
+
+    @router.get(
+        "/{ref}", response_model=TaskDetail, dependencies=[Depends(current_session)]
+    )
+    async def show(ref: str) -> TaskDetail:
+        return _detail(ledger, ledger.resolve(ref))
+
+    @router.post("/{ref}/done", response_model=TaskOut)
+    async def done(ref: str, body: DoneBody, session: acting) -> TaskOut:
+        task = ledger.resolve(ref)
+        _require_assignee(task, session)
+        closed = ledger.done(task, body.gist, body.refs)
+        workers.kick()
+        return task_out(closed)
+
+    @router.post("/{ref}/block", response_model=TaskOut)
+    async def block(ref: str, body: BlockBody, session: acting) -> TaskOut:
+        task = ledger.resolve(ref)
+        _require_assignee(task, session)
+        on = ledger.resolve(body.on) if body.on else None
+        stopped = ledger.block(task, body.reason, on)
+        workers.kick()
+        return task_out(stopped)
+
+    @router.post("/{ref}/depend", response_model=TaskOut)
+    async def depend(ref: str, body: DependBody, session: acting) -> TaskOut:
+        task = ledger.resolve(ref)
+        _require_party(task, session, (task.requester, task.assignee))
+        return task_out(ledger.add_blocker(task.id, ledger.resolve(body.on).id))
+
+    @router.post("/{ref}/assign", response_model=TaskOut)
+    async def assign(ref: str, body: AssignBody, session: acting) -> TaskOut:
+        task = ledger.resolve(ref)
+        _require_party(task, session, (task.requester, task.assignee, ASSISTANT))
+        moved = ledger.assign(task, body.assignee, parse_time(body.due, "--due"))
+        workers.kick()
+        return task_out(moved)
+
+    @router.post("/{ref}/cancel", response_model=TaskOut)
+    async def cancel(ref: str, session: acting) -> TaskOut:
+        task = ledger.resolve(ref)
+        _require_party(task, session, (task.requester, task.assignee))
+        cancelled = ledger.cancel(task)
+        workers.kick()
+        return task_out(cancelled)
+
+    return router
+
+
+def principal_router(ledger: Ledger) -> APIRouter:
+    """Read-only routes for the principal's views: the ledger and one task."""
+    router = APIRouter(prefix="/tasks")
+
+    @router.get("", response_model=list[TaskOut])
+    def list_tasks(
+        assignee: str | None = None,
+        status: str | None = None,
+        thread: str | None = None,
+    ) -> list[TaskOut]:
+        return [task_out(t) for t in ledger.tasks(assignee, status, thread)]
+
+    @router.get("/{task_id}", response_model=TaskDetail)
+    def show(task_id: str) -> TaskDetail:
+        return _detail(ledger, ledger.require(task_id))
+
+    return router
