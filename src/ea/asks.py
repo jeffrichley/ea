@@ -353,10 +353,8 @@ class AskService:
     def _carry_on(
         self, item: Item, task: Task, answer: Answer, brief: str | None
     ) -> None:
-        if answer.something_else is not None and item.thread_id != HELD_THREAD:
-            self._sessions.post(item.thread_id, PRINCIPAL, answer.something_else)
-            return
-        if answer.something_else is not None:  # no thread to post it in
+        # The card shows the answer, so the thread gets no copy of it as a message.
+        if answer.something_else is not None:
             brief = (
                 "The principal answered your question in their own words: "
                 f"{item.body['question']}\n{answer.something_else}\nCarry on with that."

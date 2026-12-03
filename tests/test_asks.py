@@ -324,10 +324,10 @@ def test_picking_an_option_closes_the_task_and_carries_the_pick_to_a_worker(
     assert "Evening" in daemon.launcher.started[0].prompt
 
 
-def test_something_else_lands_as_a_principal_message_to_the_holder(
-    make_daemon, agent_cli
+def test_something_else_carries_the_words_to_a_worker_and_posts_no_message(
+    daemon, agent_cli
 ):
-    daemon = make_daemon(FakeLauncher(lambda request: [TextDelta("noted")]))
+    """The card shows the answer; the thread gets no second copy of it."""
     _, thread, item = file_choice(daemon, agent_cli)
 
     answer(daemon, thread, item, something_else="The 13:00 one")
@@ -335,20 +335,13 @@ def test_something_else_lands_as_a_principal_message_to_the_holder(
     assert current(daemon, thread, item).body["answer"]["something_else"] == (
         "The 13:00 one"
     )
-    [message] = [
-        i
-        for i in wait_for(
-            lambda: [
-                i
-                for i in daemon.store.list_items(thread.id)
-                if i.type == "message" and i.author == "principal"
-            ]
-        )
-    ]
-    assert message.body["text"] == "The 13:00 one"
     wait_for(lambda: daemon.launcher.started)
-    assert daemon.launcher.started[0].prompt == "The 13:00 one"
-    assert daemon.launcher.started[0].agent == "assistant"
+    assert "The 13:00 one" in daemon.launcher.started[0].prompt
+    assert not [
+        i
+        for i in daemon.store.list_items(thread.id)
+        if i.type == "message" and i.author == "principal"
+    ]
 
 
 def test_something_else_is_refused_when_the_choice_does_not_allow_it(daemon, agent_cli):
