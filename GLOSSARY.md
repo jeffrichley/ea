@@ -95,3 +95,7 @@ _Avoid_: Queue, inbox, to-do list
 **Gist**:
 The required one-line summary carried by every write and every task result, enough to tell what something is without opening it; the detail sits behind references.
 _Avoid_: Summary, abstract, TL;DR
+
+**Secret**:
+A credential ea holds for the principal (a token, key or password), granted to named agents, which use it only through ea and never see its value.
+_Avoid_: Credential, password, vault entry
