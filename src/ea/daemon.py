@@ -148,6 +148,10 @@ async def event_stream(
         # any item both the replay and the live queue carry.
         yield ": subscribed\n\n"
         last = after
+        # Items that change in place may have changed while the client was away; they
+        # carry no event id, so the client's place in the stream is unmoved.
+        for item in store.revisable_items(thread_id, after):
+            yield _frame("item", item_data(item), None)
         for item in store.list_items(thread_id, after):
             last = item.seq
             yield _frame("item", item_data(item), item.seq)

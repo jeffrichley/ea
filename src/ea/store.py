@@ -379,6 +379,24 @@ class Store:
         with self._engine.connect() as conn:
             return [Item(**r._mapping) for r in conn.execute(stmt)]
 
+    def revisable_items(self, thread_id: str, upto: int) -> list[Item]:
+        """Return the thread's progress and ask items with seq up to `upto`.
+
+        These are the items that change in place, so a client that has already seen
+        them is sent them again to catch up.
+        """
+        stmt = (
+            sa.select(items_table)
+            .where(
+                items_table.c.thread_id == thread_id,
+                items_table.c.seq <= upto,
+                items_table.c.type.in_(("progress", *ASK_TYPES)),
+            )
+            .order_by(items_table.c.seq)
+        )
+        with self._engine.connect() as conn:
+            return [Item(**r._mapping) for r in conn.execute(stmt)]
+
     def find_live_progress(self, thread_id: str, task: str) -> Item | None:
         """Return the thread's still-running progress item for `task`, if any."""
         stmt = sa.select(items_table).where(

@@ -76,6 +76,23 @@ def test_the_stream_replays_items_after_a_seq(daemon):
     assert replayed["seq"] == items[1]["seq"]
 
 
+def test_a_reconnect_replays_items_updated_in_place_since_the_last_seen(daemon):
+    thread = daemon.store.create_thread("work", "assistant")
+    progress = daemon.store.add_item(
+        thread.id, "progress", "starting", {"task": "t", "state": "running"}, "agent"
+    )
+    daemon.store.update_progress(
+        progress, "all done", {"task": "t", "state": "done", "text": "all done"}
+    )
+
+    with daemon.client.stream(
+        "GET", f"/threads/{thread.id}/stream", params={"after": progress.seq}
+    ) as response:
+        data = next(d for e, _, d in sse_events(response.iter_lines()) if e == "item")
+
+    assert (data["id"], data["body"]["state"]) == (progress.id, "done")
+
+
 def test_a_second_message_resumes_the_threads_one_session(daemon):
     thread_id = daemon.client.post("/threads", json={"text": "one"}).json()["id"]
     first = wait_for_item(daemon, thread_id, "assistant")
