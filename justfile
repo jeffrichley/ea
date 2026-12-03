@@ -10,10 +10,12 @@ check: lint format-check typecheck vulture test web-check
 # The auto-fixing half of the gate, both halves.
 fix: lint-fix format web-fix
 
-# One shared .venv at the repo root, and the PWA's node_modules from the lock.
+# One shared .venv at the repo root, the PWA's node_modules from the lock, and the
+# Chromium its story tests run in.
 sync:
     uv sync --group dev
     cd web && npm ci
+    cd web && npx playwright install chromium
 
 # --- The gate's Python steps ------------------------------------------------------
 
@@ -44,6 +46,7 @@ test:
 # --- The gate's PWA steps (web/, ADR 0002) ----------------------------------------
 
 # Install from the lock, then lint, format-check, type-check, test and build the PWA.
+# `npm test` runs the unit tests in jsdom and every Storybook story in Chromium.
 web-check:
     cd web && npm ci --no-audit --no-fund
     cd web && npm run lint
@@ -57,6 +60,10 @@ web-fix:
     cd web && npm run format
 
 # --- Not the gate -----------------------------------------------------------------
+
+# The component gallery (Storybook), at http://localhost:6006. Dev-only.
+storybook:
+    cd web && npm run storybook
 
 # The suite five times over, shuffled, to find flakes before a run does.
 stress count="5":

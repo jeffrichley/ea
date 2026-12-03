@@ -1,0 +1,22 @@
+.empty {
+  padding: var(--space-8);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-xl);
+  color: var(--color-text-mute);
+  text-align: center;
+}
+
+.title {
+  margin: 0 0 var(--space-1);
+  color: var(--color-text);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+}
+
+.body {
+  margin: 0;
+}
+
+.action {
+  margin-top: var(--space-4);
+}

@@ -1,0 +1,15 @@
+.track {
+  height: var(--progress-height);
+  overflow: hidden;
+  border-radius: var(--progress-height);
+  background: var(--color-line);
+}
+
+.fill {
+  display: block;
+  width: var(--percent);
+  height: 100%;
+  border-radius: var(--progress-height);
+  background: var(--gradient-progress);
+  transition: width var(--duration-progress) var(--ease-standard);
+}

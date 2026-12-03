@@ -12,3 +12,5 @@ stress-report.xml
 .ruff_cache/
 .hypothesis/
 dist/
+storybook-static/
+debug-storybook.log

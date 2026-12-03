@@ -1,0 +1,100 @@
+import { expect, fn } from "storybook/test";
+import preview from "../../../.storybook/preview";
+import { Composer } from "./Composer";
+
+const meta = preview.meta({
+  title: "Composite/Composer",
+  component: Composer,
+  parameters: { layout: "padded" },
+  args: {
+    label: "Message",
+    placeholder: "Message Wren, or @ someone for a quick answer",
+    to: "Wren",
+    onSend: fn(),
+    onVoice: fn(),
+  },
+});
+
+export const InThread = meta.story();
+
+export const AskBar = meta.story({
+  args: {
+    label: "Ask Pepper",
+    placeholder: "Ask Pepper anything, or hand something off…",
+    to: undefined,
+    onAttach: fn(),
+  },
+});
+
+export const SendOnly = meta.story({
+  args: { to: undefined, onVoice: undefined, placeholder: "Write a reply" },
+});
+
+export const OnDesktop = meta.story({
+  globals: { viewport: { value: "desktop", isRotated: false } },
+  args: { onAttach: fn() },
+});
+
+export const SendsOnEnter = meta.story({
+  tags: ["!dev"],
+  play: async ({ args, canvas, userEvent }) => {
+    const box = canvas.getByRole("textbox", { name: "Message" });
+    await userEvent.type(box, "  Start with the six papers  {Enter}");
+    await expect(args.onSend).toHaveBeenCalledWith("Start with the six papers");
+    await expect(box).toHaveValue("");
+  },
+});
+
+export const SendsOnButton = meta.story({
+  tags: ["!dev"],
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.type(
+      canvas.getByRole("textbox", { name: "Message" }),
+      "ok",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+    await expect(args.onSend).toHaveBeenCalledWith("ok");
+  },
+});
+
+export const SendsNothingEmpty = meta.story({
+  tags: ["!dev"],
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.type(
+      canvas.getByRole("textbox", { name: "Message" }),
+      "   {Enter}",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+    await expect(args.onSend).not.toHaveBeenCalled();
+  },
+});
+
+const roomy = (Story: () => React.JSX.Element) => (
+  <div style={{ width: 640 }}>
+    <Story />
+  </div>
+);
+
+export const NarrowKeepsOnlySend = meta.story({
+  tags: ["!dev"],
+  decorators: [
+    (Story) => (
+      <div style={{ width: 320 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole("button", { name: "Talk" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Send" })).toBeVisible();
+  },
+});
+
+export const Talks = meta.story({
+  tags: ["!dev"],
+  decorators: [roomy],
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Talk" }));
+    await expect(args.onVoice).toHaveBeenCalledOnce();
+  },
+});

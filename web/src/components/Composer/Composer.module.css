@@ -1,0 +1,91 @@
+.composer {
+  container-type: inline-size;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--gradient-field);
+  box-shadow: var(--shadow-field);
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.bar:focus-within {
+  border-color: var(--color-line-accent);
+}
+
+/* The bar, not the bare input, shows keyboard focus. */
+.bar:has(.input:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.to {
+  padding: var(--space-1h) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-surface);
+  color: var(--color-accent-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.input {
+  flex: 1;
+  height: var(--control-lg);
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: var(--text-base);
+}
+
+.input::placeholder {
+  color: var(--color-text-dim);
+}
+
+.extra,
+.send {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-lg);
+  height: var(--control-lg);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-mute);
+  cursor: pointer;
+}
+
+.extra {
+  display: none;
+}
+
+.extra:hover {
+  background: var(--color-surface-hover);
+}
+
+.send {
+  background: var(--gradient-primary);
+  color: var(--color-text-on-accent);
+}
+
+/* Roomy (tokens.css, Breakpoints): room for attach and talk. */
+@container (width >= 480px) {
+  .bar {
+    padding-left: var(--space-5);
+    border-radius: var(--radius-xl);
+  }
+
+  .bar:has(.to) {
+    padding-left: var(--space-3);
+  }
+
+  .extra {
+    display: grid;
+  }
+}
