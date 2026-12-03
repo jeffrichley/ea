@@ -1,0 +1,267 @@
+"""The daemon store: SQLite through sync SQLAlchemy Core, in WAL mode.
+
+Only the daemon migrates the store (`migrate`, run when it starts). Everything else
+that opens it, the CLI included, asks `schema_state` first and refuses one that is not
+`current`.
+
+Items are append-only: triggers in the first migration refuse UPDATE and DELETE on
+them. A later ticket that updates an item in place (progress) replaces that trigger.
+"""
+
+import sqlite3
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Literal
+
+import sqlalchemy as sa
+from alembic import command
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from sqlalchemy.engine import Engine
+
+metadata = sa.MetaData()
+
+threads_table = sa.Table(
+    "threads",
+    metadata,
+    sa.Column("id", sa.String, primary_key=True),
+    sa.Column("title", sa.String, nullable=False),
+    sa.Column("holder", sa.String, nullable=False),
+    sa.Column("created_at", sa.String, nullable=False),
+    sa.Column("updated_at", sa.String, nullable=False),
+)
+
+items_table = sa.Table(
+    "items",
+    metadata,
+    sa.Column("seq", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("id", sa.String, nullable=False, unique=True),
+    sa.Column("thread_id", sa.ForeignKey("threads.id"), nullable=False, index=True),
+    sa.Column("type", sa.String, nullable=False),
+    sa.Column("schema_version", sa.Integer, nullable=False),
+    sa.Column("gist", sa.String, nullable=False),
+    sa.Column("author", sa.String, nullable=False),
+    sa.Column("body", sa.JSON, nullable=False),
+    sa.Column("created_at", sa.String, nullable=False),
+    sa.CheckConstraint("length(trim(gist)) > 0", name="ck_items_gist_not_blank"),
+)
+
+chat_sessions_table = sa.Table(
+    "chat_sessions",
+    metadata,
+    sa.Column("thread_id", sa.ForeignKey("threads.id"), primary_key=True),
+    sa.Column("holder", sa.String, primary_key=True),
+    sa.Column("session_id", sa.String, nullable=False),
+)
+
+Clock = Callable[[], datetime]
+SchemaState = Literal["missing", "outdated", "current"]
+
+ITEM_SCHEMA_VERSION = 1
+GIST_MAX = 200
+
+
+@dataclass(frozen=True)
+class Thread:
+    """A conversation about one thing, held by one agent."""
+
+    id: str
+    title: str
+    holder: str
+    created_at: str
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class Item:
+    """One typed, append-only entry in a thread."""
+
+    seq: int
+    id: str
+    thread_id: str
+    type: str
+    schema_version: int
+    gist: str
+    author: str
+    body: dict[str, Any]
+    created_at: str
+
+
+def make_gist(text: str) -> str:
+    """Return the first line of `text`, cut to the gist limit."""
+    line = text.strip().splitlines()[0] if text.strip() else ""
+    return line if len(line) <= GIST_MAX else line[: GIST_MAX - 1] + "…"
+
+
+def _url(db_path: Path) -> str:
+    return f"sqlite:///{db_path}"
+
+
+def alembic_config(db_path: Path) -> Config:
+    """Alembic's config for the store at `db_path`, with the packaged migrations."""
+    config = Config()
+    config.set_main_option("script_location", str(Path(__file__).parent / "migrations"))
+    config.set_main_option("sqlalchemy.url", _url(db_path).replace("%", "%%"))
+    return config
+
+
+def migrate(db_path: Path) -> None:
+    """Bring the store at `db_path` to the newest schema, creating it if absent."""
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    command.upgrade(alembic_config(db_path), "head")
+
+
+def schema_state(db_path: Path) -> SchemaState:
+    """Say whether the store is absent, at another revision than the code, or current."""
+    if not db_path.exists():
+        return "missing"
+    head = ScriptDirectory.from_config(alembic_config(db_path)).get_current_head()
+    engine = sa.create_engine(_url(db_path))
+    try:
+        with engine.connect() as conn:
+            has_table = sa.inspect(conn).has_table("alembic_version")
+            revision = (
+                conn.execute(
+                    sa.text("SELECT version_num FROM alembic_version")
+                ).scalar()
+                if has_table
+                else None
+            )
+    finally:
+        engine.dispose()
+    return "current" if revision == head else "outdated"
+
+
+def _connect(db_path: Path) -> Engine:
+    engine = sa.create_engine(_url(db_path))
+
+    @sa.event.listens_for(engine, "connect")
+    def _pragmas(dbapi_conn: sqlite3.Connection, _record: object) -> None:
+        cursor = dbapi_conn.cursor()
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    return engine
+
+
+class Store:
+    """Threads, items and chat-session ids, in the daemon's SQLite file."""
+
+    def __init__(self, db_path: Path, clock: Clock) -> None:
+        """Open the (already migrated) store at `db_path`; `clock` stamps rows."""
+        self._engine = _connect(db_path)
+        self._clock = clock
+
+    def close(self) -> None:
+        """Release the connections."""
+        self._engine.dispose()
+
+    def _now(self) -> str:
+        return self._clock().isoformat()
+
+    def create_thread(self, title: str, holder: str) -> Thread:
+        """Add a thread held by `holder`."""
+        now = self._now()
+        row = {
+            "id": uuid.uuid4().hex,
+            "title": title,
+            "holder": holder,
+            "created_at": now,
+            "updated_at": now,
+        }
+        with self._engine.begin() as conn:
+            conn.execute(sa.insert(threads_table).values(**row))
+        return Thread(**row)
+
+    def get_thread(self, thread_id: str) -> Thread | None:
+        """Return the thread, or None if there is none by that id."""
+        with self._engine.connect() as conn:
+            row = conn.execute(
+                sa.select(threads_table).where(threads_table.c.id == thread_id)
+            ).one_or_none()
+        return Thread(**row._mapping) if row else None
+
+    def list_threads(self) -> list[Thread]:
+        """Return every thread, most recently active first."""
+        stmt = sa.select(threads_table).order_by(threads_table.c.updated_at.desc())
+        with self._engine.connect() as conn:
+            return [Thread(**r._mapping) for r in conn.execute(stmt)]
+
+    def add_item(
+        self,
+        thread_id: str,
+        type_: str,
+        gist: str,
+        body: dict[str, Any],
+        author: str,
+    ) -> Item:
+        """Append an item to a thread. The gist is required and may not be blank."""
+        now = self._now()
+        item_id = uuid.uuid4().hex
+        with self._engine.begin() as conn:
+            result = conn.execute(
+                sa.insert(items_table).values(
+                    id=item_id,
+                    thread_id=thread_id,
+                    type=type_,
+                    schema_version=ITEM_SCHEMA_VERSION,
+                    gist=gist,
+                    author=author,
+                    body=body,
+                    created_at=now,
+                )
+            )
+            conn.execute(
+                sa.update(threads_table)
+                .where(threads_table.c.id == thread_id)
+                .values(updated_at=now)
+            )
+        return Item(
+            seq=int(result.lastrowid),
+            id=item_id,
+            thread_id=thread_id,
+            type=type_,
+            schema_version=ITEM_SCHEMA_VERSION,
+            gist=gist,
+            author=author,
+            body=body,
+            created_at=now,
+        )
+
+    def list_items(self, thread_id: str, after: int = 0) -> list[Item]:
+        """Return a thread's items with seq above `after`, oldest first."""
+        stmt = (
+            sa.select(items_table)
+            .where(items_table.c.thread_id == thread_id, items_table.c.seq > after)
+            .order_by(items_table.c.seq)
+        )
+        with self._engine.connect() as conn:
+            return [Item(**r._mapping) for r in conn.execute(stmt)]
+
+    def get_session_id(self, thread_id: str, holder: str) -> str | None:
+        """Return the chat session id kept for this thread and holder, if any."""
+        stmt = sa.select(chat_sessions_table.c.session_id).where(
+            chat_sessions_table.c.thread_id == thread_id,
+            chat_sessions_table.c.holder == holder,
+        )
+        with self._engine.connect() as conn:
+            return conn.execute(stmt).scalar()
+
+    def set_session_id(self, thread_id: str, holder: str, session_id: str) -> None:
+        """Keep `session_id` as the thread-and-holder pair's chat session."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.delete(chat_sessions_table).where(
+                    chat_sessions_table.c.thread_id == thread_id,
+                    chat_sessions_table.c.holder == holder,
+                )
+            )
+            conn.execute(
+                sa.insert(chat_sessions_table).values(
+                    thread_id=thread_id, holder=holder, session_id=session_id
+                )
+            )
