@@ -10,7 +10,7 @@ import json
 import pytest
 
 from ea.launcher import FakeLauncher, TextDelta
-from helpers import make_session, wait_for
+from helpers import make_session, run_ea, wait_for
 
 APPROVE = (
     "ask",
@@ -536,3 +536,48 @@ def test_the_demo_fake_files_asks_and_finishes_the_work_it_is_handed(make_daemon
             for t in daemon.ledger.tasks()
         )
     )
+
+
+def carry_on_script(result):
+    """A worker that finishes its carry-on task with `result`."""
+
+    def script(request):
+        if request.prompt.startswith("You have a task on the ledger: Carry on"):
+            name = "Carry on: Email Dr. Okafor to move the appointment"
+            run_ea(request, "task", "done", name, "--gist", result)
+        return [TextDelta("ok")]
+
+    return script
+
+
+def test_a_finished_carry_on_reports_its_result_in_the_thread(make_daemon, agent_cli):
+    daemon = make_daemon(FakeLauncher(carry_on_script("Sent the Friday email")))
+    _, thread, item = file_approval(daemon, agent_cli)
+
+    answer(daemon, thread, item, decision="approved")
+
+    [report] = wait_for(
+        lambda: [
+            i
+            for i in thread_items(daemon, thread, "message")
+            if i.author != "principal"
+        ]
+    )
+    assert report.author == "assistant"
+    assert "Sent the Friday email" in report.body["text"]
+
+
+def test_a_carry_on_that_cannot_finish_says_why_in_the_thread(make_daemon, agent_cli):
+    daemon = make_daemon(FakeLauncher(lambda request: [TextDelta("gave up")]))
+    _, thread, item = file_approval(daemon, agent_cli)
+
+    answer(daemon, thread, item, decision="approved")
+
+    [report] = wait_for(
+        lambda: [
+            i
+            for i in thread_items(daemon, thread, "message")
+            if i.author != "principal"
+        ]
+    )
+    assert report.body["text"].startswith("Couldn't finish")

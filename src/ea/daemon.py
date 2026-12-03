@@ -38,7 +38,7 @@ from ea.push import FakePushSender, Presence, PushSender, PushService, WebPushSe
 from ea.push_api import push_router
 from ea.sdk_launcher import SdkLauncher
 from ea.sessions import SessionManager, SessionSettings, item_data
-from ea.store import Store, Thread, migrate
+from ea.store import Store, Thread, make_gist, migrate
 from ea.task_api import principal_router, task_router
 from ea.tokens import TokenRegistry
 from ea.workers import DISPATCH_EVERY_SECONDS, WorkerManager
@@ -189,18 +189,35 @@ async def _keep_house(
             asks.sweep_overdue()
 
 
-def _settle_progress(sessions: SessionManager) -> Callable[[Task], None]:
-    """Settle a task's running progress cards when the task finishes or stops."""
+def _on_task_change(sessions: SessionManager) -> Callable[[Task], None]:
+    """Settle a task's progress cards when it finishes or stops.
 
-    def settle(task: Task) -> None:
+    A task the principal asked for, like a carry-on from their answer, also reports
+    how it ended in its thread.
+    """
+
+    def changed(task: Task) -> None:
         if task.status == DONE:
-            sessions.settle_progress(task.id, "done", task.result_gist or "Done")
+            outcome = task.result_gist or "Done"
+            sessions.settle_progress(task.id, "done", outcome)
         elif task.status == CANCELLED:
             sessions.settle_progress(task.id, "cancelled", "Cancelled")
+            return
         elif task.status == BLOCKED:
+            outcome = f"Couldn't finish: {task.block_reason or 'blocked'}"
             sessions.settle_progress(task.id, "blocked", task.block_reason or "Blocked")
+        else:
+            return
+        if task.requester == PRINCIPAL and task.thread_id is not None:
+            sessions.append(
+                task.thread_id,
+                "message",
+                make_gist(outcome),
+                {"text": outcome},
+                task.assignee,
+            )
 
-    return settle
+    return changed
 
 
 def _dispatching(workers: WorkerManager, every: float | None) -> Any:  # noqa: ANN401 -- FastAPI's lifespan type
@@ -261,7 +278,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         limits,
         push.item,
     )
-    ledger = Ledger(store, _settle_progress(sessions))
+    ledger = Ledger(store, _on_task_change(sessions))
     workers = WorkerManager(
         ledger, launcher, tokens, agents_root, sessions.append, limits, push
     )
