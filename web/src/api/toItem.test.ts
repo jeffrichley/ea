@@ -77,3 +77,111 @@ test("a progress item carries its task, state and latest line", () => {
     status: "running",
   });
 });
+
+const approvalBody = {
+  task_id: "k1",
+  action: {
+    kind: "mail.send",
+    summary: "Email Dr. Okafor",
+    target: "Dr. Okafor's office",
+    acts_as: "you",
+    payload: "Can we move to Friday?",
+    payload_editable: true,
+  },
+  why: "Tuesday clashes",
+  needed_by: null,
+  state: "open",
+  answer: null,
+};
+
+test("an approval request carries its action, why and state", () => {
+  const item = toItem(
+    out({
+      type: "approval_request",
+      author: "assistant",
+      body: approvalBody,
+    }),
+    "assistant",
+  );
+
+  expect(item).toMatchObject({
+    type: "approval_request",
+    agent_id: "assistant",
+    why: "Tuesday clashes",
+    state: "open",
+    answer: null,
+    action: { kind: "mail.send", acts_as: "you", payload_editable: true },
+  });
+});
+
+test("an answered approval keeps the decision and the edited text", () => {
+  const item = toItem(
+    out({
+      type: "approval_request",
+      author: "assistant",
+      body: {
+        ...approvalBody,
+        state: "answered",
+        answer: {
+          by: "principal",
+          at: "2026-01-01T10:00:00+00:00",
+          via: "pwa",
+          decision: "approved",
+          edited_payload: "Friday, please.",
+          standing_rule_scope: null,
+        },
+      },
+    }),
+    "assistant",
+  );
+
+  expect(item).toMatchObject({
+    state: "answered",
+    answer: {
+      decision: "approved",
+      edited_payload: "Friday, please.",
+      via: "pwa",
+    },
+  });
+});
+
+test("a choice carries its options, the recommended one and its answer", () => {
+  const item = toItem(
+    out({
+      type: "choice",
+      author: "assistant",
+      body: {
+        task_id: "k2",
+        question: "Which flight?",
+        options: [
+          { id: "1", label: "Morning", detail: "07:10" },
+          { id: "2", label: "Evening", detail: null },
+        ],
+        recommended_option_id: "1",
+        allow_something_else: true,
+        state: "answered",
+        answer: {
+          by: "principal",
+          at: "2026-01-01T10:00:00+00:00",
+          via: "pwa",
+          something_else: "13:00",
+        },
+      },
+    }),
+    "assistant",
+  );
+
+  expect(item).toMatchObject({
+    type: "choice",
+    question: "Which flight?",
+    recommended_option_id: "1",
+    allow_something_else: true,
+    answer: { something_else: "13:00" },
+  });
+});
+
+test("an ask with a body the PWA can't read is kept as its gist", () => {
+  const odd = toItem(out({ type: "choice", body: {} }), "assistant");
+
+  expect(odd).not.toHaveProperty("question");
+});

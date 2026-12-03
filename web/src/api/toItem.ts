@@ -5,6 +5,7 @@ import type {
   UnknownItem,
 } from "../items/types";
 import { attachmentUrl, type ItemOut } from "./client";
+import { toApproval, toChoice } from "./toAsk";
 
 /**
  * The daemon's item, as the item components draw it. A type the daemon posts that
@@ -51,6 +52,11 @@ export function toItem(out: ItemOut, holder: string): Item | UnknownItem {
         status: state,
       };
     }
+  }
+  if (out.type === "approval_request" || out.type === "choice") {
+    const ask =
+      out.type === "choice" ? toChoice(out, base) : toApproval(out, base);
+    if (ask !== null) return ask;
   }
   if (out.type === "event") {
     const event = toEvent(out.body, holder);
