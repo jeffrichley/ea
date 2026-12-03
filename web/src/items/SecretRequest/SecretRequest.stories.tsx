@@ -13,7 +13,7 @@ const paste: SecretRequestItem = {
   agent_id: "pepper",
   name: "agentmail_api_key",
   why: "My mailbox moved to the vault and I can’t read it without the key.",
-  unlocks: "Reading and sending from pepper_ai@agentmail.to",
+  unlocks: "reading and sending from pepper_ai@agentmail.to",
   help_url: "https://agentmail.to/dashboard",
   act: true,
   method: { kind: "paste" },
@@ -28,7 +28,7 @@ const connect: SecretRequestItem = {
   agent_id: "penny",
   name: "google_calendar",
   why: "I want to put bill due dates on your calendar.",
-  unlocks: "Reading and adding events on your Google calendar",
+  unlocks: "reading and adding events on your Google calendar",
   help_url: null,
   method: { kind: "connect", provider: "Google" },
 };
