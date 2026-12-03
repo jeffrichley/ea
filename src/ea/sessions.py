@@ -131,6 +131,7 @@ class SessionManager:
         self._spares: dict[str, AgentSession] = {}
         self._slots: defaultdict[str, int] = defaultdict(int)
         self._slot_freed = asyncio.Condition()
+        self._waiting: list[_Lane] = []  # lanes whose next turn waits for a slot
 
     def post(
         self,
@@ -324,21 +325,18 @@ class SessionManager:
     async def _drain_lane(self, lane: _Lane) -> None:
         try:
             while lane.queue and self._limits.waiting_until() is None:
-                entry = heapq.heappop(lane.queue)
-                _, _, prompt, attachments = entry
-                if await self._turn(lane, prompt, attachments):
-                    heapq.heappush(lane.queue, entry)  # held until the limit resets
+                if await self._turn(lane):
                     if not lane.stop_requested:
                         self._tell_held(lane)
                     break
         finally:
             lane.running = False
 
-    async def _turn(
-        self, lane: _Lane, prompt: str, attachments: Sequence[Attachment]
-    ) -> bool:
-        """Run one turn; True if a usage limit stopped it and it must be run again."""
-        await self._acquire(lane.holder)
+    async def _turn(self, lane: _Lane) -> bool:
+        """Run the lane's best turn; True if a usage limit stopped it (it is held)."""
+        await self._acquire(lane)
+        entry = heapq.heappop(lane.queue)  # popped last: a better one may have come
+        _, _, prompt, attachments = entry
         lane.in_turn = True
         lane.closed = False
         lane.hit_limit = False
@@ -357,6 +355,8 @@ class SessionManager:
                 resumes += 1
                 outcome = await self._attempt(lane, prompt, attachments)
             self._finish(lane, outcome)
+            if outcome.limited:
+                heapq.heappush(lane.queue, entry)  # held until the limit resets
             return outcome.limited
         finally:
             lane.in_turn = False
@@ -480,10 +480,22 @@ class SessionManager:
             per_agent is not None and self._slots[agent] >= per_agent
         )
 
-    async def _acquire(self, agent: str) -> None:
-        async with self._slot_freed:
-            await self._slot_freed.wait_for(lambda: not self._full(agent))
-            self._slots[agent] += 1
+    def _may_start(self, lane: _Lane) -> bool:
+        """Whether the lane's turn is the best of those a free slot could go to."""
+        if self._full(lane.holder):
+            return False
+        best = min(w.queue[0][:2] for w in self._waiting if not self._full(w.holder))
+        return lane.queue[0][:2] == best
+
+    async def _acquire(self, lane: _Lane) -> None:
+        """Wait for a slot: the principal's turns go before queued notices."""
+        self._waiting.append(lane)
+        try:
+            async with self._slot_freed:
+                await self._slot_freed.wait_for(lambda: self._may_start(lane))
+                self._slots[lane.holder] += 1
+        finally:
+            self._waiting.remove(lane)
 
     async def _release(self, agent: str) -> None:
         async with self._slot_freed:

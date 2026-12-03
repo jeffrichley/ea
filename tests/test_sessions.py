@@ -292,6 +292,26 @@ async def test_a_session_cap_holds_a_turn_back_until_a_slot_frees(
     await managed.sessions.drain()
 
 
+async def test_at_a_cap_a_principal_turn_goes_before_a_queued_notice(make_manager):
+    gate = Gate()
+    managed = make_manager(
+        launcher=FakeLauncher(gate.script), settings=SessionSettings(max_sessions=1)
+    )
+    managed.sessions.post(new_thread(managed), "principal", "running")
+    await until(lambda: gate.entered == ["running"])
+    managed.sessions.enqueue(
+        new_thread(managed), "assistant", "a notice", Priority.NOTICE
+    )
+    managed.sessions.post(new_thread(managed), "principal", "from you")
+
+    gate.open("running")
+    await until(lambda: len(gate.entered) == 2)
+    assert gate.entered[1] == "from you"
+    gate.open("from you")
+    gate.open("a notice")
+    await managed.sessions.drain()
+
+
 async def test_an_agent_cap_does_not_hold_back_another_agent(make_manager):
     gate = Gate()
     managed = make_manager(
