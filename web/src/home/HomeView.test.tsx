@@ -344,3 +344,28 @@ test("a daemon that can't be reached is said so", async () => {
 
   expect(await screen.findByRole("alert")).toHaveTextContent(/daemon/);
 });
+
+test("an ask filed with no thread is answered in place on its card", async () => {
+  const held = { ...approval, thread_id: "", id: "k9", seq: 0 };
+  briefIs(brief({ asks: [held] }));
+  const sent: unknown[] = [];
+  server.use(
+    http.post("*/tasks/k9/answer", async ({ request }) => {
+      sent.push(await request.json());
+      return HttpResponse.json(held);
+    }),
+  );
+  render(<App />);
+
+  await userEvent.click(
+    await within(
+      await screen.findByRole("region", { name: "Needs you" }),
+    ).findByRole("button", { name: /^Approve$/ }),
+  );
+
+  await waitFor(() => {
+    expect(sent).toEqual([
+      { decision: "approved", edited_payload: null, via: "pwa" },
+    ]);
+  });
+});

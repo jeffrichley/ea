@@ -81,11 +81,12 @@ def _failures(ledger: Ledger) -> list[FailureOut]:
 
 
 def _held(store: Store, ledger: Ledger) -> list[TaskOut]:
-    """Open tasks for the principal that no item in a thread carries."""
+    """Open tasks for the principal that no item or held ask carries."""
     return [
         task_out(t)
         for t in ledger.tasks(assignee=PRINCIPAL, status=OPEN)
-        if t.kind not in ASK_KINDS or store.find_ask(t.id) is None
+        if t.kind not in ASK_KINDS
+        or (store.find_ask(t.id) is None and store.get_held_ask(t.id) is None)
     ]
 
 
@@ -110,7 +111,10 @@ def brief_router(
             reverse=True,
         )
         return BriefOut(
-            asks=[ItemOut(**item_data(i)) for i in store.waiting_asks()],
+            asks=[
+                ItemOut(**item_data(i))
+                for i in (*store.waiting_asks(), *store.waiting_held_asks())
+            ],
             held=_held(store, ledger),
             failures=failures,
             notices=[

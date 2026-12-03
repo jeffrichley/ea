@@ -7,8 +7,12 @@ its state: `open`, then `answered` or `withdrawn`, or `overdue` once past its ne
 task; an approval or a pick then starts a new worker session for the requester that
 carries the exact approved payload (or the pick); a decline only tells the requester;
 "something else" goes to the thread's holder as a message from the principal.
+
+A session with no thread files its ask into `held_asks` instead: Home shows it like a
+thread's ask and the principal answers it by its task id.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -24,7 +28,7 @@ from ea.ledger import (
 )
 from ea.push import PushService
 from ea.sessions import SessionManager
-from ea.store import ASK_TYPES, Item, Store, make_gist
+from ea.store import ASK_TYPES, HELD_THREAD, Item, Store, make_gist
 from ea.tokens import AgentSession
 from ea.workers import WorkerManager
 
@@ -172,7 +176,11 @@ class AskService:
                 parent_id=session.task_id,
             )
         )
+        full = {**body, "task_id": task.id, "state": "open", "answer": None}
         if session.thread_id is None:
+            self._store.add_held_ask(
+                task.id, item_type, make_gist(name), full, session.agent
+            )
             if self._push is not None:
                 self._push.heads_up(
                     "Needs you",
@@ -180,12 +188,12 @@ class AskService:
                     urgent=self._ledger.is_urgent(task),
                     url="#/home",
                 )
-            return Filed(task, None)  # held for Home's Needs-you
+            return Filed(task, None)  # held for Home's Needs-you, answered there
         item = self._sessions.append(
             session.thread_id,
             item_type,
             make_gist(name),
-            {**body, "task_id": task.id, "state": "open", "answer": None},
+            full,
             session.agent,
         )
         return Filed(task, item)
@@ -212,6 +220,9 @@ class AskService:
         item = self._store.find_ask(task.id)
         if item is not None:
             self._sessions.revise_ask(item, {**item.body, "state": "withdrawn"})
+        held = self._store.get_held_ask(task.id)
+        if held is not None:
+            self._store.revise_held_ask(held, {**held.body, "state": "withdrawn"})
         return cancelled
 
     # --- answering ------------------------------------------------------------
@@ -229,9 +240,25 @@ class AskService:
             raise refuse(
                 409, f"this {item.body.get('state')} item is final: it takes no answer"
             )
+        return self._record(item, answer, self._sessions.revise_ask)
+
+    def answer_held(self, task_id: str, answer: Answer) -> Item:
+        """Record the principal's answer to an ask held for Home, once."""
+        item = self._store.get_held_ask(task_id)
+        if item is None:
+            raise refuse(404, "no ask is held for that task: `ea task show` names it")
+        if item.body.get("state") not in OPEN_STATES:
+            raise refuse(
+                409, f"this {item.body.get('state')} ask is final: it takes no answer"
+            )
+        return self._record(item, answer, self._store.revise_held_ask)
+
+    def _record(
+        self, item: Item, answer: Answer, revise: Callable[[Item, dict[str, Any]], Item]
+    ) -> Item:
         task = self._ledger.require(item.body["task_id"])
         recorded, result, follow_up = self._decide(item, task, answer)
-        saved = self._sessions.revise_ask(
+        saved = revise(
             item,
             {
                 **item.body,
@@ -326,9 +353,15 @@ class AskService:
     def _carry_on(
         self, item: Item, task: Task, answer: Answer, brief: str | None
     ) -> None:
-        if answer.something_else is not None:
+        if answer.something_else is not None and item.thread_id != HELD_THREAD:
             self._sessions.post(item.thread_id, PRINCIPAL, answer.something_else)
-        elif brief is not None:
+            return
+        if answer.something_else is not None:  # no thread to post it in
+            brief = (
+                "The principal answered your question in their own words: "
+                f"{item.body['question']}\n{answer.something_else}\nCarry on with that."
+            )
+        if brief is not None:
             self._ledger.create(
                 NewTask(
                     name=f"Carry on: {task.name}",
@@ -354,12 +387,17 @@ class AskService:
     def sweep_overdue(self, now: datetime | None = None) -> None:
         """Mark every open ask past its needed-by overdue, and tell its requester."""
         now = now or self._store.now()
-        for item in self._store.open_asks():
+        held = [i for i in self._store.waiting_held_asks() if i.body["state"] == "open"]
+        for item in [*self._store.open_asks(), *held]:
             needed_by = item.body.get("needed_by")
             if needed_by is None or datetime.fromisoformat(needed_by) > now:
                 continue
             task = self._ledger.require(item.body["task_id"])
-            self._sessions.revise_ask(item, {**item.body, "state": "overdue"})
+            overdue = {**item.body, "state": "overdue"}
+            if item.thread_id == HELD_THREAD:
+                self._store.revise_held_ask(item, overdue)
+            else:
+                self._sessions.revise_ask(item, overdue)
             self._ledger.add_notice(
                 task.requester,
                 make_gist(f"{task.name} is past its needed-by and still waits"),

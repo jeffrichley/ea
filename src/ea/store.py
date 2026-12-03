@@ -22,7 +22,7 @@ import sqlalchemy as sa
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.engine import Connection, Engine, Row
 
 metadata = sa.MetaData()
 
@@ -136,6 +136,17 @@ rate_limits_table = sa.Table(
     sa.Column("resets_at", sa.String),
 )
 
+held_asks_table = sa.Table(
+    "held_asks",
+    metadata,
+    sa.Column("task_id", sa.ForeignKey("tasks.id"), primary_key=True),
+    sa.Column("type", sa.String, nullable=False),
+    sa.Column("gist", sa.String, nullable=False),
+    sa.Column("author", sa.String, nullable=False),
+    sa.Column("body", sa.JSON, nullable=False),
+    sa.Column("created_at", sa.String, nullable=False),
+)
+
 push_subscriptions_table = sa.Table(
     "push_subscriptions",
     metadata,
@@ -193,6 +204,37 @@ class Item:
     author: str
     body: dict[str, Any]
     created_at: str
+
+
+HELD_THREAD = ""  # the thread id of an ask held for Home, which has none
+
+
+def _held_item(  # noqa: PLR0913, PLR0917 -- an item's parts
+    task_id: str,
+    type_: str,
+    gist: str,
+    author: str,
+    body: dict[str, Any],
+    created_at: str,
+) -> Item:
+    return Item(
+        seq=0,
+        id=task_id,
+        thread_id=HELD_THREAD,
+        type=type_,
+        schema_version=ITEM_SCHEMA_VERSION,
+        gist=gist,
+        author=author,
+        body=body,
+        created_at=created_at,
+    )
+
+
+def _held_row(row: Row[Any]) -> Item:
+    m = row._mapping
+    return _held_item(
+        m["task_id"], m["type"], m["gist"], m["author"], m["body"], m["created_at"]
+    )
 
 
 def make_gist(text: str) -> str:
@@ -483,6 +525,57 @@ class Store:
                 sa.update(threads_table)
                 .where(threads_table.c.id == item.thread_id)
                 .values(updated_at=self._now())
+            )
+        return Item(**{**item.__dict__, "body": body})
+
+    # --- asks held for Home: filed by a session with no thread -----------------------
+
+    def add_held_ask(
+        self, task_id: str, type_: str, gist: str, body: dict[str, Any], author: str
+    ) -> Item:
+        """Keep an ask that has no thread; its item id is its task's id."""
+        now = self._now()
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.insert(held_asks_table).values(
+                    task_id=task_id,
+                    type=type_,
+                    gist=gist,
+                    author=author,
+                    body=body,
+                    created_at=now,
+                )
+            )
+        return _held_item(task_id, type_, gist, author, body, now)
+
+    def get_held_ask(self, task_id: str) -> Item | None:
+        """Return the ask held for this task, or None."""
+        stmt = sa.select(held_asks_table).where(held_asks_table.c.task_id == task_id)
+        with self._engine.connect() as conn:
+            row = conn.execute(stmt).first()
+        return _held_row(row) if row else None
+
+    def waiting_held_asks(self) -> list[Item]:
+        """Return the held asks the principal can still answer: open, or overdue."""
+        stmt = (
+            sa.select(held_asks_table)
+            .where(
+                sa.func.json_extract(held_asks_table.c.body, "$.state").in_(
+                    ("open", "overdue")
+                )
+            )
+            .order_by(held_asks_table.c.created_at)
+        )
+        with self._engine.connect() as conn:
+            return [_held_row(r) for r in conn.execute(stmt)]
+
+    def revise_held_ask(self, item: Item, body: dict[str, Any]) -> Item:
+        """Rewrite a held ask's body (its state, its answer), in place."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.update(held_asks_table)
+                .where(held_asks_table.c.task_id == item.id)
+                .values(body=body)
             )
         return Item(**{**item.__dict__, "body": body})
 

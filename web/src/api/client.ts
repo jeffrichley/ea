@@ -114,6 +114,14 @@ export function answerAsk(
   });
 }
 
+/** Answers an ask that was filed with no thread, by the task behind it. */
+export function answerHeldAsk(
+  taskId: string,
+  answer: AskAnswer,
+): Promise<ItemOut> {
+  return post<ItemOut>(`/tasks/${taskId}/answer`, { ...answer, via: "pwa" });
+}
+
 export type BriefOut = components["schemas"]["BriefOut"];
 export type FailureOut = components["schemas"]["FailureOut"];
 export type BriefNotice = components["schemas"]["HomeNoticeOut"];

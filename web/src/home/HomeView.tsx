@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import {
   answerAsk,
+  answerHeldAsk,
   markNoticeSeen,
   type BriefNotice,
   type FailureOut,
@@ -230,7 +231,12 @@ export function HomeView({ go }: { go: (route: Route) => void }) {
     body: Parameters<typeof answerAsk>[2],
   ) => {
     setRefused(false);
-    answerAsk(threadId, itemId, body).then(refresh, () => {
+    // An ask filed with no thread has an empty thread id; its id is its task's.
+    const sent =
+      threadId === ""
+        ? answerHeldAsk(itemId, body)
+        : answerAsk(threadId, itemId, body);
+    sent.then(refresh, () => {
       setRefused(true);
       refresh();
     });

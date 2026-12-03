@@ -2,7 +2,8 @@
 
 An agent files an approval request or a choice (a principal task, and an item in its
 thread) and withdraws its own; it can never answer. The principal answers an item once,
-through `POST /threads/{thread_id}/items/{item_id}/answer`.
+through `POST /threads/{thread_id}/items/{item_id}/answer`, or, for an ask its session
+filed with no thread, `POST /tasks/{task_id}/answer`.
 """
 
 from collections.abc import Callable
@@ -117,19 +118,25 @@ def ask_router(
     return router
 
 
+def _checked(body: "AnswerBody") -> Answer:
+    if body.decision is None and body.option_id is None and body.something_else is None:
+        raise refuse(422, "an answer is a decision, an option_id or something_else")
+    return Answer(**body.model_dump())
+
+
 def answer_router(asks: AskService) -> APIRouter:
-    """The principal's route to answer an approval request or choice."""
+    """The principal's routes to answer an approval request or choice."""
     router = APIRouter()
 
     @router.post("/threads/{thread_id}/items/{item_id}/answer", response_model=ItemOut)
     async def answer(thread_id: str, item_id: str, body: AnswerBody) -> ItemOut:
-        if (
-            body.decision is None
-            and body.option_id is None
-            and body.something_else is None
-        ):
-            raise refuse(422, "an answer is a decision, an option_id or something_else")
-        saved = asks.answer(thread_id, item_id, Answer(**body.model_dump()))
+        saved = asks.answer(thread_id, item_id, _checked(body))
+        return ItemOut(**item_data(saved))
+
+    @router.post("/tasks/{task_id}/answer", response_model=ItemOut)
+    async def answer_held(task_id: str, body: AnswerBody) -> ItemOut:
+        """Answer an ask that was filed with no thread, by its task."""
+        saved = asks.answer_held(task_id, _checked(body))
         return ItemOut(**item_data(saved))
 
     return router
