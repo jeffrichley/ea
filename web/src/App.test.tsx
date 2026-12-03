@@ -30,12 +30,12 @@ test("the shell offers Home, Threads, Ledger and Settings", () => {
   expect(places).toEqual(["Home", "Threads", "Ledger", "Settings"]);
 });
 
-test("Home, Ledger and Settings are placeholders for now", async () => {
+test("Home and Settings are placeholders for now", async () => {
   render(<App />);
 
-  await userEvent.click(within(mainNav()).getByText("Ledger"));
+  await userEvent.click(within(mainNav()).getByText("Settings"));
 
-  expect(within(screen.getByRole("main")).getByText("Ledger")).toBeVisible();
+  expect(within(screen.getByRole("main")).getByText("Settings")).toBeVisible();
 });
 
 test("the threads list shows each thread with its latest gist", async () => {

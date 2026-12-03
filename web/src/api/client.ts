@@ -47,3 +47,23 @@ export function createThread(text: string): Promise<ThreadOut> {
 export function postMessage(threadId: string, text: string): Promise<ItemOut> {
   return post<ItemOut>(`/threads/${threadId}/messages`, { text });
 }
+
+export type TaskOut = components["schemas"]["TaskOut"];
+export type RunOut = components["schemas"]["RunOut"];
+export type TaskDetail = components["schemas"]["TaskDetail"];
+
+/** Every task on the ledger, any assignee, any status. */
+export function listTasks(signal?: AbortSignal): Promise<TaskOut[]> {
+  return request<TaskOut[]>("/tasks", signal ? { signal } : undefined);
+}
+
+/** One task with its runs. */
+export function getTask(
+  taskId: string,
+  signal?: AbortSignal,
+): Promise<TaskDetail> {
+  return request<TaskDetail>(
+    `/tasks/${taskId}`,
+    signal ? { signal } : undefined,
+  );
+}
