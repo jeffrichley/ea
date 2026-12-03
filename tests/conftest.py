@@ -1,8 +1,11 @@
+import json
 import os
 import socket
+import sys
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 import httpx
 import pytest
@@ -100,6 +103,40 @@ def make_daemon(tmp_path):
 def daemon(make_daemon):
     """A running daemon whose Assistant is a default `FakeLauncher`."""
     return make_daemon()
+
+
+CASSETTES = Path(__file__).parent / "cassettes"
+
+
+@dataclass
+class Replay:
+    """A `claude` stand-in that plays recorded sessions; see `replay_claude.py`."""
+
+    cli_path: Path
+    log: Path
+
+    def play(self, monkeypatch, cassette: str) -> None:
+        """Make the next sessions play `cassettes/<cassette>.jsonl`."""
+        monkeypatch.setenv("EA_CASSETTE", str(CASSETTES / f"{cassette}.jsonl"))
+
+    def calls(self) -> list[dict]:
+        """What the launcher asked of `claude`: an argv, then prompts, per call."""
+        if not self.log.exists():
+            return []
+        return [json.loads(line) for line in self.log.read_text().splitlines()]
+
+
+@pytest.fixture
+def replay(tmp_path, monkeypatch):
+    """The replay `claude` executable, with its call log."""
+    cli = tmp_path / "claude"
+    cli.write_text(
+        f'#!/bin/sh\nexec "{sys.executable}" "{Path(__file__).parent / "replay_claude.py"}" "$@"\n'
+    )
+    cli.chmod(0o755)
+    log = tmp_path / "replay.log"
+    monkeypatch.setenv("EA_REPLAY_LOG", str(log))
+    return Replay(cli, log)
 
 
 @pytest.fixture

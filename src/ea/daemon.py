@@ -24,6 +24,7 @@ from ea.agent_api import agent_router
 from ea.api_common import ItemOut, Text, require_thread
 from ea.home import DaemonState, EaHome
 from ea.launcher import FakeLauncher, Launcher
+from ea.sdk_launcher import SdkLauncher
 from ea.sessions import SessionManager, item_data
 from ea.store import Store, Thread, migrate
 from ea.tokens import TokenRegistry
@@ -198,7 +199,9 @@ def create_app(
     return app
 
 
-def _make_launcher(name: str) -> Launcher:
+def _make_launcher(name: str, home: EaHome) -> Launcher:
+    if name == "sdk":
+        return SdkLauncher(models=home.models())
     if name == "fake":
         return FakeLauncher()
     raise SystemExit(f"unknown launcher: {name}")
@@ -216,7 +219,7 @@ def serve(
     store = Store(home.db, clock=lambda: datetime.now(UTC))  # noqa: TID251
     app = create_app(
         store,
-        _make_launcher(launcher_name),
+        _make_launcher(launcher_name, home),
         home.agents,
         base_url=f"http://{host}:{port}",
     )
@@ -236,8 +239,8 @@ def main() -> None:  # pragma: no cover
     parser.add_argument("--home", type=Path, required=True)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, required=True)
-    # The Agent SDK launcher (#63) becomes the default; `fake` plays scripted replies.
-    parser.add_argument("--launcher", default="fake")
+    # `sdk` runs real Claude on the subscription; `fake` plays scripted replies.
+    parser.add_argument("--launcher", default="sdk")
     args = parser.parse_args()
     serve(EaHome(args.home), args.host, args.port, args.launcher)
 

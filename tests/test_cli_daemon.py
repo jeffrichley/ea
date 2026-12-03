@@ -16,7 +16,7 @@ def status(cli):
 def test_start_status_stop_cycle(cli):
     port = free_port()
 
-    started = cli("start", "--port", str(port))
+    started = cli("start", "--port", str(port), "--launcher", "fake")
     result, info = status(cli)
     stopped = cli("stop")
     after, after_info = status(cli)
@@ -33,7 +33,7 @@ def test_start_status_stop_cycle(cli):
 
 def test_status_names_pid_and_url_in_plain_output(cli):
     port = free_port()
-    cli("start", "--port", str(port))
+    cli("start", "--port", str(port), "--launcher", "fake")
 
     result = cli("status")
 
@@ -43,10 +43,10 @@ def test_status_names_pid_and_url_in_plain_output(cli):
 
 def test_start_twice_leaves_one_daemon(cli):
     port = free_port()
-    cli("start", "--port", str(port))
+    cli("start", "--port", str(port), "--launcher", "fake")
     first = status(cli)[1]["pid"]
 
-    again = cli("start", "--port", str(port))
+    again = cli("start", "--port", str(port), "--launcher", "fake")
 
     assert again.exit_code == 0
     assert status(cli)[1]["pid"] == first
@@ -58,7 +58,7 @@ def test_stop_when_nothing_runs_is_fine(cli):
 
 def test_the_started_daemon_answers_a_chat_end_to_end(cli):
     port = free_port()
-    assert cli("start", "--port", str(port)).exit_code == 0
+    assert cli("start", "--port", str(port), "--launcher", "fake").exit_code == 0
 
     with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=10) as client:
         thread_id = client.post("/threads", json={"text": "ping"}).json()["id"]
@@ -72,7 +72,7 @@ def test_the_started_daemon_answers_a_chat_end_to_end(cli):
 def test_the_daemon_migrates_a_fresh_store_on_start(cli, ea_home):
     assert not (ea_home / "ea.db").exists()
 
-    cli("start", "--port", str(free_port()))
+    cli("start", "--port", str(free_port()), "--launcher", "fake")
 
     assert (ea_home / "ea.db").exists()
     assert cli("status").exit_code == 0
