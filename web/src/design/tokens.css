@@ -165,6 +165,16 @@
   --ease-standard: ease;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
+  /*
+   * ---- breakpoints ----
+   * Not properties: CSS can't read a custom property inside @media or @container,
+   * so each query writes the value out and points back here. Change one, change all.
+   *   desktop  @media (width >= 701px)       the page: phone layout below it
+   *   roomy    @container (width >= 480px)   a card given room to breathe
+   * Components answer to their container; only page-level pieces (Sheet) read the
+   * viewport.
+   */
+
   /* ---- focus ---- */
   --focus-ring: 2px solid var(--color-accent);
   --focus-offset: 2px;

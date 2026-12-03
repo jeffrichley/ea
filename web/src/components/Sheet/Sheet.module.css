@@ -68,6 +68,7 @@
   color: var(--color-text-mute);
 }
 
+/* Desktop (tokens.css, Breakpoints). */
 @media (width >= 701px) {
   .panel {
     padding: var(--space-8) var(--space-8) var(--space-14);

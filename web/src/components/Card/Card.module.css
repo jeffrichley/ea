@@ -1,4 +1,8 @@
 .card {
+  container-type: inline-size;
+}
+
+.body {
   padding: var(--space-4);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-lg);
@@ -11,8 +15,9 @@
   box-shadow: var(--shadow-lead);
 }
 
-@media (width >= 701px) {
-  .card {
+/* Roomy card (tokens.css, Breakpoints). */
+@container (width >= 480px) {
+  .body {
     padding: var(--space-5) var(--space-6);
     border-radius: var(--radius-xl);
   }

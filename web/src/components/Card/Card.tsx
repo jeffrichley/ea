@@ -15,6 +15,11 @@ export function Card({
   className,
   ...rest
 }: CardProps) {
-  const classes = cx(styles.card, lead && styles.lead, className);
-  return <Tag className={classes} {...rest} />;
+  const { children, ...attributes } = rest;
+  // The outer element is the size container; the body inside it reads that size.
+  return (
+    <Tag className={cx(styles.card, className)} {...attributes}>
+      <div className={cx(styles.body, lead && styles.lead)}>{children}</div>
+    </Tag>
+  );
 }
