@@ -120,15 +120,18 @@ def show(
     for key in (
         "kind",
         "requester",
+        "brief",
         "due",
         "not_before",
+        "not_before_reason",
         "block_reason",
         "result_gist",
     ):
         if found[key]:
             typer.echo(f"{key}: {found[key]}")
-    for blocker in found["blocked_by"]:
-        typer.echo(f"blocked by: {blocker}")
+    for blocker in found["blockers"]:
+        waits = "waited for" if blocker["status"] in CLOSED else "waits for"
+        typer.echo(f"{waits}: {blocker['name']} ({blocker['status']})")
     for run in found["runs"]:
         typer.echo(f"run {run['id']} {run['outcome']}")
 

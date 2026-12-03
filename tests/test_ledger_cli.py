@@ -443,3 +443,38 @@ def test_list_shows_only_live_tasks_unless_all(assistant):
 
     assert [t["name"] for t in live] == ["live"]
     assert [t["name"] for t in every] == ["live", "finished", "dropped"]
+
+
+def test_show_says_whether_each_blocker_is_still_open(assistant):
+    held(assistant, "A")
+    held(assistant, "B")
+    assistant("task", "depend", "B", "--on", "A")
+
+    before = show(assistant, "B")["blockers"]
+    assistant("task", "done", "A", "--gist", "ok")
+    after = show(assistant, "B")["blockers"]
+
+    assert [(b["name"], b["status"]) for b in before] == [("A", "open")]
+    assert [(b["name"], b["status"]) for b in after] == [("A", "done")]
+
+
+def test_show_names_blockers_and_prints_the_brief_and_hold_reason(assistant):
+    held(assistant, "A")
+    create(
+        assistant,
+        "B",
+        "--brief",
+        "write it up",
+        "--blocked-by",
+        "A",
+        "--not-before",
+        "2099-01-01",
+        "--reason",
+        "after the trip",
+    )
+
+    out = assistant("task", "show", "B").output
+
+    assert "A (open)" in out
+    assert "write it up" in out
+    assert "after the trip" in out

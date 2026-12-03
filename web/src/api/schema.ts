@@ -697,6 +697,18 @@ export interface components {
             reason: string;
         };
         /**
+         * Blocker
+         * @description A task this one waits for, and whether it is still open.
+         */
+        Blocker: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Status */
+            status: string;
+        };
+        /**
          * BriefOut
          * @description Everything Home shows.
          */
@@ -1020,7 +1032,7 @@ export interface components {
         };
         /**
          * TaskDetail
-         * @description A task with its runs.
+         * @description A task with its runs and its blockers' names and states.
          */
         TaskDetail: {
             /** Assignee */
@@ -1029,6 +1041,8 @@ export interface components {
             block_reason: string | null;
             /** Blocked By */
             blocked_by: string[];
+            /** Blockers */
+            blockers: components["schemas"]["Blocker"][];
             /** Brief */
             brief: string;
             /** Created At */

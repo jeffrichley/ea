@@ -235,6 +235,30 @@
         "title": "BlockBody",
         "type": "object"
       },
+      "Blocker": {
+        "description": "A task this one waits for, and whether it is still open.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status"
+        ],
+        "title": "Blocker",
+        "type": "object"
+      },
       "BriefOut": {
         "description": "Everything Home shows.",
         "properties": {
@@ -1011,7 +1035,7 @@
         "type": "object"
       },
       "TaskDetail": {
-        "description": "A task with its runs.",
+        "description": "A task with its runs and its blockers' names and states.",
         "properties": {
           "assignee": {
             "title": "Assignee",
@@ -1033,6 +1057,13 @@
               "type": "string"
             },
             "title": "Blocked By",
+            "type": "array"
+          },
+          "blockers": {
+            "items": {
+              "$ref": "#/components/schemas/Blocker"
+            },
+            "title": "Blockers",
             "type": "array"
           },
           "brief": {
@@ -1203,7 +1234,8 @@
           "created_at",
           "updated_at",
           "blocked_by",
-          "runs"
+          "runs",
+          "blockers"
         ],
         "title": "TaskDetail",
         "type": "object"

@@ -65,10 +65,19 @@ class RunOut(BaseModel):
     transcript: str | None
 
 
+class Blocker(BaseModel):
+    """A task this one waits for, and whether it is still open."""
+
+    id: str
+    name: str
+    status: str
+
+
 class TaskDetail(TaskOut):
-    """A task with its runs."""
+    """A task with its runs and its blockers' names and states."""
 
     runs: list[RunOut]
+    blockers: list[Blocker]
 
 
 class NewTaskBody(BaseModel):
@@ -139,9 +148,14 @@ def run_out(run: Run) -> RunOut:
     return RunOut(**run.__dict__)
 
 
-def _detail(ledger: Ledger, task: Task) -> TaskDetail:
-    runs = [run_out(r) for r in ledger.list_runs(task.id)]
-    return TaskDetail(**task_out(task).model_dump(), runs=runs)
+def _detail(ledger: Ledger, task: Task, runs: list[RunOut] | None = None) -> TaskDetail:
+    if runs is None:
+        runs = [run_out(r) for r in ledger.list_runs(task.id)]
+    blockers = [
+        Blocker(id=b.id, name=b.name, status=b.status)
+        for b in map(ledger.require, task.blocked_by)
+    ]
+    return TaskDetail(**task_out(task).model_dump(), runs=runs, blockers=blockers)
 
 
 def _refuse_ask_kind(kind: str) -> None:
@@ -287,7 +301,7 @@ def principal_router(ledger: Ledger) -> APIRouter:
             if run.task_id is not None:
                 runs.setdefault(run.task_id, []).append(run_out(run))
         return [
-            TaskDetail(**task_out(t).model_dump(), runs=runs.get(t.id, []))
+            _detail(ledger, t, runs.get(t.id, []))
             for t in ledger.tasks(assignee, status, thread)
         ]
 
