@@ -1,0 +1,144 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from ea.launcher import FakeLauncher, Result, TextDelta
+from helpers import sse_events
+
+OPENAPI = Path(__file__).parent.parent / "docs" / "openapi.json"
+
+
+def items_of(daemon, thread_id):
+    return daemon.client.get(f"/threads/{thread_id}/items").json()
+
+
+def wait_for_item(daemon, thread_id, author, *, after=0):
+    """Read the thread's SSE stream until an item by `author` arrives."""
+    with daemon.client.stream(
+        "GET", f"/threads/{thread_id}/stream", params={"after": after}
+    ) as response:
+        for event, _id, data in sse_events(response.iter_lines()):
+            if event == "item" and data["author"] == author:
+                return data
+    raise AssertionError("stream ended")
+
+
+def test_a_posted_message_gets_the_assistants_reply_over_sse_and_saved(daemon):
+    created = daemon.client.post("/threads", json={"text": "hello there"})
+    assert created.status_code == 201
+    thread_id = created.json()["id"]
+
+    reply = wait_for_item(daemon, thread_id, "assistant")
+
+    assert reply["type"] == "message"
+    assert reply["body"]["text"] == "You said: hello there"
+    saved = items_of(daemon, thread_id)
+    assert [(i["author"], i["type"]) for i in saved] == [
+        ("principal", "message"),
+        ("assistant", "message"),
+    ]
+    assert all(i["gist"] for i in saved)
+
+
+def test_reply_text_streams_as_deltas_before_the_saved_item(make_daemon):
+    daemon = make_daemon(
+        FakeLauncher(lambda _r: [TextDelta("Good "), TextDelta("day"), Result("s1")])
+    )
+    thread_id = daemon.client.post("/threads", json={"text": "hi"}).json()["id"]
+    first = wait_for_item(daemon, thread_id, "assistant")
+
+    seen = []
+    with daemon.client.stream(
+        "GET", f"/threads/{thread_id}/stream", params={"after": first["seq"]}
+    ) as response:
+        lines = response.iter_lines()
+        next(lines)  # the stream's opening comment: it is subscribed from here
+        daemon.client.post(f"/threads/{thread_id}/messages", json={"text": "again"})
+        for event, _id, data in sse_events(lines):
+            seen.append((event, data.get("text") or data.get("author")))
+            if event == "item" and data["author"] == "assistant":
+                break
+
+    deltas = [text for event, text in seen if event == "delta"]
+    assert deltas == ["Good ", "day"]
+    assert seen.index(("delta", "day")) < seen.index(("item", "assistant"))
+
+
+def test_the_stream_replays_items_after_a_seq(daemon):
+    thread_id = daemon.client.post("/threads", json={"text": "one"}).json()["id"]
+    wait_for_item(daemon, thread_id, "assistant")
+
+    items = items_of(daemon, thread_id)
+    replayed = wait_for_item(daemon, thread_id, "assistant", after=items[0]["seq"])
+
+    assert replayed["seq"] == items[1]["seq"]
+
+
+def test_a_second_message_resumes_the_threads_one_session(daemon):
+    thread_id = daemon.client.post("/threads", json={"text": "one"}).json()["id"]
+    first = wait_for_item(daemon, thread_id, "assistant")
+
+    daemon.client.post(f"/threads/{thread_id}/messages", json={"text": "two"})
+    wait_for_item(daemon, thread_id, "assistant", after=first["seq"])
+
+    starts = daemon.launcher.started
+    assert len(starts) == 2
+    assert starts[0].resume_id is None
+    assert starts[1].resume_id == daemon.launcher.session_ids[0]
+    assert {s.agent for s in starts} == {"assistant"}
+
+
+def test_each_thread_gets_its_own_session(daemon):
+    a = daemon.client.post("/threads", json={"text": "a"}).json()["id"]
+    b = daemon.client.post("/threads", json={"text": "b"}).json()["id"]
+    wait_for_item(daemon, a, "assistant")
+    wait_for_item(daemon, b, "assistant")
+
+    assert len(set(daemon.launcher.session_ids)) == 2
+
+
+def test_a_failed_run_is_recorded_as_an_event_item(make_daemon):
+    daemon = make_daemon(FakeLauncher(lambda _r: [Result("s1", is_error=True)]))
+    thread_id = daemon.client.post("/threads", json={"text": "hi"}).json()["id"]
+
+    event = wait_for_item(daemon, thread_id, "daemon")
+
+    assert event["type"] == "event"
+    assert event["body"]["kind"] == "run_failed"
+
+
+def test_threads_list_newest_activity_first(daemon):
+    first = daemon.client.post("/threads", json={"text": "first"}).json()["id"]
+    wait_for_item(daemon, first, "assistant")
+    second = daemon.client.post("/threads", json={"text": "second"}).json()["id"]
+    wait_for_item(daemon, second, "assistant")
+
+    listed = daemon.client.get("/threads").json()
+
+    assert [t["id"] for t in listed] == [second, first]
+
+
+@pytest.mark.parametrize("payload", [{"text": ""}, {"text": "   "}, {}])
+def test_an_empty_message_is_refused(daemon, payload):
+    assert daemon.client.post("/threads", json=payload).status_code == 422
+
+
+def test_a_message_to_an_unknown_thread_is_404(daemon):
+    response = daemon.client.post("/threads/nope/messages", json={"text": "hi"})
+
+    assert response.status_code == 404
+
+
+def test_the_served_openapi_schema_matches_the_committed_one(daemon):
+    served = daemon.client.get("/openapi.json").json()
+
+    committed = json.loads(OPENAPI.read_text())
+
+    assert json.loads(json.dumps(served, sort_keys=True)) == committed, (
+        "run `just openapi` and commit docs/openapi.json"
+    )
+
+
+def test_health_answers(daemon):
+    assert daemon.client.get("/health").json() == {"status": "ok"}

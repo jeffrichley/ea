@@ -1,0 +1,76 @@
+"""Where an install keeps its files, and the record of its running daemon."""
+
+import json
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class DaemonState:
+    """What a running daemon wrote about itself."""
+
+    pid: int
+    host: str
+    port: int
+
+    @property
+    def url(self) -> str:
+        """The address the daemon serves on, where the PWA will be."""
+        return f"http://{self.host}:{self.port}/"
+
+
+class EaHome:
+    """The install's directory: the store, the daemon's state file and log, agent homes."""
+
+    def __init__(self, root: Path) -> None:
+        """Use `root` as the install's directory."""
+        self.root = root
+
+    @classmethod
+    def from_env(cls) -> "EaHome":
+        """The directory named by `EA_HOME`, else `~/.ea`."""
+        return cls(Path(os.environ.get("EA_HOME") or Path.home() / ".ea"))
+
+    @property
+    def db(self) -> Path:
+        """The daemon store's SQLite file."""
+        return self.root / "ea.db"
+
+    @property
+    def state_file(self) -> Path:
+        """Written by the daemon while it runs."""
+        return self.root / "daemon.json"
+
+    @property
+    def log_file(self) -> Path:
+        """The daemon's stdout and stderr."""
+        return self.root / "daemon.log"
+
+    @property
+    def agents(self) -> Path:
+        """The directory holding each agent's home."""
+        return self.root / "agents"
+
+    def write_state(self, state: DaemonState) -> None:
+        """Record the running daemon."""
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.state_file.write_text(json.dumps(state.__dict__))
+
+    def clear_state(self) -> None:
+        """Forget the daemon."""
+        self.state_file.unlink(missing_ok=True)
+
+    def running(self) -> DaemonState | None:
+        """The daemon's state if its process is alive, else None."""
+        try:
+            state = DaemonState(**json.loads(self.state_file.read_text()))
+        except (FileNotFoundError, ValueError, TypeError):
+            return None
+        try:
+            os.kill(state.pid, 0)
+        except ProcessLookupError:
+            return None
+        except PermissionError:
+            return state
+        return state

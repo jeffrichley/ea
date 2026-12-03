@@ -65,6 +65,10 @@ web-fix:
 storybook:
     cd web && npm run storybook
 
+# Rewrite docs/openapi.json from the daemon's served schema, after an API change.
+openapi:
+    uv run python tools/export_openapi.py docs/openapi.json
+
 # The suite five times over, shuffled, to find flakes before a run does.
 stress count="5":
     uv run pytest -q -n 4 --count={{count}} --junitxml=stress-report.xml

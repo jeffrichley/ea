@@ -1,0 +1,251 @@
+"""The daemon: a FastAPI app over the store, the session manager and an SSE stream.
+
+`create_app` builds the app from a store and a launcher, so tests serve it on a temp
+store with `FakeLauncher`. `serve` is what `ea start` runs in a background process:
+migrate the store (the only place that does), record its pid, then serve.
+"""
+
+import argparse
+import asyncio
+import json
+import os
+from collections import defaultdict
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated, Any
+
+import uvicorn
+from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, StringConstraints
+
+from ea.home import DaemonState, EaHome
+from ea.launcher import FakeLauncher, Launcher
+from ea.sessions import SessionManager, item_data
+from ea.store import Store, Thread, migrate
+
+ASSISTANT = "assistant"
+PRINCIPAL = "principal"
+KEEPALIVE_SECONDS = 15
+
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class NewMessage(BaseModel):
+    """A message the principal sends."""
+
+    text: Text
+
+
+class ThreadOut(BaseModel):
+    """A thread."""
+
+    id: str
+    title: str
+    holder: str
+    created_at: str
+    updated_at: str
+
+
+class ItemOut(BaseModel):
+    """One item of a thread."""
+
+    seq: int
+    id: str
+    thread_id: str
+    type: str
+    schema_version: int
+    gist: str
+    author: str
+    body: dict[str, Any]
+    created_at: str
+
+
+class Health(BaseModel):
+    """The daemon's liveness."""
+
+    status: str
+
+
+def _thread_out(thread: Thread) -> ThreadOut:
+    return ThreadOut(**thread.__dict__)
+
+
+class Broker:
+    """Fans a thread's stream events out to whoever is subscribed to it."""
+
+    def __init__(self) -> None:
+        """Start with no subscribers."""
+        self._queues: defaultdict[
+            str, set[asyncio.Queue[tuple[str, dict[str, Any], int | None]]]
+        ] = defaultdict(set)
+
+    def subscribe(
+        self, thread_id: str
+    ) -> asyncio.Queue[tuple[str, dict[str, Any], int | None]]:
+        """Open a queue receiving the thread's events from now on."""
+        queue: asyncio.Queue[tuple[str, dict[str, Any], int | None]] = asyncio.Queue()
+        self._queues[thread_id].add(queue)
+        return queue
+
+    def unsubscribe(
+        self,
+        thread_id: str,
+        queue: asyncio.Queue[tuple[str, dict[str, Any], int | None]],
+    ) -> None:
+        """Close a queue opened by `subscribe`."""
+        self._queues[thread_id].discard(queue)
+
+    def publish(
+        self, thread_id: str, event: str, data: dict[str, Any], event_id: int | None
+    ) -> None:
+        """Hand an event to every subscriber of the thread."""
+        for queue in self._queues[thread_id]:
+            queue.put_nowait((event, data, event_id))
+
+
+def _frame(event: str, data: dict[str, Any], event_id: int | None) -> str:
+    head = f"id: {event_id}\n" if event_id is not None else ""
+    return f"{head}event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+async def event_stream(
+    store: Store, broker: Broker, thread_id: str, after: int
+) -> AsyncIterator[str]:
+    """Replay the thread's items after `after`, then follow it live."""
+    queue = broker.subscribe(thread_id)
+    try:
+        # Subscribed before replaying, so nothing lands in the gap; `last` drops
+        # any item both the replay and the live queue carry.
+        yield ": subscribed\n\n"
+        last = after
+        for item in store.list_items(thread_id, after):
+            last = item.seq
+            yield _frame("item", item_data(item), item.seq)
+        while True:
+            try:
+                event, data, event_id = await asyncio.wait_for(
+                    queue.get(), KEEPALIVE_SECONDS
+                )
+            except TimeoutError:
+                yield ": keepalive\n\n"
+                continue
+            if event_id is not None:
+                if event_id <= last:
+                    continue
+                last = event_id
+            yield _frame(event, data, event_id)
+    finally:
+        broker.unsubscribe(thread_id, queue)
+
+
+def require_thread(store: Store, thread_id: str) -> Thread:
+    """Return the thread, or answer 404."""
+    thread = store.get_thread(thread_id)
+    if thread is None:
+        raise HTTPException(status_code=404, detail="no such thread")
+    return thread
+
+
+def create_app(store: Store, launcher: Launcher, agents_root: Path) -> FastAPI:
+    """Build the daemon's app over `store`, running sessions through `launcher`."""
+    broker = Broker()
+    sessions = SessionManager(store, launcher, broker.publish, agents_root)
+    app = FastAPI(title="ea daemon", version="0.1.0")
+
+    @app.get("/health", response_model=Health)
+    def health() -> Health:
+        return Health(status="ok")
+
+    @app.get("/threads", response_model=list[ThreadOut])
+    def list_threads() -> list[ThreadOut]:
+        return [_thread_out(t) for t in store.list_threads()]
+
+    @app.post("/threads", response_model=ThreadOut, status_code=201)
+    async def create_thread(body: NewMessage) -> ThreadOut:
+        thread = store.create_thread(body.text.splitlines()[0][:80], holder=ASSISTANT)
+        sessions.post(thread.id, PRINCIPAL, body.text)
+        return _thread_out(thread)
+
+    @app.post("/threads/{thread_id}/messages", response_model=ItemOut, status_code=201)
+    async def post_message(thread_id: str, body: NewMessage) -> ItemOut:
+        try:
+            return ItemOut(**item_data(sessions.post(thread_id, PRINCIPAL, body.text)))
+        except KeyError:
+            raise HTTPException(status_code=404, detail="no such thread") from None
+
+    @app.get("/threads/{thread_id}/items", response_model=list[ItemOut])
+    def list_items(thread_id: str, after: int = 0) -> list[ItemOut]:
+        require_thread(store, thread_id)
+        return [ItemOut(**item_data(i)) for i in store.list_items(thread_id, after)]
+
+    @app.get(
+        "/threads/{thread_id}/stream",
+        response_class=StreamingResponse,
+        responses={
+            200: {
+                "description": (
+                    "Server-sent events: `item` (a saved item, id = its seq) and "
+                    "`delta` (a piece of the reply being written). Items after "
+                    "`after` (or Last-Event-ID) are replayed first."
+                ),
+                "content": {"text/event-stream": {"schema": {"type": "string"}}},
+            }
+        },
+    )
+    async def stream(
+        thread_id: str,
+        after: Annotated[int | None, Query()] = None,
+        last_event_id: Annotated[str | None, Header()] = None,
+    ) -> StreamingResponse:
+        require_thread(store, thread_id)
+        start = after if after is not None else int(last_event_id or 0)
+        return StreamingResponse(
+            event_stream(store, broker, thread_id, start),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    return app
+
+
+def _make_launcher(name: str) -> Launcher:
+    if name == "fake":
+        return FakeLauncher()
+    raise SystemExit(f"unknown launcher: {name}")
+
+
+def serve(
+    home: EaHome, host: str, port: int, launcher_name: str
+) -> None:  # pragma: no cover
+    """Migrate the store, record this process, and serve until told to stop.
+
+    Run in its own process by `ea start`, so the test run does not measure it.
+    """
+    migrate(home.db)
+    # The one place the clock is wired in.
+    store = Store(home.db, clock=lambda: datetime.now(UTC))  # noqa: TID251
+    app = create_app(store, _make_launcher(launcher_name), home.agents)
+    home.write_state(DaemonState(pid=os.getpid(), host=host, port=port))
+    try:
+        uvicorn.run(app, host=host, port=port, timeout_graceful_shutdown=2)
+    finally:
+        home.clear_state()
+        store.close()
+
+
+def main() -> None:  # pragma: no cover
+    """Entry point of the daemon process: `python -m ea.daemon`."""
+    parser = argparse.ArgumentParser(prog="ea.daemon")
+    parser.add_argument("--home", type=Path, required=True)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, required=True)
+    # The Agent SDK launcher (#63) becomes the default; `fake` plays scripted replies.
+    parser.add_argument("--launcher", default="fake")
+    args = parser.parse_args()
+    serve(EaHome(args.home), args.host, args.port, args.launcher)
+
+
+if __name__ == "__main__":
+    main()

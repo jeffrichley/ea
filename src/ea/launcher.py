@@ -1,0 +1,139 @@
+"""The session launcher: the one interface every Claude Code session goes through.
+
+`Launcher.start` runs one turn of a session and yields its events, always ending in a
+`Result`. `stop` interrupts a session by id; `compact` shrinks a session's context.
+`FakeLauncher` is the first implementation and the test double: it plays a script
+instead of running Claude. The Agent SDK launcher (a later ticket) implements the same
+protocol, and one contract suite runs over both.
+"""
+
+import asyncio
+from collections.abc import AsyncIterator, Callable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Protocol
+
+
+@dataclass(frozen=True)
+class Caps:
+    """Limits on one run; None means no cap."""
+
+    max_turns: int | None = None
+    max_seconds: int | None = None
+
+
+@dataclass(frozen=True)
+class StartRequest:
+    """One turn: which agent, from which home, saying what, resuming which session."""
+
+    agent: str
+    home: Path
+    prompt: str
+    caps: Caps = field(default_factory=Caps)
+    resume_id: str | None = None
+
+
+@dataclass(frozen=True)
+class TextDelta:
+    """A piece of the session's plain text output."""
+
+    text: str
+
+
+@dataclass(frozen=True)
+class ToolUse:
+    """The session called a tool."""
+
+    name: str
+    input: dict[str, object] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class RateLimit:
+    """The subscription's rate-limit state changed."""
+
+    status: str
+    resets_at: str | None = None
+
+
+@dataclass(frozen=True)
+class Usage:
+    """Tokens a run used."""
+
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+@dataclass(frozen=True)
+class Result:
+    """The last event of a turn: the session id to resume and how it ended."""
+
+    session_id: str
+    is_error: bool = False
+    usage: Usage = field(default_factory=Usage)
+    cost_usd: float | None = None
+
+
+LauncherEvent = TextDelta | ToolUse | RateLimit | Result
+
+
+class Launcher(Protocol):
+    """Runs sessions. Every implementation ends each `start` stream in a `Result`."""
+
+    def start(self, request: StartRequest) -> AsyncIterator[LauncherEvent]:
+        """Run one turn and yield its events, the last being a `Result`."""
+        ...
+
+    async def stop(self, session_id: str) -> None:
+        """Interrupt the session's current turn."""
+        ...
+
+    async def compact(self, session_id: str) -> None:
+        """Compact the session's context."""
+        ...
+
+
+Script = Callable[[StartRequest], Sequence[LauncherEvent]]
+
+
+def echo_script(request: StartRequest) -> Sequence[LauncherEvent]:
+    """Reply with the prompt, quoted."""
+    return [TextDelta(f"You said: {request.prompt}")]
+
+
+class FakeLauncher:
+    """A launcher that plays `script` for each turn and records what it was asked.
+
+    A script returns the events of a turn. If it does not end in a `Result`, one is
+    added: it resumes `request.resume_id`, or issues a new id (kept in `session_ids`).
+    """
+
+    def __init__(self, script: Script = echo_script) -> None:
+        """Play `script` for every turn."""
+        self._script = script
+        self.started: list[StartRequest] = []
+        self.stopped: list[str] = []
+        self.compacted: list[str] = []
+        self.session_ids: list[str] = []
+
+    async def start(self, request: StartRequest) -> AsyncIterator[LauncherEvent]:
+        """Yield the script's events for this turn, then its `Result`."""
+        self.started.append(request)
+        events = list(self._script(request))
+        if not (events and isinstance(events[-1], Result)):
+            session_id = request.resume_id
+            if session_id is None:
+                session_id = f"fake-{len(self.session_ids) + 1}"
+                self.session_ids.append(session_id)
+            events.append(Result(session_id))
+        for event in events:
+            await asyncio.sleep(0)
+            yield event
+
+    async def stop(self, session_id: str) -> None:
+        """Record the stop."""
+        self.stopped.append(session_id)
+
+    async def compact(self, session_id: str) -> None:
+        """Record the compaction."""
+        self.compacted.append(session_id)
