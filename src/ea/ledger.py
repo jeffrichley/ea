@@ -91,6 +91,7 @@ class Task:
     block_reason: str | None
     max_turns: int | None
     max_seconds: float | None
+    model: str | None
     created_at: str
     updated_at: str
     blocked_by: tuple[str, ...] = ()
@@ -150,6 +151,7 @@ class NewTask:
     blocked_by: list[str] = field(default_factory=list)
     max_turns: int | None = None
     max_seconds: float | None = None
+    model: str | None = None
 
 
 @dataclass(frozen=True)
@@ -317,6 +319,7 @@ class Ledger:
                     result_refs=[],
                     max_turns=new.max_turns,
                     max_seconds=new.max_seconds,
+                    model=new.model,
                     created_at=now,
                     updated_at=now,
                 )

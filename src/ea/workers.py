@@ -148,6 +148,7 @@ class WorkerManager:
             home=self._agents_root / task.assignee,
             prompt=worker_prompt(task),
             caps=caps,
+            model=task.model,
             env=self._tokens.env(session),
         )
         result: Result | None = None

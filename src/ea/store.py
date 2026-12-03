@@ -79,6 +79,7 @@ tasks_table = sa.Table(
     sa.Column("block_reason", sa.String),
     sa.Column("max_turns", sa.Integer),
     sa.Column("max_seconds", sa.Float),
+    sa.Column("model", sa.String),
     sa.Column("created_at", sa.String, nullable=False),
     sa.Column("updated_at", sa.String, nullable=False),
 )

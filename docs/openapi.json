@@ -676,6 +676,17 @@
             ],
             "title": "Max Turns"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -1063,6 +1074,17 @@
             ],
             "title": "Max Turns"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -1167,6 +1189,7 @@
           "block_reason",
           "max_turns",
           "max_seconds",
+          "model",
           "created_at",
           "updated_at",
           "blocked_by",
@@ -1248,6 +1271,17 @@
               }
             ],
             "title": "Max Turns"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
           },
           "name": {
             "title": "Name",
@@ -1346,6 +1380,7 @@
           "block_reason",
           "max_turns",
           "max_seconds",
+          "model",
           "created_at",
           "updated_at",
           "blocked_by"

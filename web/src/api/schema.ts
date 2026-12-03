@@ -861,6 +861,8 @@ export interface components {
             max_seconds?: number | null;
             /** Max Turns */
             max_turns?: number | null;
+            /** Model */
+            model?: string | null;
             /** Name */
             name: string;
             /** Not Before */
@@ -997,6 +999,8 @@ export interface components {
             max_seconds: number | null;
             /** Max Turns */
             max_turns: number | null;
+            /** Model */
+            model: string | null;
             /** Name */
             name: string;
             /** Not Before */
@@ -1045,6 +1049,8 @@ export interface components {
             max_seconds: number | null;
             /** Max Turns */
             max_turns: number | null;
+            /** Model */
+            model: string | null;
             /** Name */
             name: string;
             /** Not Before */

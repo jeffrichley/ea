@@ -52,6 +52,9 @@ def create(  # noqa: PLR0913, PLR0917 -- one option per task field
     max_seconds: float | None = typer.Option(
         None, "--max-seconds", help="Time cap (900)."
     ),
+    model: str | None = typer.Option(
+        None, "--model", help="Run this task's session on this model."
+    ),
     as_json: bool = JSON,
 ) -> None:
     """Put a task on the ledger; it starts its assignee's session once startable."""
@@ -71,6 +74,7 @@ def create(  # noqa: PLR0913, PLR0917 -- one option per task field
             "blocked_by": blocked_by,
             "max_turns": max_turns,
             "max_seconds": max_seconds,
+            "model": model,
         },
     )
     typer.echo(json.dumps(task) if as_json else task["id"])

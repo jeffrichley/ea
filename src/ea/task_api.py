@@ -38,6 +38,7 @@ class TaskOut(BaseModel):
     block_reason: str | None
     max_turns: int | None
     max_seconds: float | None
+    model: str | None
     created_at: str
     updated_at: str
     blocked_by: list[str]
@@ -85,6 +86,7 @@ class NewTaskBody(BaseModel):
     blocked_by: list[str] = Field(default_factory=list)
     max_turns: int | None = None
     max_seconds: float | None = None
+    model: str | None = None
 
 
 class DoneBody(BaseModel):
@@ -205,6 +207,7 @@ def task_router(
             blocked_by=[ledger.resolve(b).id for b in body.blocked_by],
             max_turns=body.max_turns,
             max_seconds=body.max_seconds,
+            model=body.model,
         )
         task = ledger.create(new)
         workers.kick()

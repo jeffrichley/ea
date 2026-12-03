@@ -115,6 +115,23 @@ def test_a_startable_task_starts_its_assignees_worker_session_at_once(
     assert request.agent == "researcher" and task["id"] in request.prompt
 
 
+def test_a_task_created_with_a_model_starts_its_worker_on_that_model(daemon, assistant):
+    task = create(assistant, "report", "--assignee", "researcher", "--model", "haiku")
+
+    wait_for(lambda: daemon.launcher.started)
+
+    assert daemon.launcher.started[0].model == "haiku"
+    assert show(assistant, task["id"])["model"] == "haiku"
+
+
+def test_a_task_without_a_model_leaves_the_agents_own(daemon, assistant):
+    create(assistant, "report", "--assignee", "researcher")
+
+    wait_for(lambda: daemon.launcher.started)
+
+    assert daemon.launcher.started[0].model is None
+
+
 def test_a_task_not_yet_due_to_start_waits(daemon, assistant):
     create(
         assistant,
