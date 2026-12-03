@@ -46,6 +46,10 @@ Publish = Callable[[str, str, dict[str, Any], int | None], None]
 Clock = Callable[[], datetime]
 
 SPARE_AGENT = "assistant"
+RESUME_PROMPT = (
+    "Your last run was interrupted before you finished. Pick up where you left off "
+    "and answer the principal's last message; do not repeat what you already did."
+)
 
 
 class Priority(IntEnum):
@@ -84,6 +88,7 @@ class _Lane:
     last_active: datetime | None = None
     closed: bool = False
     hit_limit: bool = False
+    received: bool = False  # the attempt's session started, so it has the prompt
     told: set[int] = field(default_factory=set)  # held entries told of the limit
 
 
@@ -351,8 +356,11 @@ class SessionManager:
                 and resumes < self._settings.crash_resumes
                 and self._store.get_session_id(lane.thread_id, lane.holder)
             ):
-                # A crash: pick the session up again by its id.
+                # A crash: pick the session up again by its id. If it already took the
+                # prompt, say so instead of sending it twice.
                 resumes += 1
+                if lane.received:
+                    prompt, attachments = RESUME_PROMPT, ()
                 outcome = await self._attempt(lane, prompt, attachments)
             self._finish(lane, outcome)
             if outcome.limited:
@@ -406,6 +414,7 @@ class SessionManager:
             attachments=attachments,
         )
         lane.session_id = resume_id
+        lane.received = False
         parts: list[str] = []
         result: Result | None = None
         failure: str | None = None
@@ -444,6 +453,7 @@ class SessionManager:
         result: Result | None = None
         async for event in self._launcher.start(request):
             if isinstance(event, SessionStarted):
+                lane.received = True
                 lane.session_id = event.session_id
                 self._store.set_session_id(
                     lane.thread_id, lane.holder, event.session_id

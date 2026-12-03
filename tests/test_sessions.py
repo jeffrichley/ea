@@ -58,6 +58,42 @@ async def test_a_crashed_session_is_resumed_by_its_id(make_manager):
     assert not events_of(managed, thread, "run_failed")
 
 
+async def test_a_resumed_session_that_already_had_the_prompt_is_not_sent_it_twice(
+    make_manager,
+):
+    def script(request):
+        if request.resume_id is None:
+            return [TextDelta("half"), Result("fake-1", is_error=True)]
+        return [TextDelta("recovered")]
+
+    managed = make_manager(launcher=FakeLauncher(script))
+    managed.sessions.post(new_thread(managed), "principal", "book the flight")
+    await managed.sessions.drain()
+
+    first, resumed = managed.launcher.started
+    assert first.prompt == "book the flight"
+    assert resumed.prompt != "book the flight"
+
+
+async def test_a_resume_that_never_started_is_sent_the_same_prompt_again(make_manager):
+    attempts = []
+
+    def script(request):
+        attempts.append(request.prompt)
+        if request.prompt == "second" and attempts.count("second") == 1:
+            raise RuntimeError("could not spawn")
+        return [TextDelta("ok")]
+
+    managed = make_manager(launcher=FakeLauncher(script))
+    thread = new_thread(managed)
+    managed.sessions.post(thread, "principal", "first")
+    await managed.sessions.drain()
+    managed.sessions.post(thread, "principal", "second")
+    await managed.sessions.drain()
+
+    assert attempts == ["first", "second", "second"]
+
+
 async def test_a_session_that_keeps_crashing_ends_in_a_failure_event(make_manager):
     managed = make_manager(
         launcher=FakeLauncher(lambda _r: [Result("x", is_error=True)])
