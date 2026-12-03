@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { postMessage, type ThreadOut } from "../api/client";
+import { postMessage, stopThread, type ThreadOut } from "../api/client";
 import { toItem } from "../api/toItem";
 import { Button } from "../components/Button/Button";
 import { Composer } from "../components/Composer/Composer";
@@ -49,6 +49,13 @@ export function ThreadPane({
     });
   };
 
+  const running = writing !== "" || waiting;
+  const stop = () => {
+    void stopThread(threadId).then(onActivity, () => {
+      setFailed(true);
+    });
+  };
+
   return (
     <section className={styles.pane} aria-label="Thread">
       <header className={styles.head}>
@@ -76,8 +83,15 @@ export function ThreadPane({
         <div ref={end} />
       </div>
       <p className={a11y.hidden} role="status">
-        {writing !== "" || waiting ? `${holder.name} is writing` : ""}
+        {running ? `${holder.name} is writing` : ""}
       </p>
+      {running && (
+        <div className={styles.stop}>
+          <Button variant="ghost" size="sm" onClick={stop}>
+            Stop
+          </Button>
+        </div>
+      )}
       {failed && <Toast>Your message didn’t send. Try again.</Toast>}
       <div className={styles.composer}>
         <Composer
