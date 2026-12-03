@@ -242,3 +242,35 @@ async def test_a_turn_without_attachments_sends_its_prompt_as_plain_text(
     replay.play(monkeypatch, "reply")
     await collect(SdkLauncher(cli_path=replay.cli_path), request_to(tmp_path))
     assert prompt_blocks(replay) == "hi"
+
+
+async def test_a_tool_result_bigger_than_a_megabyte_does_not_break_the_turn(
+    replay, monkeypatch, tmp_path
+):
+    """A PDF read as rendered pages comes back as one message of several megabytes."""
+    lines = (CASSETTES / "reply.jsonl").read_text().splitlines()
+    session = json.loads(lines[0])["session_id"]
+    pages = {
+        "type": "user",
+        "message": {
+            "role": "user",
+            "content": [
+                {
+                    "type": "tool_result",
+                    "tool_use_id": "t1",
+                    "content": [{"type": "text", "text": "x" * 3_000_000}],
+                }
+            ],
+        },
+        "session_id": session,
+        "parent_tool_use_id": None,
+    }
+    cassette = tmp_path / "big.jsonl"
+    cassette.write_text("\n".join([lines[0], json.dumps(pages), *lines[1:]]) + "\n")
+    monkeypatch.setenv("EA_CASSETTE", str(cassette))
+
+    events = await collect(SdkLauncher(cli_path=replay.cli_path), request_to(tmp_path))
+
+    assert isinstance(events[-1], Result)
+    assert not events[-1].is_error
+    assert TextDelta("pong") in events

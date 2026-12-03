@@ -52,6 +52,10 @@ COMPACT_COMMAND = "/compact"
 IMAGE_TYPES = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp"})
 
 
+# The largest single message from `claude` the launcher reads (64 MiB).
+MAX_MESSAGE_BYTES = 64 * 1024 * 1024
+
+
 @dataclass
 class _Spare:
     """A connected `claude` process waiting for its first turn."""
@@ -200,6 +204,9 @@ class SdkLauncher:
             # The agent's identity and rules come from its own home, never the user's.
             setting_sources=["project", "local"],
             env=dict(request.env),
+            # One message can be several megabytes: a PDF read as rendered pages, or
+            # images. The SDK's 1 MB default ends the turn in an error.
+            max_buffer_size=MAX_MESSAGE_BYTES,
         )
 
     async def _run(
