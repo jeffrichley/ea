@@ -1,5 +1,6 @@
 """What is the SDK launcher's own, beyond the contract: how it asks `claude` to run."""
 
+import base64
 import json
 import re
 from pathlib import Path
@@ -8,7 +9,7 @@ import pytest
 
 from conftest import CASSETTES
 from ea.home import EaHome
-from ea.launcher import Caps, RateLimit, Result, StartRequest, TextDelta
+from ea.launcher import Attachment, Caps, RateLimit, Result, StartRequest, TextDelta
 from ea.sdk_launcher import SdkLauncher
 
 pytestmark = pytest.mark.anyio
@@ -185,3 +186,73 @@ def test_nothing_outside_the_launcher_imports_the_agent_sdk():
         if re.search(r"^\s*(import|from)\s+claude_agent_sdk", path.read_text(), re.M)
     ]
     assert importers == ["sdk_launcher.py"]
+
+
+def attached(tmp_path, name, media_type, data):
+    path = tmp_path / name
+    path.write_bytes(data)
+    return Attachment(name, media_type, path)
+
+
+def prompt_blocks(replay):
+    """The content of the one user message `claude` was sent."""
+    (prompt,) = [c["prompt"] for c in replay.calls() if "prompt" in c]
+    return prompt
+
+
+async def test_an_image_is_sent_to_the_session_as_image_input(
+    replay, monkeypatch, tmp_path
+):
+    replay.play(monkeypatch, "image")
+    photo = attached(tmp_path, "photo.jpg", "image/jpeg", b"jpeg-bytes")
+    request = request_to(tmp_path, attachments=[photo])
+    events = await run(SdkLauncher(cli_path=replay.cli_path), request)
+
+    blocks = prompt_blocks(replay)
+    (image,) = [b for b in blocks if b["type"] == "image"]
+    assert image["source"] == {
+        "type": "base64",
+        "media_type": "image/jpeg",
+        "data": base64.b64encode(b"jpeg-bytes").decode(),
+    }
+    assert blocks[0] == {"type": "text", "text": "hi"}
+    assert "".join(e.text for e in events if isinstance(e, TextDelta)).startswith("A ")
+
+
+async def test_another_file_is_given_to_the_session_by_path(
+    replay, monkeypatch, tmp_path
+):
+    replay.play(monkeypatch, "reply")
+    notes = attached(tmp_path, "notes.txt", "text/plain", b"remember")
+    request = request_to(tmp_path, attachments=[notes])
+    await run(SdkLauncher(cli_path=replay.cli_path), request)
+
+    blocks = prompt_blocks(replay)
+    assert [b["type"] for b in blocks] == ["text", "text"]
+    assert str(notes.path) in blocks[1]["text"]
+
+
+async def test_attachments_with_no_words_still_start_a_turn(
+    replay, monkeypatch, tmp_path
+):
+    replay.play(monkeypatch, "image")
+    photo = attached(tmp_path, "photo.png", "image/png", b"png")
+    request = StartRequest(
+        agent="assistant",
+        home=request_to(tmp_path).home,
+        prompt="",
+        attachments=[photo],
+    )
+    events = await run(SdkLauncher(cli_path=replay.cli_path), request)
+
+    assert not events[-1].is_error
+    assert any(b["type"] == "image" for b in prompt_blocks(replay))
+    assert all(b.get("text") != "" for b in prompt_blocks(replay))
+
+
+async def test_a_turn_without_attachments_sends_its_prompt_as_plain_text(
+    replay, monkeypatch, tmp_path
+):
+    replay.play(monkeypatch, "reply")
+    await run(SdkLauncher(cli_path=replay.cli_path), request_to(tmp_path))
+    assert prompt_blocks(replay) == "hi"

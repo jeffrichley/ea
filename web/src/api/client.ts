@@ -4,6 +4,7 @@ import { apiUrl } from "./url";
 /** The daemon's shapes, as generated from its OpenAPI schema (`npm run api`). */
 export type ThreadOut = components["schemas"]["ThreadOut"];
 export type ItemOut = components["schemas"]["ItemOut"];
+export type AttachmentOut = components["schemas"]["AttachmentOut"];
 
 /** The daemon answered, but not with success. */
 export class ApiError extends Error {
@@ -44,6 +45,32 @@ export function createThread(text: string): Promise<ThreadOut> {
   return post<ThreadOut>("/threads", { text });
 }
 
-export function postMessage(threadId: string, text: string): Promise<ItemOut> {
-  return post<ItemOut>(`/threads/${threadId}/messages`, { text });
+/** Sends a message; `attachments` are ids from `uploadAttachment` on this thread. */
+export function postMessage(
+  threadId: string,
+  text: string,
+  attachments: readonly string[] = [],
+): Promise<ItemOut> {
+  const body = attachments.length > 0 ? { text, attachments } : { text };
+  return post<ItemOut>(`/threads/${threadId}/messages`, body);
+}
+
+/** Saves a file with the thread, to be named in its next message. */
+export function uploadAttachment(
+  threadId: string,
+  file: File,
+): Promise<AttachmentOut> {
+  return request<AttachmentOut>(
+    `/threads/${threadId}/attachments?name=${encodeURIComponent(file.name)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file,
+    },
+  );
+}
+
+/** Where an attachment's bytes are. */
+export function attachmentUrl(threadId: string, attachmentId: string): string {
+  return apiUrl(`/threads/${threadId}/attachments/${attachmentId}`);
 }

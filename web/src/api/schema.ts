@@ -244,6 +244,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/threads/{thread_id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload
+         * @description Save the request body as an attachment of the thread, named `name`.
+         */
+        post: operations["upload_threads__thread_id__attachments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/threads/{thread_id}/attachments/{attachment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download */
+        get: operations["download_threads__thread_id__attachments__attachment_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/threads/{thread_id}/items": {
         parameters: {
             query?: never;
@@ -328,6 +365,20 @@ export interface components {
             assignee: string;
             /** Due */
             due?: string | null;
+        };
+        /**
+         * AttachmentOut
+         * @description An uploaded attachment, to be named in a message.
+         */
+        AttachmentOut: {
+            /** Id */
+            id: string;
+            /** Media Type */
+            media_type: string;
+            /** Name */
+            name: string;
+            /** Size Bytes */
+            size_bytes: number;
         };
         /**
          * BlockBody
@@ -416,10 +467,18 @@ export interface components {
         };
         /**
          * NewMessage
-         * @description A message the principal sends.
+         * @description A message the principal sends: words, attachments (by id), or both.
          */
         NewMessage: {
-            /** Text */
+            /**
+             * Attachments
+             * @default []
+             */
+            attachments: string[];
+            /**
+             * Text
+             * @default
+             */
             text: string;
         };
         /**
@@ -457,6 +516,14 @@ export interface components {
             reason?: string | null;
             /** Thread Id */
             thread_id?: string | null;
+        };
+        /**
+         * NewThread
+         * @description The first message of a new thread.
+         */
+        NewThread: {
+            /** Text */
+            text: string;
         };
         /**
          * RunOut
@@ -1150,7 +1217,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NewMessage"];
+                "application/json": components["schemas"]["NewThread"];
             };
         };
         responses: {
@@ -1162,6 +1229,73 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ThreadOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_threads__thread_id__attachments_post: {
+        parameters: {
+            query: {
+                name: string;
+            };
+            header?: never;
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_threads__thread_id__attachments__attachment_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+                attachment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The attachment's bytes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -46,7 +46,18 @@ export function Attachments({
       {attachments.map((file) => (
         <li key={file.id} className={styles.file}>
           <Icon name="clip" />
-          <span className={styles.name}>{file.name}</span>
+          {file.url === undefined ? (
+            <span className={styles.name}>{file.name}</span>
+          ) : (
+            <a
+              className={styles.name}
+              href={file.url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {file.name}
+            </a>
+          )}
           <small className={styles.size}>{size(file.size_bytes)}</small>
         </li>
       ))}

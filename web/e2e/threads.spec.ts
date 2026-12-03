@@ -108,3 +108,33 @@ test("the daemon serves an installable PWA: manifest and service worker", async 
     )
     .toBe(true);
 });
+
+test("a file attached in a thread is saved by the daemon and listed on the message", async ({
+  page,
+}, info) => {
+  await page.goto("/#/threads");
+  await page
+    .getByRole("textbox", { name: "Start a new thread" })
+    .fill(`attach ${info.project.name}`);
+  await page.keyboard.press("Enter");
+  const log = page.getByRole("log", { name: "Messages" });
+  await expect(
+    log.getByText("You said: attach", { exact: false }),
+  ).toBeVisible();
+
+  await page.getByLabel("Files to attach").setInputFiles({
+    name: "notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("remember the milk"),
+  });
+  await expect(page.getByRole("list", { name: "Attached" })).toContainText(
+    "notes.txt",
+  );
+  await page.getByRole("textbox", { name: "Message" }).fill("see file");
+  await page.keyboard.press("Enter");
+
+  const link = log.getByRole("link", { name: "notes.txt" });
+  await expect(link).toBeVisible();
+  const saved = await page.request.get((await link.getAttribute("href")) ?? "");
+  expect(await saved.text()).toBe("remember the milk");
+});

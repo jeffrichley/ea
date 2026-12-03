@@ -65,6 +65,7 @@ export const WithAttachmentsAndRefs = meta.story({
           name: "crease-front.jpg",
           media_type: "image/jpeg",
           size_bytes: 482_000,
+          url: "/threads/t1/attachments/a1",
         },
         {
           id: "a2",
@@ -82,6 +83,9 @@ export const WithAttachmentsAndRefs = meta.story({
   play: async ({ canvas }) => {
     const files = canvas.getByRole("list", { name: "Attachments" });
     await expect(files).toHaveTextContent("crease-front.jpg");
+    await expect(
+      canvas.getByRole("link", { name: "crease-front.jpg" }),
+    ).toHaveAttribute("href", "/threads/t1/attachments/a1");
     const refs = canvas.getByRole("list", { name: "Refs" });
     await expect(refs).toHaveTextContent("Refund #4417");
   },

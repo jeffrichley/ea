@@ -11,8 +11,9 @@ hand-accepted prompt.
 """
 
 import asyncio
+import base64
 import contextlib
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -32,6 +33,7 @@ from claude_agent_sdk import (
 )
 
 from ea.launcher import (
+    Attachment,
     LauncherEvent,
     RateLimit,
     Result,
@@ -46,6 +48,8 @@ from ea.launcher import (
 # How long a stop or a cap waits for the session to wind down before giving up on it.
 WIND_DOWN_SECONDS = 5
 COMPACT_COMMAND = "/compact"
+# What Claude takes as image input; any other attachment is given by path.
+IMAGE_TYPES = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp"})
 
 
 @dataclass
@@ -232,7 +236,7 @@ class SdkLauncher:
     ) -> None:
         if request.resume_id:
             self._track(request.resume_id, client, request.home, turn.known)
-        await client.query(request.prompt)
+        await client.query(_prompt(request))
         try:
             async with asyncio.timeout(request.caps.max_seconds):
                 mapper = _Mapper()
@@ -261,6 +265,52 @@ class SdkLauncher:
         with contextlib.suppress(Exception):
             async with asyncio.timeout(WIND_DOWN_SECONDS):
                 await client.interrupt()
+
+
+def _prompt(request: StartRequest) -> str | AsyncIterator[dict[str, Any]]:
+    """The turn's prompt: plain text, or one user message of text and image blocks."""
+    if not request.attachments:
+        return request.prompt
+    return _one(
+        {
+            "type": "user",
+            "message": {
+                "role": "user",
+                "content": _blocks(request.prompt, request.attachments),
+            },
+            "parent_tool_use_id": None,
+        }
+    )
+
+
+async def _one(message: dict[str, Any]) -> AsyncIterator[dict[str, Any]]:
+    yield message
+
+
+def _blocks(prompt: str, attachments: Sequence[Attachment]) -> list[dict[str, Any]]:
+    blocks: list[dict[str, Any]] = []
+    if prompt:
+        blocks.append({"type": "text", "text": prompt})
+    notes = ["The principal attached:"]
+    for attachment in attachments:
+        if attachment.media_type in IMAGE_TYPES:
+            data = base64.b64encode(attachment.path.read_bytes()).decode()
+            blocks.append(
+                {
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": attachment.media_type,
+                        "data": data,
+                    },
+                }
+            )
+            shown = "shown above, "
+        else:
+            shown = ""
+        notes.append(f"- {attachment.name} ({shown}saved at {attachment.path})")
+    blocks.append({"type": "text", "text": "\n".join(notes)})
+    return blocks
 
 
 def _session_id(message: object) -> str:

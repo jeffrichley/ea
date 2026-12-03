@@ -32,6 +32,8 @@ export interface Attachment {
   name: string;
   media_type: string;
   size_bytes: number;
+  /** Where the file can be opened; not every shown attachment has one. */
+  url?: string;
 }
 
 /** A thread named from inside another one: a child, a split, a spin-off. */

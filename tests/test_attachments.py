@@ -1,0 +1,139 @@
+"""Attachments: the daemon saves what the principal attaches and the agent gets it."""
+
+import pytest
+
+from ea.launcher import FakeLauncher
+from test_daemon import items_of, wait_for_item
+
+PNG = b"\x89PNG\r\n\x1a\n-pretend-pixels"
+
+
+@pytest.fixture
+def thread_id(daemon):
+    created = daemon.client.post("/threads", json={"text": "hello"})
+    wait_for_item(daemon, created.json()["id"], "assistant")
+    return created.json()["id"]
+
+
+def upload(daemon, thread_id, name="photo.png", data=PNG, media_type="image/png"):
+    return daemon.client.post(
+        f"/threads/{thread_id}/attachments",
+        params={"name": name},
+        content=data,
+        headers={"Content-Type": media_type},
+    )
+
+
+def send(daemon, thread_id, text, attachments):
+    response = daemon.client.post(
+        f"/threads/{thread_id}/messages",
+        json={"text": text, "attachments": attachments},
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+def test_an_upload_is_saved_and_described(daemon, thread_id):
+    response = upload(daemon, thread_id)
+
+    assert response.status_code == 201
+    saved = response.json()
+    assert (saved["name"], saved["media_type"], saved["size_bytes"]) == (
+        "photo.png",
+        "image/png",
+        len(PNG),
+    )
+    fetched = daemon.client.get(f"/threads/{thread_id}/attachments/{saved['id']}")
+    assert fetched.content == PNG
+    assert fetched.headers["content-type"] == "image/png"
+
+
+def test_a_message_references_its_attachments_on_the_item(daemon, thread_id):
+    saved = upload(daemon, thread_id).json()
+
+    item = send(daemon, thread_id, "look at this", [saved["id"]])
+
+    assert item["body"]["text"] == "look at this"
+    assert item["body"]["attachments"] == [saved]
+    assert any(
+        i["body"].get("attachments") == [saved] for i in items_of(daemon, thread_id)
+    )
+
+
+def test_a_message_may_be_only_attachments(daemon, thread_id):
+    saved = upload(daemon, thread_id).json()
+
+    item = send(daemon, thread_id, "", [saved["id"]])
+
+    assert item["gist"]
+    assert item["body"]["attachments"] == [saved]
+
+
+def test_a_message_with_neither_text_nor_attachments_is_refused(daemon, thread_id):
+    response = daemon.client.post(
+        f"/threads/{thread_id}/messages", json={"text": "  ", "attachments": []}
+    )
+    assert response.status_code == 422
+
+
+def test_an_unknown_attachment_is_refused(daemon, thread_id):
+    response = daemon.client.post(
+        f"/threads/{thread_id}/messages",
+        json={"text": "hi", "attachments": ["nope"]},
+    )
+    assert response.status_code == 422
+
+
+def test_an_attachment_belongs_to_its_thread(daemon, thread_id):
+    other = daemon.client.post("/threads", json={"text": "other"}).json()["id"]
+    saved = upload(daemon, other).json()
+
+    response = daemon.client.post(
+        f"/threads/{thread_id}/messages",
+        json={"text": "hi", "attachments": [saved["id"]]},
+    )
+
+    assert response.status_code == 422
+    assert (
+        daemon.client.get(f"/threads/{thread_id}/attachments/{saved['id']}").status_code
+        == 404
+    )
+
+
+def test_an_upload_to_an_unknown_thread_is_refused(daemon):
+    assert upload(daemon, "nope").status_code == 404
+
+
+def test_an_empty_or_oversized_upload_is_refused(daemon, thread_id):
+    assert upload(daemon, thread_id, data=b"").status_code == 422
+    assert (
+        upload(daemon, thread_id, data=b"x" * (20 * 1024 * 1024 + 1)).status_code == 413
+    )
+
+
+def test_a_name_cannot_climb_out_of_the_attachments_folder(daemon, thread_id):
+    saved = upload(daemon, thread_id, name="../../evil.txt", media_type="text/plain")
+
+    assert saved.status_code == 201
+    assert saved.json()["name"] == "evil.txt"
+
+
+def test_the_agent_is_given_the_attached_files_on_its_turn(make_daemon):
+    daemon = make_daemon(FakeLauncher())
+    created = daemon.client.post("/threads", json={"text": "hello"}).json()["id"]
+    wait_for_item(daemon, created, "assistant")
+    photo = upload(daemon, created).json()
+    notes = upload(
+        daemon, created, "notes.txt", b"remember", media_type="text/plain"
+    ).json()
+
+    first = send(daemon, created, "what is this?", [photo["id"], notes["id"]])
+    wait_for_item(daemon, created, "assistant", after=first["seq"])
+
+    request = daemon.launcher.started[-1]
+    assert request.prompt == "what is this?"
+    assert [(a.name, a.media_type) for a in request.attachments] == [
+        ("photo.png", "image/png"),
+        ("notes.txt", "text/plain"),
+    ]
+    assert [a.path.read_bytes() for a in request.attachments] == [PNG, b"remember"]
