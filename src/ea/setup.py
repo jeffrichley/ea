@@ -78,7 +78,7 @@ def assistant_settings() -> dict[str, object]:
         "permissions": {"defaultMode": "bypassPermissions"},
         "autoMemoryEnabled": False,
         "env": {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"},
-        "hooks": settings_hooks([]),
+        "hooks": settings_hooks(["notices"]),
     }
 
 

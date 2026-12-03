@@ -109,7 +109,7 @@ One entry on the **Ledger**: it has a name, a kind, an assignee (an agent or the
 _Avoid_: Job, ticket, to-do
 
 **Notice**:
-What the daemon tells an agent, to reach it at its next turn without waking it (a run failed, a task was blocked). Not an **Event**, which is an item in a thread; a failure produces both.
+What the daemon tells an agent, to reach it at its next turn without waking it (a run failed, a task was blocked). A notice tied to a thread is injected, once, at that thread's holder's next chat turn by the `notices` hook; one tied to no thread is kept for Home. Not an **Event**, which is an item in a thread; a failure produces both.
 _Avoid_: Alert, notification
 
 **Gist**:

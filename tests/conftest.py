@@ -198,8 +198,8 @@ def agent_cli(ea_home):
         if session is not None:
             env["EA_TOKEN"] = session.token
 
-        def run(*args: str):
-            return runner.invoke(app, list(args), prog_name="ea", env=env)
+        def run(*args: str, input: str | None = None):  # noqa: A002 - CliRunner's name
+            return runner.invoke(app, list(args), prog_name="ea", env=env, input=input)
 
         return run
 

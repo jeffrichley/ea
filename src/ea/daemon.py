@@ -242,7 +242,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoin
     app.state.tokens = tokens
     app.state.ledger = ledger
     app.state.workers = workers
-    app.include_router(agent_router(store, sessions, tokens))
+    app.include_router(agent_router(store, sessions, tokens, ledger, workers))
     app.include_router(attachments_router(store, files))
     app.include_router(task_router(ledger, workers, session_dependency(tokens)))
     app.include_router(principal_router(ledger))

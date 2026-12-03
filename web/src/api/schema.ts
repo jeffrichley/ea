@@ -21,6 +21,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/notices/take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take Notices
+         * @description Hand a chat session its thread's pending notices, once each.
+         *
+         *     A worker session, or one whose agent does not hold the thread, gets none.
+         */
+        post: operations["take_notices_agent_notices_take_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/tasks": {
         parameters: {
             query?: never;
@@ -135,6 +157,23 @@ export interface paths {
         put?: never;
         /** Done */
         post: operations["done_agent_tasks__ref__done_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open Thread */
+        post: operations["open_thread_agent_threads_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -518,12 +557,24 @@ export interface components {
             thread_id?: string | null;
         };
         /**
-         * NewThread
-         * @description The first message of a new thread.
+         * NoticeOut
+         * @description A notice for a chat session's next turn.
          */
-        NewThread: {
-            /** Text */
-            text: string;
+        NoticeOut: {
+            /** Gist */
+            gist: string;
+            /** Urgent */
+            urgent: boolean;
+        };
+        /**
+         * OpenedThread
+         * @description The thread an agent opened.
+         */
+        OpenedThread: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
         };
         /**
          * RunOut
@@ -710,6 +761,24 @@ export interface components {
             /** Thread */
             thread: string;
         };
+        /**
+         * NewThread
+         * @description A thread an agent opens to reach the principal.
+         */
+        ea__agent_api__NewThread: {
+            /** Text */
+            text: string;
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * NewThread
+         * @description The first message of a new thread.
+         */
+        ea__daemon__NewThread: {
+            /** Text */
+            text: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -741,6 +810,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    take_notices_agent_notices_take_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeOut"][];
                 };
             };
             /** @description Validation Error */
@@ -1038,6 +1138,41 @@ export interface operations {
             };
         };
     };
+    open_thread_agent_threads_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ea__agent_api__NewThread"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenedThread"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_thread_agent_threads__thread_id__items_get: {
         parameters: {
             query?: {
@@ -1217,7 +1352,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NewThread"];
+                "application/json": components["schemas"]["ea__daemon__NewThread"];
             };
         };
         responses: {

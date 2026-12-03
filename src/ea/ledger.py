@@ -675,6 +675,46 @@ class Ledger:
         with self._engine.connect() as conn:
             return [Notice(**r._mapping) for r in conn.execute(stmt)]
 
+    def take_notices(self, thread_id: str) -> list[Notice]:
+        """Return the thread's undelivered notices, marking each delivered.
+
+        A notice is taken by one caller only, so it reaches a turn once.
+        """
+        stmt = (
+            sa.select(notices_table)
+            .where(
+                notices_table.c.thread_id == thread_id,
+                notices_table.c.delivered_at.is_(None),
+            )
+            .order_by(notices_table.c.created_at, notices_table.c.id)
+        )
+        taken = []
+        with self._engine.begin() as conn:
+            for row in conn.execute(stmt).all():
+                claimed = conn.execute(
+                    sa.update(notices_table)
+                    .where(
+                        notices_table.c.id == row.id,
+                        notices_table.c.delivered_at.is_(None),
+                    )
+                    .values(delivered_at=self._now())
+                )
+                if claimed.rowcount == 1:
+                    taken.append(
+                        Notice(**{**row._mapping, "delivered_at": self._now()})
+                    )
+        return taken
+
+    def home_notices(self) -> list[Notice]:
+        """Return the notices tied to no thread: kept for Home, never injected."""
+        stmt = (
+            sa.select(notices_table)
+            .where(notices_table.c.thread_id.is_(None))
+            .order_by(notices_table.c.created_at, notices_table.c.id)
+        )
+        with self._engine.connect() as conn:
+            return [Notice(**r._mapping) for r in conn.execute(stmt)]
+
     def is_urgent(self, task: Task) -> bool:
         """Whether a failure of this task cannot wait: it is due within a day."""
         if task.due is None:

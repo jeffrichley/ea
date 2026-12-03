@@ -13,14 +13,17 @@ from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel
 
 from ea.api_common import ItemOut, Text, refuse, require_thread
+from ea.ledger import ASSISTANT, Ledger
 from ea.sessions import SessionManager, item_data
 from ea.store import Item, Store, make_gist
 from ea.tokens import AgentSession, TokenRegistry
+from ea.workers import WorkerManager
 
 MAY = [
     "post message",
     "post progress",
     "thread read",
+    "thread open",
     "whoami",
     "task create|list|show|done|block|depend|assign|cancel",
 ]
@@ -34,6 +37,27 @@ class NewAgentItem(BaseModel):
     text: Text
     task: str | None = None
     state: Literal["running", "done", "failed"] = "running"
+
+
+class NewThread(BaseModel):
+    """A thread an agent opens to reach the principal."""
+
+    text: Text
+    title: Text | None = None
+
+
+class OpenedThread(BaseModel):
+    """The thread an agent opened."""
+
+    id: str
+    title: str
+
+
+class NoticeOut(BaseModel):
+    """A notice for a chat session's next turn."""
+
+    gist: str
+    urgent: bool
 
 
 class WhoAmI(BaseModel):
@@ -103,8 +127,45 @@ def session_dependency(tokens: TokenRegistry) -> Callable[..., AgentSession]:
     return current_session
 
 
+def _open_thread(  # noqa: PLR0913, PLR0917 -- wiring: the route's collaborators
+    store: Store,
+    sessions: SessionManager,
+    ledger: Ledger,
+    workers: WorkerManager,
+    session: AgentSession,
+    body: NewThread,
+) -> OpenedThread:
+    """Open a thread held by the Assistant, with the opener's text as its first item.
+
+    No chat session starts: it starts when the principal replies. A worker session
+    that opens a thread is finished by it: its task closes and its session is ended.
+    """
+    title = body.title or body.text.splitlines()[0][:80]
+    thread = store.create_thread(title, holder=ASSISTANT)
+    sessions.append(
+        thread.id,
+        "message",
+        make_gist(body.text),
+        {"text": body.text, "opened_by": session.agent},
+        session.agent,
+    )
+    if session.task_id is not None:
+        ledger.done(
+            ledger.require(session.task_id),
+            make_gist(f"Opened a thread for the principal: {title}"),
+            [thread.id],
+        )
+        workers.end_session(session.token)
+        workers.kick()
+    return OpenedThread(id=thread.id, title=thread.title)
+
+
 def agent_router(
-    store: Store, sessions: SessionManager, tokens: TokenRegistry
+    store: Store,
+    sessions: SessionManager,
+    tokens: TokenRegistry,
+    ledger: Ledger,
+    workers: WorkerManager,
 ) -> APIRouter:
     """Routes for agents, checking every call against `tokens`."""
     router = APIRouter(prefix="/agent")
@@ -124,6 +185,26 @@ def agent_router(
     @router.post("/items", response_model=ItemOut, status_code=201)
     async def post_item(body: NewAgentItem, session: acting) -> ItemOut:
         return ItemOut(**item_data(_post(store, sessions, session, body)))
+
+    @router.post("/threads", response_model=OpenedThread, status_code=201)
+    async def open_thread(body: NewThread, session: acting) -> OpenedThread:
+        return _open_thread(store, sessions, ledger, workers, session, body)
+
+    @router.post("/notices/take", response_model=list[NoticeOut])
+    def take_notices(session: acting) -> list[NoticeOut]:
+        """Hand a chat session its thread's pending notices, once each.
+
+        A worker session, or one whose agent does not hold the thread, gets none.
+        """
+        thread = store.get_thread(session.thread_id) if session.thread_id else None
+        if session.task_id is not None or thread is None:
+            return []
+        if thread.holder != session.agent:
+            return []
+        return [
+            NoticeOut(gist=n.gist, urgent=n.urgent)
+            for n in ledger.take_notices(thread.id)
+        ]
 
     @router.get(
         "/threads/{thread_id}/items",

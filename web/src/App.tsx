@@ -5,6 +5,7 @@ import { EmptyState } from "./components/EmptyState/EmptyState";
 import { AgentsProvider } from "./items/agents";
 import { useRoute, type TabId } from "./shell/route";
 import { team } from "./threads/assistant";
+import { LedgerView } from "./ledger/LedgerView";
 import { ThreadsView } from "./threads/ThreadsView";
 import styles from "./App.module.css";
 
@@ -15,9 +16,8 @@ const tabs: readonly Tab<TabId>[] = [
   { id: "settings", label: "Settings", icon: "settings" },
 ];
 
-const placeholders: Record<Exclude<TabId, "threads">, string> = {
+const placeholders: Record<Exclude<TabId, "threads" | "ledger">, string> = {
   home: "Home",
-  ledger: "Ledger",
   settings: "Settings",
 };
 
@@ -48,6 +48,8 @@ export function App() {
                 go({ tab: "threads", threadId });
               }}
             />
+          ) : route.tab === "ledger" ? (
+            <LedgerView />
           ) : (
             <div className={styles.placeholder}>
               <EmptyState title={placeholders[route.tab]}>
