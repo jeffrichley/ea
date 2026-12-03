@@ -117,10 +117,12 @@ class SdkLauncher:
     async def _run(
         self, request: StartRequest, queue: asyncio.Queue[LauncherEvent | None]
     ) -> None:
-        request.home.mkdir(parents=True, exist_ok=True)
         session_id = request.resume_id or ""
         known: set[str] = set()
         try:
+            # `ea setup` creates homes; a missing one ends the turn in an error.
+            if not request.home.is_dir():
+                raise FileNotFoundError(request.home)
             async with ClaudeSDKClient(self._options(request)) as client:
                 if request.resume_id:
                     self._track(request.resume_id, client, request.home, known)
