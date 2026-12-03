@@ -1,4 +1,5 @@
 import type { HTMLAttributes } from "react";
+import { cx } from "../cx";
 import styles from "./Card.module.css";
 
 export interface CardProps extends HTMLAttributes<HTMLElement> {
@@ -14,8 +15,6 @@ export function Card({
   className,
   ...rest
 }: CardProps) {
-  const classes = [styles.card, lead && styles.lead, className]
-    .filter(Boolean)
-    .join(" ");
+  const classes = cx(styles.card, lead && styles.lead, className);
   return <Tag className={classes} {...rest} />;
 }

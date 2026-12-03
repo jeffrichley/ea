@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { cx } from "../cx";
 import styles from "./ListRow.module.css";
 
 export interface ListRowProps {
@@ -44,9 +45,11 @@ export function ListRow({
       type="button"
       onClick={onClick}
       aria-current={selected || undefined}
-      className={[styles.row, styles.interactive, selected && styles.selected]
-        .filter(Boolean)
-        .join(" ")}
+      className={cx(
+        styles.row,
+        styles.interactive,
+        selected && styles.selected,
+      )}
     >
       {inner}
     </button>

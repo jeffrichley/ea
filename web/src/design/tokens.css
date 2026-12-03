@@ -22,6 +22,8 @@
   --color-line: #22222f;
   --color-line-strong: #2c2c40;
   --color-line-accent: #3a3a6e;
+  --color-line-selected: #2e2e52;
+  --color-bar: rgb(12 12 19 / 0.9);
   --color-scrim: rgb(5 5 10 / 0.55);
 
   /* ---- colour: text ---- */
@@ -79,6 +81,7 @@
   --font-serif: "Instrument Serif", georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
+  --text-3xs: 10px;
   --text-2xs: 11px;
   --text-xs: 12px;
   --text-sm: 13px;
@@ -121,6 +124,16 @@
   --icon-md: 18px;
   --icon-lg: 22px;
   --tabbar-height: 66px;
+  --sheet-width: 560px;
+  --avatar-xs: 22px;
+  --avatar-sm: 28px;
+  --avatar-md: 34px;
+  --avatar-lg: 44px;
+  --switch-width: 40px;
+  --switch-height: 24px;
+  --switch-knob: 18px;
+  --progress-height: 4px;
+  --count-height: 16px;
 
   /* ---- radii ---- */
   --radius-xs: 7px;
@@ -138,12 +151,17 @@
   --shadow-pop: 0 24px 50px -16px rgb(0 0 0 / 0.8);
   --shadow-toast: 0 16px 40px -12px rgb(0 0 0 / 0.7);
   --shadow-selected: inset 0 0 0 1px #26264a;
+  --shadow-orb:
+    inset 0 -6px 12px rgb(0 0 0 / 0.25), inset 0 2px 3px rgb(255 255 255 / 0.35);
   --blur-bar: blur(16px);
+  --blur-scrim: blur(3px);
 
   /* ---- motion ---- */
   --duration-fast: 0.2s;
   --duration-base: 0.25s;
   --duration-slow: 0.35s;
+  --duration-progress: 0.6s;
+  --duration-pulse: 1.6s;
   --ease-standard: ease;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 

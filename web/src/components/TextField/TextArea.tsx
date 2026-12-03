@@ -1,6 +1,7 @@
 import type { TextareaHTMLAttributes } from "react";
 import { FieldFrame, type FieldProps } from "./Field";
-import styles from "./field.module.css";
+import { cx } from "../cx";
+import styles from "./Field.module.css";
 
 export type TextAreaProps = FieldProps &
   Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "id" | "className">;
@@ -21,13 +22,11 @@ export function TextArea({
           rows={rows}
           aria-describedby={describedBy}
           aria-invalid={invalid || undefined}
-          className={[
+          className={cx(
             styles.control,
             styles.textarea,
             invalid && styles.invalid,
-          ]
-            .filter(Boolean)
-            .join(" ")}
+          )}
           {...rest}
         />
       )}

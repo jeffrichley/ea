@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react";
-import styles from "./field.module.css";
+import { cx } from "../cx";
+import styles from "./Field.module.css";
 
 export interface FieldProps {
   /** Always given, so the control is named; `hideLabel` keeps it for screen readers only. */
@@ -30,9 +31,8 @@ export function FieldFrame({
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const describedBy =
-    [error !== undefined && errorId, hint !== undefined && hintId]
-      .filter(Boolean)
-      .join(" ") || undefined;
+    cx(error !== undefined && errorId, hint !== undefined && hintId) ||
+    undefined;
   return (
     <div className={styles.field}>
       <label

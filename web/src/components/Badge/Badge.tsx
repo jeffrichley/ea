@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { cx } from "../cx";
 import styles from "./Badge.module.css";
 
 export type BadgeTone = "neutral" | "accent" | "warning" | "success" | "danger";
@@ -20,7 +21,7 @@ export function Badge({
   children,
 }: BadgeProps) {
   return (
-    <span className={[styles.badge, styles[tone], styles[shape]].join(" ")}>
+    <span className={cx(styles.badge, styles[tone], styles[shape])}>
       {children}
     </span>
   );

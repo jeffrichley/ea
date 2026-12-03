@@ -5,7 +5,7 @@
   height: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
   border-top: 1px solid var(--color-line);
-  background: rgb(12 12 19 / 0.9);
+  background: var(--color-bar);
   backdrop-filter: var(--blur-bar);
 }
 
@@ -36,9 +36,9 @@
   border-radius: var(--radius-full);
   background: var(--color-warning);
   color: var(--color-warning-ink);
-  font-size: 10px;
+  font-size: var(--text-3xs);
   font-weight: var(--weight-bold);
-  line-height: 16px;
+  line-height: var(--count-height);
 }
 
 .hidden {

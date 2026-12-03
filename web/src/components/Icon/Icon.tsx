@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { cx } from "../cx";
 import styles from "./Icon.module.css";
 
 // Line icons drawn on a 24px grid, from prototype round 4.
@@ -71,9 +72,7 @@ export interface IconProps {
 }
 
 export function Icon({ name, label, size = "md", className }: IconProps) {
-  const classes = [styles.icon, styles[size], className]
-    .filter(Boolean)
-    .join(" ");
+  const classes = cx(styles.icon, styles[size], className);
   return (
     <svg
       className={classes}

@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes } from "react";
+import { cx } from "../cx";
 import styles from "./Button.module.css";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -14,8 +15,6 @@ export function Button({
   className,
   ...rest
 }: ButtonProps) {
-  const classes = [styles.button, styles[variant], styles[size], className]
-    .filter(Boolean)
-    .join(" ");
+  const classes = cx(styles.button, styles[variant], styles[size], className);
   return <button type={type} className={classes} {...rest} />;
 }

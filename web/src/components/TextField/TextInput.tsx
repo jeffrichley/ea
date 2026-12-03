@@ -1,6 +1,7 @@
 import type { InputHTMLAttributes } from "react";
 import { FieldFrame, type FieldProps } from "./Field";
-import styles from "./field.module.css";
+import { cx } from "../cx";
+import styles from "./Field.module.css";
 
 export type TextInputProps = FieldProps &
   Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "className">;
@@ -21,9 +22,11 @@ export function TextInput({
           type={type}
           aria-describedby={describedBy}
           aria-invalid={invalid || undefined}
-          className={[styles.control, styles.input, invalid && styles.invalid]
-            .filter(Boolean)
-            .join(" ")}
+          className={cx(
+            styles.control,
+            styles.input,
+            invalid && styles.invalid,
+          )}
           {...rest}
         />
       )}

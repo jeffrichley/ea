@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { Icon, type IconName } from "../Icon/Icon";
+import { cx } from "../cx";
 import styles from "./AgentAvatar.module.css";
 
 export type AgentPalette = "violet" | "coral" | "teal" | "lime" | "gold";
@@ -15,12 +16,6 @@ export interface AgentAvatarProps {
   size?: "xs" | "sm" | "md" | "lg";
 }
 
-const statusWords: Record<AgentStatus, string> = {
-  idle: "idle",
-  busy: "busy",
-  none: "",
-};
-
 export function AgentAvatar({
   name,
   icon,
@@ -33,17 +28,17 @@ export function AgentAvatar({
     "--orb-2": `var(--agent-${palette}-2)`,
     "--orb-3": `var(--agent-${palette}-3)`,
   } as CSSProperties;
-  const label = status === "none" ? name : `${name}, ${statusWords[status]}`;
+  const label = status === "none" ? name : `${name}, ${status}`;
   return (
     <span
       role="img"
       aria-label={label}
-      className={[styles.orb, styles[size]].join(" ")}
+      className={cx(styles.orb, styles[size])}
       style={colours}
     >
       <Icon name={icon} className={styles.glyph} />
       {status !== "none" && (
-        <span className={[styles.status, styles[status]].join(" ")} />
+        <span className={cx(styles.status, styles[status])} />
       )}
     </span>
   );

@@ -6,6 +6,9 @@ rules hold here: **never test third-party code**, and **every layer alone with i
 neighbours mocked or faked, then integration on top**. The PWA's tests (`web/src`,
 `*.test.tsx`) follow `testing.md`'s TypeScript and React section: Testing Library by
 role, the daemon's API faked at the network with MSW (`web/src/test/server.ts`).
+A component in `web/src/components` is tested by its stories (`*.stories.tsx`): every
+story renders in Chromium, fails on an axe violation, and runs its `play` function, which
+drives it by role like any other test. One story per state; behaviour goes in `play`.
 
 - **Drive the CLI.** A test runs `ea` through the `cli` fixture and observes what
   a user could: the exit code, the output, the files written. Internal functions stay
