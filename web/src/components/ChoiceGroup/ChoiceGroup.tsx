@@ -44,11 +44,11 @@ export function ChoiceGroup<Value extends string>({
             }}
           />
           <span>
-            <span className={styles.label}>
+            <span className={styles.optionLabel}>
               {option.label}
               {option.value === recommended && (
                 <>
-                  {" "}
+                  {/* Keeps the accessible name "… Recommended", not "…Recommended". */}{" "}
                   <Badge tone="accent">Recommended</Badge>
                 </>
               )}
