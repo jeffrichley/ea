@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import {
   answerAsk,
   answerHeldAsk,
+  markFailureSeen,
   markNoticeSeen,
   type BriefNotice,
   type FailureOut,
@@ -76,9 +77,11 @@ const capped = ["cap_turns", "cap_time"];
 function Failure({
   failure,
   go,
+  onSeen,
 }: {
   failure: FailureOut;
   go: (route: Route) => void;
+  onSeen: () => void;
 }) {
   const { task } = failure;
   const cap = capped.includes(failure.outcome);
@@ -117,6 +120,9 @@ function Failure({
           }}
         >
           Open Ledger
+        </Button>
+        <Button variant="ghost" size="sm" onClick={onSeen}>
+          Got it
         </Button>
       </CardActions>
     </ItemCard>
@@ -292,7 +298,17 @@ export function HomeView({ go }: { go: (route: Route) => void }) {
                 />
               ))}
               {brief.failures.map((failure) => (
-                <Failure key={failure.task.id} failure={failure} go={go} />
+                <Failure
+                  key={failure.task.id}
+                  failure={failure}
+                  go={go}
+                  onSeen={() => {
+                    void markFailureSeen(failure.task.id).then(
+                      refresh,
+                      refresh,
+                    );
+                  }}
+                />
               ))}
               {brief.held.map((task) => (
                 <Held key={task.id} task={task} go={go} />

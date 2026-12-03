@@ -125,6 +125,11 @@ export function markNoticeSeen(noticeId: string): Promise<{ id: string }> {
   return post<{ id: string }>(`/brief/notices/${noticeId}/seen`, {});
 }
 
+/** Stops Home showing a task's failure; the task itself is untouched. */
+export function markFailureSeen(taskId: string): Promise<{ id: string }> {
+  return post<{ id: string }>(`/brief/failures/${taskId}/seen`, {});
+}
+
 /** The daemon's VAPID public key (base64url), which a browser subscribes with. */
 export function getPushKey(): Promise<string> {
   return request<{ public_key: string }>("/push/key").then((k) => k.public_key);

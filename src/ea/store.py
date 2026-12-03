@@ -650,6 +650,14 @@ class Store:
         with self._engine.connect() as conn:
             return conn.execute(stmt).scalar()
 
+    def set_setting(self, key: str, value: str) -> None:
+        """Keep `value` under `key`, replacing any."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.text("INSERT OR REPLACE INTO settings (key, value) VALUES (:k, :v)"),
+                {"k": key, "v": value},
+            )
+
     def set_setting_once(self, key: str, value: str) -> str:
         """Keep `value` under `key` unless one is kept; return what is kept."""
         with self._engine.begin() as conn:

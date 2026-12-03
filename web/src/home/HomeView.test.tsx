@@ -171,6 +171,7 @@ test("a failed run is a card naming what failed, with a way to its thread", asyn
             status: "blocked",
             thread_id: "t7",
           }),
+          run_id: "r1",
           outcome: "cap_turns",
           what: "the run hit its turn cap",
           at: "2026-01-01T09:30:00+00:00",
@@ -198,6 +199,7 @@ test("a failure with no thread offers only the ledger", async () => {
       failures: [
         {
           task: task({ id: "f1", status: "blocked", thread_id: null }),
+          run_id: "r1",
           outcome: "error",
           what: "the run ended in error",
           at: "2026-01-01T09:30:00+00:00",
@@ -368,4 +370,34 @@ test("an ask filed with no thread is answered in place on its card", async () =>
       { decision: "approved", edited_payload: null, via: "pwa" },
     ]);
   });
+});
+
+test("a failure card goes once marked Got it, without touching the task", async () => {
+  const failed = {
+    task: task({ id: "f1", name: "Read the papers", status: "blocked" }),
+    run_id: "r1",
+    outcome: "error",
+    what: "the run ended in error",
+    at: "2026-01-01T09:30:00+00:00",
+  };
+  briefIs(brief({ failures: [failed] }));
+  const seen: string[] = [];
+  server.use(
+    http.post("*/brief/failures/f1/seen", () => {
+      seen.push("f1");
+      briefIs(brief());
+      return HttpResponse.json({ id: "f1" });
+    }),
+  );
+  render(<App />);
+  const card = await within(
+    await screen.findByRole("region", { name: "Needs you" }),
+  ).findByRole("article", { name: /Read the papers/ });
+
+  await userEvent.click(within(card).getByRole("button", { name: "Got it" }));
+
+  await waitFor(() => {
+    expect(screen.queryByText("the run ended in error")).toBeNull();
+  });
+  expect(seen).toEqual(["f1"]);
 });

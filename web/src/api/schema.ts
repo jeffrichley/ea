@@ -282,6 +282,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brief/failures/{task_id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Failure Seen
+         * @description Stop showing a task's failure on Home; the task itself is untouched.
+         */
+        post: operations["failure_seen_brief_failures__task_id__seen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brief/notices/{notice_id}/seen": {
         parameters: {
             query?: never;
@@ -746,6 +766,8 @@ export interface components {
             at: string;
             /** Outcome */
             outcome: string;
+            /** Run Id */
+            run_id: string;
             task: components["schemas"]["TaskOut"];
             /** What */
             what: string;
@@ -972,7 +994,7 @@ export interface components {
         };
         /**
          * Seen
-         * @description A notice marked seen.
+         * @description A notice or a failure marked seen: the id of what was.
          */
         Seen: {
             /** Id */
@@ -1734,6 +1756,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BriefOut"];
+                };
+            };
+        };
+    };
+    failure_seen_brief_failures__task_id__seen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Seen"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

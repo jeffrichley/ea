@@ -164,6 +164,24 @@ def test_a_failed_task_leaves_the_brief_once_it_is_cancelled(daemon):
     assert brief(daemon)["failures"] == []
 
 
+def test_a_dismissed_failure_leaves_the_brief_and_the_task_is_untouched(daemon):
+    task = agent_task(daemon)
+    fail(daemon, task)
+
+    response = daemon.client.post(f"/brief/failures/{task.id}/seen")
+
+    assert response.status_code == 200
+    assert brief(daemon)["failures"] == []
+    assert daemon.ledger.require(task.id).status == "blocked"
+    assert daemon.ledger.require(task.id).block_reason is not None
+
+
+def test_dismissing_a_task_that_has_not_failed_is_refused(daemon):
+    task = agent_task(daemon)
+
+    assert daemon.client.post(f"/brief/failures/{task.id}/seen").status_code == 404
+
+
 def test_an_unthreaded_notice_needs_the_principal_until_seen(daemon):
     notice = daemon.ledger.add_notice("assistant", "The lease expired", urgent=True)
 
