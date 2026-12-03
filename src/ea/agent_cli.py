@@ -115,7 +115,11 @@ def post_message(text: str = typer.Argument(..., help="The message.")) -> None:
 @post_app.command("progress")
 def post_progress(
     text: str = typer.Argument(..., help="What is happening."),
-    task: str = typer.Option(..., "--task", help="The task this progress is for."),
+    task: str | None = typer.Option(
+        None,
+        "--task",
+        help="The task this is for; a worker session defaults to its own.",
+    ),
     state: str = typer.Option("running", "--state", help="running, done or failed."),
 ) -> None:
     """Post or update progress for a task; done or failed settles it."""

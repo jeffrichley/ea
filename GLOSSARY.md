@@ -104,6 +104,14 @@ _Avoid_: Memory file, vault, knowledge base
 The install's one list of tasks, handed between agents and between the principal and agents, shown on the dashboard.
 _Avoid_: Queue, inbox, to-do list
 
+**Task**:
+One entry on the **Ledger**: it has a name, a kind, an assignee (an agent or the principal), a requester, blocked-by edges to other tasks, and, once closed, a result **Gist**. A task closes as done or cancelled and never reopens: a redo is a new task. A task for an agent starts that agent's **Worker session** once nothing blocks it.
+_Avoid_: Job, ticket, to-do
+
+**Notice**:
+What the daemon tells an agent, to reach it at its next turn without waking it (a run failed, a task was blocked). Not an **Event**, which is an item in a thread; a failure produces both.
+_Avoid_: Alert, notification
+
 **Gist**:
 The required one-line summary carried by every write and every task result, enough to tell what something is without opening it; the detail sits behind references.
 _Avoid_: Summary, abstract, TL;DR
