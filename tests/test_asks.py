@@ -10,7 +10,7 @@ import json
 import pytest
 
 from ea.launcher import FakeLauncher, TextDelta
-from helpers import wait_for
+from helpers import make_session, wait_for
 
 APPROVE = (
     "ask",
@@ -39,11 +39,6 @@ CHOOSE = (
     "1",
     "--something-else",
 )
-
-
-def make_session(daemon, agent="assistant", holder="assistant"):
-    thread = daemon.store.create_thread("a topic", holder)
-    return daemon.tokens.issue(agent, thread.id), thread
 
 
 def thread_items(daemon, thread, type_):

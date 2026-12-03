@@ -35,6 +35,12 @@ os.environ["COLUMNS"] = "100"
 
 
 @pytest.fixture
+def anyio_backend():
+    """Async tests run on asyncio only."""
+    return "asyncio"
+
+
+@pytest.fixture
 def ea_home(tmp_path, monkeypatch):
     """A temp install directory, named to `ea` by EA_HOME."""
     home = tmp_path / "ea-home"

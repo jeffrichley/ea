@@ -17,11 +17,6 @@ from ea.ledger import (
 pytestmark = pytest.mark.anyio
 
 
-@pytest.fixture
-def anyio_backend():
-    return "asyncio"
-
-
 def new(bench, name="report", assignee="researcher", **kw):
     thread = bench.store.create_thread("t", "assistant")
     kw.setdefault("thread_id", thread.id)

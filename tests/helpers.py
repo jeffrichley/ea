@@ -11,7 +11,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from ea.launcher import TextDelta
+from ea.launcher import StartRequest, TextDelta
 
 
 def fixed_clock():
@@ -125,3 +125,26 @@ async def until(predicate, timeout=5.0):
     while not predicate():
         assert time.monotonic() < deadline, "condition never held"
         await asyncio.sleep(0.01)
+
+
+def make_session(daemon, agent="assistant", holder="assistant"):
+    """A thread held by `holder`, and the session token `agent` runs with in it."""
+    thread = daemon.store.create_thread("a topic", holder)
+    return daemon.tokens.issue(agent, thread.id), thread
+
+
+def request_to(tmp_path, **kwargs):
+    """A request run in a home that exists, as `ea setup` leaves it."""
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    return StartRequest(agent="assistant", home=home, prompt="hi", **kwargs)
+
+
+async def drain(stream):
+    """Every event of a launcher stream."""
+    return [event async for event in stream]
+
+
+async def collect(launcher, request):
+    """Every event of a launcher's run of `request`."""
+    return await drain(launcher.start(request))

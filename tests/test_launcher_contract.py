@@ -16,19 +16,14 @@ from ea.launcher import (
     RateLimit,
     Result,
     SessionStarted,
-    StartRequest,
     TextDelta,
     ToolUse,
     WarmRequest,
 )
 from ea.sdk_launcher import SdkLauncher
+from helpers import collect, drain, request_to
 
 pytestmark = pytest.mark.anyio
-
-
-@pytest.fixture
-def anyio_backend():
-    return "asyncio"
 
 
 FAKE_SCRIPTS = {
@@ -56,17 +51,6 @@ class Backend:
 @pytest.fixture(params=["fake", "sdk"])
 def backend(request, replay, monkeypatch):
     return Backend(request.param, replay, monkeypatch)
-
-
-def request_to(tmp_path, **kwargs):
-    """A request run in a home that exists, as `ea setup` leaves it."""
-    home = tmp_path / "home"
-    home.mkdir(exist_ok=True)
-    return StartRequest(agent="assistant", home=home, prompt="hi", **kwargs)
-
-
-async def collect(launcher, request):
-    return [event async for event in launcher.start(request)]
 
 
 async def test_a_reply_streams_its_text_and_ends_in_a_result(backend, tmp_path):
@@ -153,7 +137,7 @@ async def test_stop_interrupts_a_hung_session_into_an_error_result(backend, tmp_
     first = await asyncio.wait_for(anext(stream), timeout=30)
     assert first is not None
     await launcher.stop("sess-1")
-    rest = await asyncio.wait_for(_drain(stream), timeout=30)
+    rest = await asyncio.wait_for(drain(stream), timeout=30)
     assert isinstance(rest[-1], Result)
     assert rest[-1].is_error
 
@@ -162,7 +146,3 @@ async def test_compact_completes_for_a_session_that_ran(backend, tmp_path):
     launcher = backend.launcher("reply")
     events = await collect(launcher, request_to(tmp_path))
     await asyncio.wait_for(launcher.compact(events[-1].session_id), timeout=30)
-
-
-async def _drain(stream):
-    return [event async for event in stream]

@@ -3,16 +3,11 @@ import json
 import pytest
 
 from ea.launcher import FakeLauncher, TextDelta
-from helpers import run_ea
+from helpers import make_session, run_ea
 
 
 def items(daemon, thread):
     return daemon.store.list_items(thread.id)
-
-
-def make_session(daemon, agent="assistant", holder="assistant"):
-    thread = daemon.store.create_thread("a topic", holder)
-    return daemon.tokens.issue(agent, thread.id), thread
 
 
 def test_the_holder_posts_a_message_that_lands_in_its_thread(daemon, agent_cli):

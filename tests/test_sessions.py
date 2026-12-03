@@ -9,11 +9,6 @@ from helpers import Gate, until
 pytestmark = pytest.mark.anyio
 
 
-@pytest.fixture
-def anyio_backend():
-    return "asyncio"
-
-
 def new_thread(managed, holder="assistant"):
     return managed.store.create_thread("topic", holder=holder).id
 

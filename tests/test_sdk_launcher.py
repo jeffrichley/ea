@@ -11,24 +11,9 @@ from conftest import CASSETTES
 from ea.home import EaHome
 from ea.launcher import Attachment, Caps, RateLimit, Result, StartRequest, TextDelta
 from ea.sdk_launcher import SdkLauncher
+from helpers import collect, request_to
 
 pytestmark = pytest.mark.anyio
-
-
-@pytest.fixture
-def anyio_backend():
-    return "asyncio"
-
-
-def request_to(tmp_path, **kwargs):
-    """A request run in a home that exists, as `ea setup` leaves it."""
-    home = tmp_path / "home"
-    home.mkdir(exist_ok=True)
-    return StartRequest(agent="assistant", home=home, prompt="hi", **kwargs)
-
-
-async def run(launcher, request):
-    return [event async for event in launcher.start(request)]
 
 
 def argv_of(replay):
@@ -47,7 +32,7 @@ def option(argv, name):
 
 async def test_the_result_carries_usage_and_cost(replay, monkeypatch, tmp_path):
     replay.play(monkeypatch, "reply")
-    events = await run(SdkLauncher(cli_path=replay.cli_path), request_to(tmp_path))
+    events = await collect(SdkLauncher(cli_path=replay.cli_path), request_to(tmp_path))
     result = events[-1]
     assert result.usage.input_tokens > 0
     assert result.usage.output_tokens > 0
@@ -58,7 +43,7 @@ async def test_a_rate_limit_event_carries_when_the_limit_resets(
     replay, monkeypatch, tmp_path
 ):
     replay.play(monkeypatch, "rate_limit")
-    events = await run(SdkLauncher(cli_path=replay.cli_path), request_to(tmp_path))
+    events = await collect(SdkLauncher(cli_path=replay.cli_path), request_to(tmp_path))
     (limit,) = [e for e in events if isinstance(e, RateLimit)]
     assert limit.resets_at.startswith("2026-")
     assert limit.window == "seven_day"
@@ -75,7 +60,7 @@ async def test_a_reply_with_no_streamed_deltas_is_taken_from_the_whole_message(
     cassette = tmp_path / "whole.jsonl"
     cassette.write_text("\n".join(lines) + "\n")
     monkeypatch.setenv("EA_CASSETTE", str(cassette))
-    events = await run(SdkLauncher(cli_path=replay.cli_path), request_to(tmp_path))
+    events = await collect(SdkLauncher(cli_path=replay.cli_path), request_to(tmp_path))
     assert [e.text for e in events if isinstance(e, TextDelta)] == ["pong"]
 
 
@@ -85,7 +70,7 @@ async def test_claude_dying_without_a_result_still_ends_in_an_error_result(
     cassette = tmp_path / "dies.jsonl"
     cassette.write_text(json.dumps({"replay": "exit", "code": 1}) + "\n")
     monkeypatch.setenv("EA_CASSETTE", str(cassette))
-    events = await run(SdkLauncher(cli_path=replay.cli_path), request_to(tmp_path))
+    events = await collect(SdkLauncher(cli_path=replay.cli_path), request_to(tmp_path))
     assert isinstance(events[-1], Result)
     assert events[-1].is_error
 
@@ -95,7 +80,7 @@ async def test_a_missing_home_ends_in_an_error_and_is_not_created(
 ):
     replay.play(monkeypatch, "reply")
     request = StartRequest(agent="assistant", home=tmp_path / "home", prompt="hi")
-    events = await run(SdkLauncher(cli_path=replay.cli_path), request)
+    events = await collect(SdkLauncher(cli_path=replay.cli_path), request)
     assert events[-1].is_error
     assert not request.home.exists()
     assert replay.calls() == []
@@ -104,34 +89,34 @@ async def test_a_missing_home_ends_in_an_error_and_is_not_created(
 async def test_a_turn_resumes_the_session_id_it_is_given(replay, monkeypatch, tmp_path):
     replay.play(monkeypatch, "reply")
     request = request_to(tmp_path, resume_id="abc-123")
-    await run(SdkLauncher(cli_path=replay.cli_path), request)
+    await collect(SdkLauncher(cli_path=replay.cli_path), request)
     assert option(argv_of(replay), "resume") == "abc-123"
 
 
 async def test_no_prompt_waits_for_a_hand_to_accept_it(replay, monkeypatch, tmp_path):
     replay.play(monkeypatch, "reply")
-    await run(SdkLauncher(cli_path=replay.cli_path), request_to(tmp_path))
+    await collect(SdkLauncher(cli_path=replay.cli_path), request_to(tmp_path))
     assert option(argv_of(replay), "permission-mode") == "bypassPermissions"
 
 
 async def test_the_turn_cap_is_passed_to_claude(replay, monkeypatch, tmp_path):
     replay.play(monkeypatch, "reply")
     request = request_to(tmp_path, caps=Caps(max_turns=7))
-    await run(SdkLauncher(cli_path=replay.cli_path), request)
+    await collect(SdkLauncher(cli_path=replay.cli_path), request)
     assert option(argv_of(replay), "max-turns") == "7"
 
 
 async def test_the_agents_model_setting_picks_its_model(replay, monkeypatch, tmp_path):
     replay.play(monkeypatch, "reply")
     launcher = SdkLauncher(models={"assistant": "sonnet"}, cli_path=replay.cli_path)
-    await run(launcher, request_to(tmp_path))
+    await collect(launcher, request_to(tmp_path))
     assert option(argv_of(replay), "model") == "sonnet"
 
 
 async def test_a_jobs_model_overrides_the_agents_setting(replay, monkeypatch, tmp_path):
     replay.play(monkeypatch, "reply")
     launcher = SdkLauncher(models={"assistant": "sonnet"}, cli_path=replay.cli_path)
-    await run(launcher, request_to(tmp_path, model="haiku"))
+    await collect(launcher, request_to(tmp_path, model="haiku"))
     assert option(argv_of(replay), "model") == "haiku"
 
 
@@ -140,7 +125,7 @@ async def test_an_agent_with_no_setting_runs_on_claudes_default(
 ):
     replay.play(monkeypatch, "reply")
     launcher = SdkLauncher(models={"other": "sonnet"}, cli_path=replay.cli_path)
-    await run(launcher, request_to(tmp_path))
+    await collect(launcher, request_to(tmp_path))
     assert option(argv_of(replay), "model") is None
 
 
@@ -149,7 +134,7 @@ async def test_compacting_runs_the_compact_command_on_the_session(
 ):
     replay.play(monkeypatch, "reply")
     launcher = SdkLauncher(cli_path=replay.cli_path)
-    events = await run(launcher, request_to(tmp_path))
+    events = await collect(launcher, request_to(tmp_path))
     await launcher.compact(events[-1].session_id)
     calls = replay.calls()
     assert calls[-1] == {"prompt": "/compact"}
@@ -168,7 +153,7 @@ async def test_the_requests_env_reaches_the_claude_process(
 ):
     replay.play(monkeypatch, "reply")
     request = request_to(tmp_path, env={"EA_TOKEN": "tok", "EA_URL": "http://x"})
-    await run(SdkLauncher(cli_path=replay.cli_path), request)
+    await collect(SdkLauncher(cli_path=replay.cli_path), request)
     assert replay.calls()[0]["env"] == {"EA_TOKEN": "tok", "EA_URL": "http://x"}
 
 
@@ -207,7 +192,7 @@ async def test_an_image_is_sent_to_the_session_as_image_input(
     replay.play(monkeypatch, "image")
     photo = attached(tmp_path, "photo.jpg", "image/jpeg", b"jpeg-bytes")
     request = request_to(tmp_path, attachments=[photo])
-    events = await run(SdkLauncher(cli_path=replay.cli_path), request)
+    events = await collect(SdkLauncher(cli_path=replay.cli_path), request)
 
     blocks = prompt_blocks(replay)
     (image,) = [b for b in blocks if b["type"] == "image"]
@@ -226,7 +211,7 @@ async def test_another_file_is_given_to_the_session_by_path(
     replay.play(monkeypatch, "reply")
     notes = attached(tmp_path, "notes.txt", "text/plain", b"remember")
     request = request_to(tmp_path, attachments=[notes])
-    await run(SdkLauncher(cli_path=replay.cli_path), request)
+    await collect(SdkLauncher(cli_path=replay.cli_path), request)
 
     blocks = prompt_blocks(replay)
     assert [b["type"] for b in blocks] == ["text", "text"]
@@ -244,7 +229,7 @@ async def test_attachments_with_no_words_still_start_a_turn(
         prompt="",
         attachments=[photo],
     )
-    events = await run(SdkLauncher(cli_path=replay.cli_path), request)
+    events = await collect(SdkLauncher(cli_path=replay.cli_path), request)
 
     assert not events[-1].is_error
     assert any(b["type"] == "image" for b in prompt_blocks(replay))
@@ -255,5 +240,5 @@ async def test_a_turn_without_attachments_sends_its_prompt_as_plain_text(
     replay, monkeypatch, tmp_path
 ):
     replay.play(monkeypatch, "reply")
-    await run(SdkLauncher(cli_path=replay.cli_path), request_to(tmp_path))
+    await collect(SdkLauncher(cli_path=replay.cli_path), request_to(tmp_path))
     assert prompt_blocks(replay) == "hi"

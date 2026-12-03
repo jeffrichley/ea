@@ -15,11 +15,6 @@ pytestmark = pytest.mark.anyio
 HOUR = 3600
 
 
-@pytest.fixture
-def anyio_backend():
-    return "asyncio"
-
-
 def reset_in(seconds):
     """The reset time `seconds` after the start of every test's manual clock."""
     return ManualClock().at(seconds).isoformat()
