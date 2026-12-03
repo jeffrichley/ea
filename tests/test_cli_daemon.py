@@ -7,6 +7,8 @@ import sqlalchemy as sa
 from ea.store import migrate
 from helpers import free_port, sse_events
 
+pytestmark = pytest.mark.usefixtures("set_up")
+
 
 def status(cli):
     result = cli("status", "--json")
@@ -95,3 +97,13 @@ def test_the_cli_refuses_a_store_that_does_not_match_and_names_ea_start(
 
     assert result.exit_code == 4
     assert "ea start" in result.output
+
+
+def test_start_without_setup_refuses_naming_ea_setup(cli, tmp_path, monkeypatch):
+    monkeypatch.setenv("EA_DIR", str(tmp_path / "no-homes-here"))
+
+    result = cli("start", "--port", str(free_port()), "--launcher", "fake")
+
+    assert result.exit_code == 5
+    assert "ea setup" in result.output
+    assert status(cli)[0].exit_code == 3  # and nothing was started

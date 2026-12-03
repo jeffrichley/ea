@@ -15,11 +15,13 @@ from typer.testing import CliRunner
 
 from ea.cli import app
 from ea.daemon import create_app
+from ea.home import EaHome
 from ea.launcher import FakeLauncher
 from ea.ledger import Ledger
 from ea.limits import UsageLimits
 from ea.push import FakePushSender, PushMessage
 from ea.sessions import SessionManager
+from ea.setup import create_homes
 from ea.store import Store, migrate
 from ea.tokens import TokenRegistry
 from ea.workers import WorkerManager
@@ -47,6 +49,12 @@ def ea_home(tmp_path, monkeypatch):
     monkeypatch.setenv("EA_HOME", str(home))
     monkeypatch.setenv("EA_DIR", str(tmp_path / "ea-files"))
     return home
+
+
+@pytest.fixture
+def set_up(ea_home):
+    """The install's homes in place, as `ea setup` leaves them (no daemon, no claude)."""
+    create_homes(EaHome.from_env().files)
 
 
 @pytest.fixture

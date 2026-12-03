@@ -1,7 +1,8 @@
 """The `ea` command line, always run as `uv run ea <cmd>`.
 
 Exit codes: 0 done, 1 failed, 3 the daemon is not running (`status`), 4 the store does
-not match this version of ea (names `ea start`, which migrates it).
+not match this version of ea (names `ea start`, which migrates it), 5 `ea start` without
+`ea setup` having made the homes (names `ea setup`).
 """
 
 import json
@@ -17,12 +18,13 @@ import typer
 from ea.agent_cli import hook_app, post_app, thread_app, whoami
 from ea.ask_cli import ask_app
 from ea.home import DaemonState, EaHome
-from ea.setup import SetupError, create_homes, require_claude
+from ea.setup import ASSISTANT, SetupError, create_homes, require_claude
 from ea.store import schema_state
 from ea.task_cli import task_app
 
 EXIT_STOPPED = 3
 EXIT_STORE_MISMATCH = 4
+EXIT_NOT_SET_UP = 5
 DEFAULT_PORT = 8787
 START_TIMEOUT = 20.0
 STOP_TIMEOUT = 10.0
@@ -112,7 +114,15 @@ def start(
     ),
 ) -> None:
     """Start the daemon in the background, migrating the store."""
-    _start_daemon(EaHome.from_env(), host, port, launcher)
+    home = EaHome.from_env()
+    if not (home.agents / ASSISTANT).is_dir():
+        typer.echo(
+            f"ea is not set up: no Assistant home at {home.agents / ASSISTANT}: "
+            "run `ea setup`",
+            err=True,
+        )
+        raise typer.Exit(EXIT_NOT_SET_UP)
+    _start_daemon(home, host, port, launcher)
 
 
 @app.command()
