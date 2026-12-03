@@ -40,8 +40,20 @@ _Avoid_: Chat, conversation, channel
 The one agent answering in a **Thread** right now. The principal or the holder can hand the thread to another agent, who takes it over from a short brief.
 _Avoid_: Owner, assignee
 
+**Mention**:
+A question put to another agent inside a **Thread** without handing the thread over, by the principal or the **Holder**. It always gets an answer back in that thread: inline, or as the result of a **Child thread**.
+_Avoid_: Ping, tag
+
+**Child thread**:
+A **Thread** opened from another (its parent) for one part of the parent's work, which reports its result back into the parent when done.
+_Avoid_: Sub-thread, subtask
+
+**Split**:
+A **Thread** opened from another to take the conversation in a new direction; linked both ways, it owes nothing back.
+_Avoid_: Fork, branch
+
 **Chat session**:
-The session an agent runs while it is the **Holder** of a **Thread**.
+The session an agent runs while it is the **Holder** of a **Thread**; each thread its holder holds has its own.
 _Avoid_: Main session, live session
 
 **Worker session**:
