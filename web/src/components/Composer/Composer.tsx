@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../Icon/Icon";
 import styles from "./Composer.module.css";
 
@@ -28,8 +28,9 @@ export interface ComposerProps {
 }
 
 /**
- * Where you write to the team: Home's ask bar and a thread's composer. On a narrow
- * column only Send stays; attach and talk give it the room.
+ * Where you write to the team: Home's ask bar and a thread's composer. The text box
+ * grows as lines wrap, up to a few lines, then scrolls. On a narrow column only Send
+ * stays; attach and talk give it the room.
  */
 export function Composer({
   label,
@@ -43,6 +44,14 @@ export function Composer({
 }: ComposerProps) {
   const [text, setText] = useState("");
   const picker = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  // Grow with the text as lines wrap; the stylesheet's max-height caps it, then it scrolls.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el === null) return;
+    el.style.height = "auto";
+    el.style.height = `${String(el.scrollHeight)}px`;
+  }, [text]);
   const uploading = attachments.some((a) => a.state === "uploading");
   const ready = attachments.some((a) => a.state === "ready");
   return (
@@ -83,14 +92,23 @@ export function Composer({
       )}
       <div className={styles.bar}>
         {to !== undefined && <span className={styles.to}>@{to}</span>}
-        <input
+        <textarea
+          ref={box}
           className={styles.input}
           aria-label={label}
           placeholder={placeholder}
           autoComplete="off"
+          rows={1}
           value={text}
           onChange={(event) => {
             setText(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            // Enter sends; Shift+Enter starts a new line; Enter that ends an IME word does neither.
+            if (event.key !== "Enter" || event.shiftKey) return;
+            if (event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
           }}
         />
         {onAttach !== undefined && (

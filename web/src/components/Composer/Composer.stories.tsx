@@ -120,3 +120,32 @@ export const Talks = meta.story({
     await expect(args.onVoice).toHaveBeenCalledOnce();
   },
 });
+
+export const GrowsAsLinesWrapThenScrolls = meta.story({
+  tags: ["!dev"],
+  play: async ({ canvas, userEvent }) => {
+    const box = canvas.getByRole("textbox", { name: "Message" });
+    const oneLine = box.getBoundingClientRect().height;
+
+    await userEvent.type(box, "word ".repeat(40));
+    const wrapped = box.getBoundingClientRect().height;
+    await expect(wrapped).toBeGreaterThan(oneLine * 1.5);
+
+    await userEvent.type(box, "word ".repeat(400));
+    const capped = box.getBoundingClientRect().height;
+    await expect(capped).toBeLessThan(oneLine * 7);
+    await expect(box.scrollHeight).toBeGreaterThan(box.clientHeight);
+
+    await userEvent.clear(box);
+    await expect(box.getBoundingClientRect().height).toBe(oneLine);
+  },
+});
+
+export const ShiftEnterStartsANewLine = meta.story({
+  tags: ["!dev"],
+  play: async ({ args, canvas, userEvent }) => {
+    const box = canvas.getByRole("textbox", { name: "Message" });
+    await userEvent.type(box, "first{Shift>}{Enter}{/Shift}second{Enter}");
+    await expect(args.onSend).toHaveBeenCalledWith("first\nsecond");
+  },
+});

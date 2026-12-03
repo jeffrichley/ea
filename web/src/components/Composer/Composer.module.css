@@ -4,7 +4,7 @@
 
 .bar {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
   border: 1px solid var(--color-line-strong);
@@ -32,15 +32,26 @@
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   white-space: nowrap;
+  /* Centred on the bottom line, beside the buttons, however tall the text grows. */
+  margin-block-end: calc((var(--control-lg) - 1lh) / 2 - var(--space-1h));
 }
 
+/* One line tall, centred like the buttons; grows to eight lines, then scrolls. */
 .input {
   flex: 1;
-  height: var(--control-lg);
+  box-sizing: border-box;
+  max-height: calc(8lh + var(--control-lg) - 1lh);
+  padding-block: calc((var(--control-lg) - 1lh) / 2);
+  padding-inline: 0;
+  overflow-y: auto;
   border: 0;
   outline: 0;
   background: none;
+  color: inherit;
+  font: inherit;
   font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  resize: none;
 }
 
 .input::placeholder {
