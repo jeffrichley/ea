@@ -16,6 +16,7 @@ import typer
 
 from ea.agent_cli import post_app, thread_app, whoami
 from ea.home import DaemonState, EaHome
+from ea.setup import SetupError, create_homes, require_claude
 from ea.store import schema_state
 
 EXIT_STOPPED = 3
@@ -55,16 +56,8 @@ def _healthy(state: DaemonState) -> bool:
         return False
 
 
-@app.command()
-def start(
-    port: int = typer.Option(DEFAULT_PORT, help="Port the daemon serves on."),
-    host: str = typer.Option("127.0.0.1", help="Address the daemon binds."),
-    launcher: str = typer.Option(
-        "sdk", help="Session launcher the daemon uses: sdk (real Claude) or fake."
-    ),
-) -> None:
-    """Start the daemon in the background, migrating the store."""
-    home = EaHome.from_env()
+def _start_daemon(home: EaHome, host: str, port: int, launcher: str) -> None:
+    """Start the daemon in the background, migrating the store; exit 1 if it fails."""
     running = home.running()
     if running is not None:
         typer.echo(f"already running: pid {running.pid} at {running.url}")
@@ -78,6 +71,8 @@ def start(
                 "ea.daemon",
                 "--home",
                 str(home.root),
+                "--files",
+                str(home.files),
                 "--host",
                 host,
                 "--port",
@@ -101,6 +96,46 @@ def start(
         time.sleep(0.1)
     typer.echo(f"the daemon did not come up: see {home.log_file}", err=True)
     raise typer.Exit(1)
+
+
+@app.command()
+def start(
+    port: int = typer.Option(DEFAULT_PORT, help="Port the daemon serves on."),
+    host: str = typer.Option("127.0.0.1", help="Address the daemon binds."),
+    launcher: str = typer.Option(
+        "sdk", help="Session launcher the daemon uses: sdk (real Claude) or fake."
+    ),
+) -> None:
+    """Start the daemon in the background, migrating the store."""
+    _start_daemon(EaHome.from_env(), host, port, launcher)
+
+
+@app.command()
+def setup(
+    port: int = typer.Option(DEFAULT_PORT, help="Port the daemon serves on."),
+    host: str = typer.Option("127.0.0.1", help="Address the daemon binds."),
+    launcher: str = typer.Option(
+        "sdk", help="Session launcher the daemon uses: sdk (real Claude) or fake."
+    ),
+) -> None:
+    """Check Claude Code, create the homes and stores, start the daemon, print the URL.
+
+    Safe to run again: what exists is kept.
+    """
+    home = EaHome.from_env()
+    try:
+        version = require_claude()
+        typer.echo(f"ok: claude {version} is installed and logged in")
+        made = create_homes(home.files)
+    except SetupError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    typer.echo(f"homes: {home.files} ({len(made)} created)")
+    typer.echo(f"stores: {home.root}")
+    _start_daemon(home, host, port, launcher)
+    state = home.running()
+    if state is not None:
+        typer.echo(f"open ea at {state.url}")
 
 
 @app.command()

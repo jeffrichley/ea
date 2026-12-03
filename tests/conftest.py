@@ -33,7 +33,37 @@ def ea_home(tmp_path, monkeypatch):
     """A temp install directory, named to `ea` by EA_HOME."""
     home = tmp_path / "ea-home"
     monkeypatch.setenv("EA_HOME", str(home))
+    monkeypatch.setenv("EA_DIR", str(tmp_path / "ea-files"))
     return home
+
+
+@pytest.fixture
+def fake_claude(tmp_path, monkeypatch):
+    """A `claude` stand-in for `ea setup`, named by EA_CLAUDE; no real login needed.
+
+    `fake_claude(version="2.1.335", logged_in=True)` reconfigures it; a version of None
+    makes `claude` absent.
+    """
+    script = tmp_path / "fake-claude"
+
+    def configure(version: str | None = "2.1.335", logged_in: bool = True) -> Path:
+        if version is None:
+            monkeypatch.setenv("EA_CLAUDE", str(tmp_path / "no-such-claude"))
+            return script
+        status = json.dumps({"loggedIn": logged_in})
+        script.write_text(
+            "#!/bin/sh\n"
+            f'if [ "$1" = "--version" ]; then echo "{version} (Claude Code)"; exit 0; fi\n'
+            f'if [ "$1" = "auth" ]; then echo \'{status}\'; '
+            f"exit {0 if logged_in else 1}; fi\n"
+            "exit 2\n"
+        )
+        script.chmod(0o755)
+        monkeypatch.setenv("EA_CLAUDE", str(script))
+        return script
+
+    configure()
+    return configure
 
 
 @pytest.fixture

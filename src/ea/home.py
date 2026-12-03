@@ -3,6 +3,7 @@
 import contextlib
 import json
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,17 +35,34 @@ def process_alive(pid: int) -> bool:
     return True
 
 
+def default_data_dir() -> Path:
+    """The OS's per-user data directory for ea, on native disk (also under WSL)."""
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "ea"
+    base = os.environ.get("XDG_DATA_HOME")
+    return (Path(base) if base else Path.home() / ".local" / "share") / "ea"
+
+
 class EaHome:
     """The install's directory: the store, the daemon's state file and log, agent homes."""
 
-    def __init__(self, root: Path) -> None:
-        """Use `root` as the install's directory."""
+    def __init__(self, root: Path, files: Path | None = None) -> None:
+        """Use `root` as the data directory and `files` as the homes' directory.
+
+        `root` holds the stores and the daemon's files, on native disk; `files`
+        (`~/ea/` by default) holds what the principal reads and edits: the agents' homes.
+        """
         self.root = root
+        self.files = files if files is not None else Path.home() / "ea"
 
     @classmethod
     def from_env(cls) -> "EaHome":
-        """The directory named by `EA_HOME`, else `~/.ea`."""
-        return cls(Path(os.environ.get("EA_HOME") or Path.home() / ".ea"))
+        """The data dir named by `EA_HOME`, else the OS's; the files dir by `EA_DIR`."""
+        files = os.environ.get("EA_DIR")
+        return cls(
+            Path(os.environ.get("EA_HOME") or default_data_dir()),
+            Path(files) if files else None,
+        )
 
     @property
     def db(self) -> Path:
@@ -63,8 +81,8 @@ class EaHome:
 
     @property
     def agents(self) -> Path:
-        """The directory holding each agent's home."""
-        return self.root / "agents"
+        """The directory holding each agent's home, in the files dir."""
+        return self.files / "agents"
 
     @property
     def settings_file(self) -> Path:

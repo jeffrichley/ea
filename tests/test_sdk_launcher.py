@@ -20,9 +20,10 @@ def anyio_backend():
 
 
 def request_to(tmp_path, **kwargs):
-    return StartRequest(
-        agent="assistant", home=tmp_path / "home", prompt="hi", **kwargs
-    )
+    """A request run in a home that exists, as `ea setup` leaves it."""
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    return StartRequest(agent="assistant", home=home, prompt="hi", **kwargs)
 
 
 async def run(launcher, request):
@@ -87,13 +88,15 @@ async def test_claude_dying_without_a_result_still_ends_in_an_error_result(
     assert events[-1].is_error
 
 
-async def test_the_session_runs_in_the_agents_home_created_if_missing(
+async def test_a_missing_home_ends_in_an_error_and_is_not_created(
     replay, monkeypatch, tmp_path
 ):
     replay.play(monkeypatch, "reply")
-    request = request_to(tmp_path)
-    await run(SdkLauncher(cli_path=replay.cli_path), request)
-    assert request.home.is_dir()
+    request = StartRequest(agent="assistant", home=tmp_path / "home", prompt="hi")
+    events = await run(SdkLauncher(cli_path=replay.cli_path), request)
+    assert events[-1].is_error
+    assert not request.home.exists()
+    assert replay.calls() == []
 
 
 async def test_a_turn_resumes_the_session_id_it_is_given(replay, monkeypatch, tmp_path):
