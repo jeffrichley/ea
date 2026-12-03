@@ -86,13 +86,13 @@ def _item_line(item: dict[str, Any]) -> str:
 
 
 def whoami(as_json: bool = typer.Option(False, "--json", help="Print JSON.")) -> None:
-    """Show which agent, session and thread this is, and what it may do."""
+    """Show which agent and thread this is, its ea token's id, and what it may do."""
     info = call("GET", "/agent/whoami")
     if as_json:
         typer.echo(json.dumps(info))
         return
     typer.echo(
-        f"agent {info['agent']}, session {info['session']}, thread {info['thread']}"
+        f"agent {info['agent']}, ea token {info['token_id']}, thread {info['thread']}"
     )
     typer.echo("may: " + ", ".join(info["may"]))
 

@@ -1497,18 +1497,18 @@
             "title": "May",
             "type": "array"
           },
-          "session": {
-            "title": "Session",
-            "type": "string"
-          },
           "thread": {
             "title": "Thread",
+            "type": "string"
+          },
+          "token_id": {
+            "title": "Token Id",
             "type": "string"
           }
         },
         "required": [
           "agent",
-          "session",
+          "token_id",
           "thread",
           "may"
         ],

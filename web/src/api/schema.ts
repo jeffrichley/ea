@@ -1156,10 +1156,10 @@ export interface components {
             agent: string;
             /** May */
             may: string[];
-            /** Session */
-            session: string;
             /** Thread */
             thread: string;
+            /** Token Id */
+            token_id: string;
         };
         /**
          * NewThread

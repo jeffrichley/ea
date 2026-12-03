@@ -16,7 +16,7 @@ class AgentSession:
     """Who a token speaks for."""
 
     token: str
-    session: str
+    token_id: str  # names the token in logs and `ea whoami`; never the secret
     agent: str
     thread_id: str | None
     task_id: str | None = None
@@ -41,7 +41,7 @@ class TokenRegistry:
         """
         session = AgentSession(
             token=secrets.token_urlsafe(32),
-            session=uuid.uuid4().hex,
+            token_id=uuid.uuid4().hex,
             agent=agent,
             thread_id=thread_id,
             task_id=task_id,
@@ -56,7 +56,7 @@ class TokenRegistry:
         """
         session = AgentSession(
             token=secrets.token_urlsafe(32),
-            session=uuid.uuid4().hex,
+            token_id=uuid.uuid4().hex,
             agent=agent,
             thread_id="",
         )

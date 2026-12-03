@@ -65,7 +65,7 @@ class WhoAmI(BaseModel):
     """Which agent a token speaks for, and what it may do."""
 
     agent: str
-    session: str
+    token_id: str
     thread: str
     may: list[str]
 
@@ -178,7 +178,7 @@ def agent_router(
     def whoami(session: acting) -> WhoAmI:
         return WhoAmI(
             agent=session.agent,
-            session=session.session,
+            token_id=session.token_id,
             thread=session.thread_id or "",
             may=MAY,
         )

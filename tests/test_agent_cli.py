@@ -10,7 +10,7 @@ def session_for(daemon, agent="assistant", holder="assistant"):
     return daemon.tokens.issue(agent, thread.id), thread
 
 
-def test_whoami_shows_agent_session_thread_and_what_it_may_do(daemon, agent_cli):
+def test_whoami_shows_agent_token_thread_and_what_it_may_do(daemon, agent_cli):
     session, thread = session_for(daemon)
 
     result = agent_cli(daemon, session)("whoami", "--json")
@@ -18,7 +18,8 @@ def test_whoami_shows_agent_session_thread_and_what_it_may_do(daemon, agent_cli)
     assert result.exit_code == 0, result.output
     info = json.loads(result.output)
     assert info["agent"] == "assistant"
-    assert info["session"] == session.session
+    assert info["token_id"] == session.token_id
+    assert "session" not in info
     assert info["thread"] == thread.id
     assert {
         "post message",
