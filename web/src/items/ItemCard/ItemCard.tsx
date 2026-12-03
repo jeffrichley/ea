@@ -59,6 +59,21 @@ export function CardNote({ children }: { children: ReactNode }) {
   return <p className={styles.note}>{children}</p>;
 }
 
+/** The agent's own words: why it wants to, what it needs. */
+export function CardQuote({
+  by,
+  children,
+}: {
+  by: string;
+  children: ReactNode;
+}) {
+  return (
+    <blockquote className={styles.quote}>
+      <span className={styles.quoteBy}>{by}:</span> {children}
+    </blockquote>
+  );
+}
+
 /** The row of buttons an open ask ends with. */
 export function CardActions({ children }: { children: ReactNode }) {
   return <div className={styles.actions}>{children}</div>;

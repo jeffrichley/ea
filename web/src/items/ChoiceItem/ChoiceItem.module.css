@@ -1,0 +1,7 @@
+/* A settled choice keeps its options for context, quietly. */
+.settled {
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--color-text-mute);
+  font-size: var(--text-md);
+}

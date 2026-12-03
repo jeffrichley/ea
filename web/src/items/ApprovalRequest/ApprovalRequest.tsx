@@ -8,6 +8,7 @@ import {
   CardActions,
   CardNote,
   CardOutcome,
+  CardQuote,
   ItemCard,
 } from "../ItemCard/ItemCard";
 import { clockTime, dayTime } from "../time";
@@ -132,9 +133,7 @@ export function ApprovalRequest({ item, onAnswer }: ApprovalRequestProps) {
       }
     >
       <CardNote>{waitedBecause(item.waited_because, agent.name)}</CardNote>
-      <blockquote className={styles.why}>
-        <span className={styles.whyBy}>{agent.name}:</span> {item.why}
-      </blockquote>
+      <CardQuote by={agent.name}>{item.why}</CardQuote>
       {editing ? (
         <TextArea
           label="What it sends"

@@ -1,18 +1,3 @@
-.why {
-  margin: 0 0 var(--space-3);
-  padding: var(--space-2h) var(--space-3);
-  border-left: 2px solid var(--color-line-accent);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  background: var(--color-surface-sunken);
-  color: var(--color-text-soft);
-  font-size: var(--text-md);
-}
-
-.whyBy {
-  color: var(--color-text-mute);
-  font-weight: var(--weight-semibold);
-}
-
 .payload {
   margin: 0;
   padding: var(--space-2h) var(--space-3);

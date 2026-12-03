@@ -52,6 +52,21 @@
   font-weight: var(--weight-medium);
 }
 
+.quote {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2h) var(--space-3);
+  border-left: 2px solid var(--color-line-accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--color-surface-sunken);
+  color: var(--color-text-soft);
+  font-size: var(--text-md);
+}
+
+.quoteBy {
+  color: var(--color-text-mute);
+  font-weight: var(--weight-semibold);
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

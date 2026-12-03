@@ -199,7 +199,9 @@ export interface SecretRequestItem extends ItemBase {
   method: { kind: "paste" } | { kind: "connect"; provider: string };
   state: "open" | "supplied" | "declined";
   /** Never the value: it goes straight to the vault (#38, 9). */
-  answer: (Answered & { how: "supplied" | "linked" | "connected" }) | null;
+  answer:
+    | (Answered & { how: "supplied" | "linked" | "connected" | "declined" })
+    | null;
 }
 
 // ---- events, posted by the daemon only ----
