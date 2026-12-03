@@ -274,3 +274,177 @@ test("an item updated in place replaces what was drawn", async () => {
   expect(await screen.findByText("Step two")).toBeVisible();
   expect(screen.queryByText("Step one")).not.toBeInTheDocument();
 });
+
+function daemonSavesAttachments(
+  uploads: { name: string | null; type: string }[],
+) {
+  server.use(
+    http.post("*/threads/t1/attachments", ({ request }) => {
+      const name = new URL(request.url).searchParams.get("name");
+      uploads.push({ name, type: request.headers.get("content-type") ?? "" });
+      return HttpResponse.json(
+        {
+          id: `a${String(uploads.length)}`,
+          name,
+          media_type: request.headers.get("content-type"),
+          size_bytes: 3,
+        },
+        { status: 201 },
+      );
+    }),
+  );
+}
+
+async function openThreadWithComposer() {
+  daemonHas(thread());
+  new FakeStream().serve();
+  openThread("t1");
+  render(<App />);
+  await screen.findByRole("textbox", { name: "Message" });
+}
+
+const photo = () => new File(["abc"], "photo.png", { type: "image/png" });
+
+test("a file picked in the composer is uploaded and listed under it", async () => {
+  await openThreadWithComposer();
+  const uploads: { name: string | null; type: string }[] = [];
+  daemonSavesAttachments(uploads);
+
+  await userEvent.upload(screen.getByLabelText("Files to attach"), photo());
+
+  const attached = await screen.findByRole("list", { name: "Attached" });
+  expect(attached).toHaveTextContent("photo.png");
+  expect(uploads).toEqual([{ name: "photo.png", type: "image/png" }]);
+});
+
+test("a message is sent with the ids of its attachments, even with no words", async () => {
+  await openThreadWithComposer();
+  daemonSavesAttachments([]);
+  const sent: unknown[] = [];
+  server.use(
+    http.post("*/threads/t1/messages", async ({ request }) => {
+      sent.push(await request.json());
+      return HttpResponse.json(item(2), { status: 201 });
+    }),
+  );
+  await userEvent.upload(screen.getByLabelText("Files to attach"), photo());
+  await waitFor(() => {
+    expect(screen.queryByText("Uploading…")).not.toBeInTheDocument();
+  });
+
+  await userEvent.click(
+    within(screen.getByRole("region", { name: "Thread" })).getByRole("button", {
+      name: "Send",
+    }),
+  );
+
+  await waitFor(() => {
+    expect(sent).toEqual([{ text: "", attachments: ["a1"] }]);
+  });
+  expect(
+    screen.queryByRole("list", { name: "Attached" }),
+  ).not.toBeInTheDocument();
+});
+
+test("a message can't be sent while a file is still uploading", async () => {
+  await openThreadWithComposer();
+  server.use(
+    http.post("*/threads/t1/attachments", async () => {
+      await new Promise(() => undefined);
+    }),
+  );
+
+  await userEvent.upload(screen.getByLabelText("Files to attach"), photo());
+
+  expect(await screen.findByText("Uploading…")).toBeVisible();
+  expect(
+    within(screen.getByRole("region", { name: "Thread" })).getByRole("button", {
+      name: "Send",
+    }),
+  ).toBeDisabled();
+});
+
+test("a file taken off the message is not sent with it", async () => {
+  await openThreadWithComposer();
+  daemonSavesAttachments([]);
+  const sent: unknown[] = [];
+  server.use(
+    http.post("*/threads/t1/messages", async ({ request }) => {
+      sent.push(await request.json());
+      return HttpResponse.json(item(2), { status: 201 });
+    }),
+  );
+  await userEvent.upload(screen.getByLabelText("Files to attach"), photo());
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Remove photo.png" }),
+  );
+
+  await userEvent.type(
+    screen.getByRole("textbox", { name: "Message" }),
+    "hi{Enter}",
+  );
+
+  await waitFor(() => {
+    expect(sent).toEqual([{ text: "hi" }]);
+  });
+});
+
+test("a file that fails to upload says so and is left out", async () => {
+  await openThreadWithComposer();
+  server.use(
+    http.post("*/threads/t1/attachments", () =>
+      HttpResponse.json({}, { status: 413 }),
+    ),
+  );
+
+  await userEvent.upload(screen.getByLabelText("Files to attach"), photo());
+
+  expect(await screen.findByText("Didn’t upload")).toBeVisible();
+  const sent: unknown[] = [];
+  server.use(
+    http.post("*/threads/t1/messages", async ({ request }) => {
+      sent.push(await request.json());
+      return HttpResponse.json(item(2), { status: 201 });
+    }),
+  );
+  await userEvent.type(
+    screen.getByRole("textbox", { name: "Message" }),
+    "hi{Enter}",
+  );
+  await waitFor(() => {
+    expect(sent).toEqual([{ text: "hi" }]);
+  });
+});
+
+test("a message's attachments are listed with a link to the file", async () => {
+  daemonHas(thread());
+  const stream = new FakeStream();
+  stream.serve();
+  openThread("t1");
+  render(<App />);
+  await screen.findByRole("log", { name: "Messages" });
+
+  stream.send(
+    "item",
+    item(1, {
+      body: {
+        text: "look",
+        attachments: [
+          {
+            id: "a1",
+            name: "photo.png",
+            media_type: "image/png",
+            size_bytes: 3,
+          },
+        ],
+      },
+    }),
+    1,
+  );
+
+  const link = await screen.findByRole("link", { name: "photo.png" });
+  expect(link).toHaveAttribute(
+    "href",
+    expect.stringContaining("/threads/t1/attachments/a1"),
+  );
+});

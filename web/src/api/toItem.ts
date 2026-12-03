@@ -1,5 +1,10 @@
-import type { EventDetail, Item, UnknownItem } from "../items/types";
-import type { ItemOut } from "./client";
+import type {
+  Attachment,
+  EventDetail,
+  Item,
+  UnknownItem,
+} from "../items/types";
+import { attachmentUrl, type ItemOut } from "./client";
 
 /**
  * The daemon's item, as the item components draw it. A type the daemon posts that
@@ -24,7 +29,7 @@ export function toItem(out: ItemOut, holder: string): Item | UnknownItem {
           ? { kind: "principal" }
           : { kind: "agent", agent_id: out.author },
       markdown: out.body.text,
-      attachments: [],
+      attachments: toAttachments(out),
       refs: [],
     };
   }
@@ -62,4 +67,29 @@ function toEvent(
     return { kind: "run_failed", agent_id: holder, reason: body.reason };
   }
   return null;
+}
+
+function toAttachments(out: ItemOut): Attachment[] {
+  const listed = out.body.attachments;
+  if (!Array.isArray(listed)) return [];
+  return listed.flatMap((entry: unknown) => {
+    const a = entry as Record<string, unknown>;
+    if (
+      typeof a.id !== "string" ||
+      typeof a.name !== "string" ||
+      typeof a.media_type !== "string" ||
+      typeof a.size_bytes !== "number"
+    ) {
+      return [];
+    }
+    return [
+      {
+        id: a.id,
+        name: a.name,
+        media_type: a.media_type,
+        size_bytes: a.size_bytes,
+        url: attachmentUrl(out.thread_id, a.id),
+      },
+    ];
+  });
 }

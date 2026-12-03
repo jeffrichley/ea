@@ -20,10 +20,12 @@ import uvicorn
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from ea.agent_api import agent_router, session_dependency
 from ea.api_common import ItemOut, Text, require_thread
+from ea.attachments import AttachmentStore
+from ea.attachments_api import attachments_router, resolve_attachments
 from ea.home import DaemonState, EaHome
 from ea.launcher import FakeLauncher, Launcher
 from ea.ledger import ASSISTANT, PRINCIPAL, Ledger
@@ -39,7 +41,21 @@ SWEEP_SECONDS = 30
 
 
 class NewMessage(BaseModel):
-    """A message the principal sends."""
+    """A message the principal sends: words, attachments (by id), or both."""
+
+    text: str = ""
+    attachments: list[str] = []
+
+    @model_validator(mode="after")
+    def _not_empty(self) -> "NewMessage":
+        self.text = self.text.strip()
+        if not self.text and not self.attachments:
+            raise ValueError("a message needs text or an attachment")
+        return self
+
+
+class NewThread(BaseModel):
+    """The first message of a new thread."""
 
     text: Text
 
@@ -186,7 +202,8 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoin
     app runs it keeps a spare Assistant warm, sweeps idle sessions and dispatches
     worker sessions. With `web_root`, the PWA's build there is served at `/`, behind
     the API's routes. `dispatch_every` is how often the worker manager looks for tasks
-    that became startable by the clock; None leaves that to the caller.
+    that became startable by the clock; None leaves that to the caller. Attachments are
+    kept in `attachments/` beside the agents' homes.
     """
     broker = Broker()
     tokens = TokenRegistry(base_url)
@@ -213,11 +230,13 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoin
             housekeeping.cancel()
             await asyncio.gather(housekeeping, return_exceptions=True)
 
+    files = AttachmentStore(agents_root.parent / "attachments")
     app = FastAPI(title="ea daemon", version="0.1.0", lifespan=lifespan)
     app.state.tokens = tokens
     app.state.ledger = ledger
     app.state.workers = workers
     app.include_router(agent_router(store, sessions, tokens))
+    app.include_router(attachments_router(store, files))
     app.include_router(task_router(ledger, workers, session_dependency(tokens)))
     app.include_router(principal_router(ledger))
 
@@ -231,17 +250,17 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoin
         return [_thread_out(t, gists.get(t.id)) for t in store.list_threads()]
 
     @app.post("/threads", response_model=ThreadOut, status_code=201)
-    async def create_thread(body: NewMessage) -> ThreadOut:
+    async def create_thread(body: NewThread) -> ThreadOut:
         thread = store.create_thread(body.text.splitlines()[0][:80], holder=ASSISTANT)
         sessions.post(thread.id, PRINCIPAL, body.text)
         return _thread_out(thread)
 
     @app.post("/threads/{thread_id}/messages", response_model=ItemOut, status_code=201)
     async def post_message(thread_id: str, body: NewMessage) -> ItemOut:
-        try:
-            return ItemOut(**item_data(sessions.post(thread_id, PRINCIPAL, body.text)))
-        except KeyError:
-            raise HTTPException(status_code=404, detail="no such thread") from None
+        require_thread(store, thread_id)
+        attached = resolve_attachments(files, thread_id, body.attachments)
+        item = sessions.post(thread_id, PRINCIPAL, body.text, attached)
+        return ItemOut(**item_data(item))
 
     @app.post("/threads/{thread_id}/stop", response_model=Stopped)
     async def stop_thread(thread_id: str) -> Stopped:

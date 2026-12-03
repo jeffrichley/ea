@@ -19,14 +19,16 @@ import asyncio
 import heapq
 import itertools
 from collections import defaultdict
-from collections.abc import Callable, Coroutine, Mapping
+from collections.abc import Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import IntEnum
 from pathlib import Path
 from typing import Any
 
+from ea.attachments import StoredAttachment
 from ea.launcher import (
+    Attachment,
     Launcher,
     Result,
     SessionStarted,
@@ -67,7 +69,9 @@ class _Lane:
 
     thread_id: str
     holder: str
-    queue: list[tuple[int, int, str]] = field(default_factory=list)
+    queue: list[tuple[int, int, str, tuple[Attachment, ...]]] = field(
+        default_factory=list
+    )
     running: bool = False  # a task owns the lane: a turn, or the idle sweep
     in_turn: bool = False
     session_id: str | None = None
@@ -115,23 +119,40 @@ class SessionManager:
         self._slots: defaultdict[str, int] = defaultdict(int)
         self._slot_freed = asyncio.Condition()
 
-    def post(self, thread_id: str, author: str, text: str) -> Item:
-        """Save the principal's message to a thread and queue the holder's turn."""
+    def post(
+        self,
+        thread_id: str,
+        author: str,
+        text: str,
+        attachments: Sequence[StoredAttachment] = (),
+    ) -> Item:
+        """Save the principal's message to a thread and queue the holder's turn.
+
+        The message item records `attachments`; the holder is handed them with `text`.
+        """
         thread = self._store.get_thread(thread_id)
         if thread is None:
             raise KeyError(thread_id)
-        item = self.append(
-            thread_id, "message", make_gist(text), {"text": text}, author
-        )
-        self.enqueue(thread.id, thread.holder, text, Priority.PRINCIPAL)
+        body: dict[str, Any] = {"text": text}
+        if attachments:
+            body["attachments"] = [a.described() for a in attachments]
+        gist = make_gist(text) if text else _attachments_gist(attachments)
+        item = self.append(thread_id, "message", gist, body, author)
+        files = tuple(Attachment(a.name, a.media_type, a.path) for a in attachments)
+        self.enqueue(thread.id, thread.holder, text, Priority.PRINCIPAL, files)
         return item
 
     def enqueue(
-        self, thread_id: str, holder: str, prompt: str, priority: Priority
+        self,
+        thread_id: str,
+        holder: str,
+        prompt: str,
+        priority: Priority,
+        attachments: tuple[Attachment, ...] = (),
     ) -> None:
         """Queue a turn on the lane. Lower priorities run first, the rest in order."""
         lane = self._lane(thread_id, holder)
-        heapq.heappush(lane.queue, (priority, next(self._order), prompt))
+        heapq.heappush(lane.queue, (priority, next(self._order), prompt, attachments))
         self._kick(lane)
 
     async def stop(self, thread_id: str) -> bool:
@@ -242,18 +263,20 @@ class SessionManager:
     async def _drain_lane(self, lane: _Lane) -> None:
         try:
             while lane.queue:
-                _, _, prompt = heapq.heappop(lane.queue)
-                await self._turn(lane, prompt)
+                _, _, prompt, attachments = heapq.heappop(lane.queue)
+                await self._turn(lane, prompt, attachments)
         finally:
             lane.running = False
 
-    async def _turn(self, lane: _Lane, prompt: str) -> None:
+    async def _turn(
+        self, lane: _Lane, prompt: str, attachments: Sequence[Attachment]
+    ) -> None:
         await self._acquire(lane.holder)
         lane.in_turn = True
         lane.closed = False
         lane.stop_requested = lane.stop_pending = False
         try:
-            outcome = await self._attempt(lane, prompt)
+            outcome = await self._attempt(lane, prompt, attachments)
             resumes = 0
             while (
                 outcome.failure
@@ -263,7 +286,7 @@ class SessionManager:
             ):
                 # A crash: pick the session up again by its id.
                 resumes += 1
-                outcome = await self._attempt(lane, prompt)
+                outcome = await self._attempt(lane, prompt, attachments)
             self._finish(lane, outcome)
         finally:
             lane.in_turn = False
@@ -292,7 +315,9 @@ class SessionManager:
         elif outcome.result is not None:
             lane.context_tokens = outcome.result.usage.input_tokens
 
-    async def _attempt(self, lane: _Lane, prompt: str) -> _Outcome:
+    async def _attempt(
+        self, lane: _Lane, prompt: str, attachments: Sequence[Attachment]
+    ) -> _Outcome:
         thread_id, holder = lane.thread_id, lane.holder
         resume_id = self._store.get_session_id(thread_id, holder)
         spare = self._spares.pop(holder, None) if resume_id is None else None
@@ -306,6 +331,7 @@ class SessionManager:
             prompt=prompt,
             resume_id=resume_id,
             env=self._tokens.env(session),
+            attachments=attachments,
         )
         lane.session_id = resume_id
         parts: list[str] = []
@@ -389,6 +415,11 @@ class SessionManager:
         """Wait for every running turn to finish."""
         while self._tasks:
             await asyncio.gather(*self._tasks, return_exceptions=True)
+
+
+def _attachments_gist(attachments: Sequence[StoredAttachment]) -> str:
+    names = ", ".join(a.name for a in attachments)
+    return make_gist(f"Attached {names}")
 
 
 def item_data(item: Item) -> dict[str, Any]:
