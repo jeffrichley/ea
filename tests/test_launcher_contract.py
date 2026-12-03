@@ -94,6 +94,7 @@ async def test_a_resumed_session_does_not_announce_an_id(backend, tmp_path):
 async def test_a_warmed_spare_serves_the_next_new_session(backend, tmp_path):
     launcher = backend.launcher("reply")
     env = {"EA_TOKEN": "spare"}
+    (tmp_path / "home").mkdir(exist_ok=True)
     await launcher.warm(WarmRequest("assistant", tmp_path / "home", env))
     events = await collect(launcher, request_to(tmp_path, env=env))
     text = "".join(e.text for e in events if isinstance(e, TextDelta))

@@ -100,7 +100,10 @@ class EaHome:
             settings = json.loads(self.settings_file.read_text())
         except FileNotFoundError:
             return {}
-        return {str(agent): str(model) for agent, model in settings["models"].items()}
+        return {
+            str(agent): str(model)
+            for agent, model in settings.get("models", {}).items()
+        }
 
     def session_settings(self) -> SessionSettings:
         """The session lifecycle's settings, from `{"sessions": {...}}` in settings.
