@@ -1,0 +1,93 @@
+.card {
+  max-width: var(--width-message);
+  padding: var(--space-3h);
+  border: 1px solid var(--color-line-accent);
+  border-radius: var(--radius-xl);
+  background: var(--gradient-lead);
+  animation: rise var(--duration-message) var(--ease-standard) both;
+}
+
+.settled {
+  border-color: var(--color-line);
+  background: var(--color-surface);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.time {
+  color: var(--color-text-dim);
+  font-size: var(--text-sm);
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  color: var(--color-text-mute);
+  font-size: var(--text-sm);
+}
+
+.title {
+  margin: 0 0 var(--space-1h);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+}
+
+.note {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-mute);
+  font-size: var(--text-md);
+}
+
+.note b {
+  color: var(--color-text-soft);
+  font-weight: var(--weight-medium);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1h);
+  margin-top: var(--space-3);
+}
+
+.outcome {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-soft);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.outcome i {
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: 50%;
+  background: var(--color-text-mute);
+}
+
+.success i {
+  background: var(--color-success);
+}
+
+.danger i {
+  background: var(--color-danger);
+}
+
+/* Desktop (tokens.css, Breakpoints). */
+@media (width >= 701px) {
+  .card {
+    padding: var(--space-4) var(--space-5);
+  }
+}
