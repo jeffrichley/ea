@@ -86,7 +86,7 @@ export function ledgerHas(
   server.use(
     http.get("*/tasks", () => HttpResponse.json(tasks)),
     http.get("*/tasks/:id", ({ params }) => {
-      const found = tasks.find((t) => t.id === params["id"]);
+      const found = tasks.find((t) => t.id === params.id);
       if (found === undefined) return new HttpResponse(null, { status: 404 });
       return HttpResponse.json({
         ...found,

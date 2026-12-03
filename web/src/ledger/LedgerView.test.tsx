@@ -73,9 +73,9 @@ test("a task's time runs from its first run's start to its last run's end", asyn
   render(<App />);
 
   const row = (await screen.findByText("Read the papers")).closest("li");
-  const [from, to] = (
-    within(row as HTMLElement).getByRole("time").textContent ?? ""
-  ).split("–");
+  const [from, to] = within(row as HTMLElement)
+    .getByRole("time")
+    .textContent.split("–");
   // Wall-clock text depends on the zone; the span is 90 minutes whatever it is.
   const minutes = (text: string | undefined) => {
     const [h, m] = (text ?? "").trim().split(/[:\s]/);
