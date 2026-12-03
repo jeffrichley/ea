@@ -18,7 +18,8 @@ class AgentSession:
     token: str
     session: str
     agent: str
-    thread_id: str
+    thread_id: str | None
+    task_id: str | None = None
 
 
 class TokenRegistry:
@@ -29,13 +30,20 @@ class TokenRegistry:
         self._base_url = base_url
         self._live: dict[str, AgentSession] = {}
 
-    def issue(self, agent: str, thread_id: str) -> AgentSession:
-        """Mint a token for a new session of `agent` working in `thread_id`."""
+    def issue(
+        self, agent: str, thread_id: str | None, task_id: str | None = None
+    ) -> AgentSession:
+        """Mint a token for a new session of `agent`.
+
+        A chat session works in `thread_id`; a worker session works on `task_id`, in
+        the task's thread if it has one.
+        """
         session = AgentSession(
             token=secrets.token_urlsafe(32),
             session=uuid.uuid4().hex,
             agent=agent,
             thread_id=thread_id,
+            task_id=task_id,
         )
         self._live[session.token] = session
         return session

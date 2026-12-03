@@ -32,7 +32,8 @@ post_app = typer.Typer(
 thread_app = typer.Typer(help="Read threads.", no_args_is_help=True)
 
 
-def _refuse(message: str, code: int) -> NoReturn:
+def refuse_exit(message: str, code: int) -> NoReturn:
+    """Print a one-line refusal on stderr and exit with `code`."""
     typer.echo(message, err=True)
     raise typer.Exit(code)
 
@@ -43,11 +44,11 @@ def _base_url() -> str:
         return url
     state = EaHome.from_env().running()
     if state is None:
-        _refuse("the daemon is not running: run `ea start`", exitcodes.FAILED)
+        refuse_exit("the daemon is not running: run `ea start`", exitcodes.FAILED)
     return state.url
 
 
-def _call(
+def call(
     method: str,
     path: str,
     body: dict[str, object] | None = None,
@@ -56,7 +57,7 @@ def _call(
     """Call the daemon with this session's token; refuse, with its exit code, on error."""
     token = os.environ.get("EA_TOKEN")
     if not token:
-        _refuse(
+        refuse_exit(
             "no session token: `ea` acts only inside a session, where EA_TOKEN is set",
             exitcodes.NOT_ALLOWED,
         )
@@ -70,12 +71,12 @@ def _call(
             params=params,
         )
     except httpx.HTTPError:
-        _refuse("the daemon did not answer: run `ea status`", exitcodes.FAILED)
+        refuse_exit("the daemon did not answer: run `ea status`", exitcodes.FAILED)
     if response.is_success:
         return response.json()
     detail = response.json().get("detail") if response.content else None
     message = detail if isinstance(detail, str) else "the request was not valid"
-    _refuse(message, STATUS_EXIT.get(response.status_code, exitcodes.FAILED))
+    refuse_exit(message, STATUS_EXIT.get(response.status_code, exitcodes.FAILED))
 
 
 def _item_line(item: dict[str, Any]) -> str:
@@ -84,7 +85,7 @@ def _item_line(item: dict[str, Any]) -> str:
 
 def whoami(as_json: bool = typer.Option(False, "--json", help="Print JSON.")) -> None:
     """Show which agent, session and thread this is, and what it may do."""
-    info = _call("GET", "/agent/whoami")
+    info = call("GET", "/agent/whoami")
     if as_json:
         typer.echo(json.dumps(info))
         return
@@ -97,7 +98,7 @@ def whoami(as_json: bool = typer.Option(False, "--json", help="Print JSON.")) ->
 def _post(
     item_type: str, text: str, task: str | None = None, state: str = "running"
 ) -> None:
-    item = _call(
+    item = call(
         "POST",
         "/agent/items",
         body={"type": item_type, "text": text, "task": task, "state": state},
@@ -142,7 +143,7 @@ def thread_read(
     as_json: bool = typer.Option(False, "--json", help="Print JSON."),
 ) -> None:
     """Print a thread's items, oldest first."""
-    items = _call(
+    items = call(
         "GET",
         f"/agent/threads/{thread}/items",
         params={"since": since} if since else None,

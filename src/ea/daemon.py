@@ -7,6 +7,7 @@ migrate the store (the only place that does), record its pid, then serve.
 
 import argparse
 import asyncio
+import contextlib
 import json
 import os
 from collections import defaultdict
@@ -20,17 +21,18 @@ from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from ea.agent_api import agent_router
+from ea.agent_api import agent_router, session_dependency
 from ea.api_common import ItemOut, Text, require_thread
 from ea.home import DaemonState, EaHome
 from ea.launcher import FakeLauncher, Launcher
+from ea.ledger import ASSISTANT, PRINCIPAL, Ledger
 from ea.sdk_launcher import SdkLauncher
 from ea.sessions import SessionManager, item_data
 from ea.store import Store, Thread, migrate
+from ea.task_api import principal_router, task_router
 from ea.tokens import TokenRegistry
+from ea.workers import DISPATCH_EVERY_SECONDS, WorkerManager
 
-ASSISTANT = "assistant"
-PRINCIPAL = "principal"
 KEEPALIVE_SECONDS = 15
 
 
@@ -129,19 +131,45 @@ async def event_stream(
 
 
 def create_app(
-    store: Store, launcher: Launcher, agents_root: Path, base_url: str = ""
+    store: Store,
+    launcher: Launcher,
+    agents_root: Path,
+    base_url: str = "",
+    dispatch_every: float | None = DISPATCH_EVERY_SECONDS,
 ) -> FastAPI:
     """Build the daemon's app over `store`, running sessions through `launcher`.
 
     `base_url` is the address agents' `ea` reaches the daemon at; sessions get it
-    beside their token.
+    beside their token. `dispatch_every` is how often the worker manager looks for
+    tasks that became startable by the clock; None leaves that to the caller.
     """
     broker = Broker()
     tokens = TokenRegistry(base_url)
     sessions = SessionManager(store, launcher, broker.publish, agents_root, tokens)
-    app = FastAPI(title="ea daemon", version="0.1.0")
+    ledger = Ledger(store)
+    workers = WorkerManager(ledger, launcher, tokens, agents_root, sessions.append)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        timer = (
+            asyncio.get_running_loop().create_task(workers.run_forever(dispatch_every))
+            if dispatch_every is not None
+            else None
+        )
+        workers.kick()
+        try:
+            yield
+        finally:
+            if timer is not None:
+                timer.cancel()
+
+    app = FastAPI(title="ea daemon", version="0.1.0", lifespan=lifespan)
     app.state.tokens = tokens
+    app.state.ledger = ledger
+    app.state.workers = workers
     app.include_router(agent_router(store, sessions, tokens))
+    app.include_router(task_router(ledger, workers, session_dependency(tokens)))
+    app.include_router(principal_router(ledger))
 
     @app.get("/health", response_model=Health)
     def health() -> Health:

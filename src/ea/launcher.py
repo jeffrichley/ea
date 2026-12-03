@@ -8,7 +8,6 @@ protocol, and one contract suite runs over both.
 """
 
 import asyncio
-import contextlib
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,7 +19,7 @@ class Caps:
     """Limits on one run; None means no cap."""
 
     max_turns: int | None = None
-    max_seconds: int | None = None
+    max_seconds: float | None = None
 
 
 @dataclass(frozen=True)
@@ -73,12 +72,20 @@ class Usage:
 
 @dataclass(frozen=True)
 class Result:
-    """The last event of a turn: the session id to resume and how it ended."""
+    """The last event of a turn: the session id to resume and how it ended.
+
+    `cap` says which limit ended the turn: "turns" or "time". `turns`, `model` and
+    `transcript` (where the session's transcript is kept) fill the run's record.
+    """
 
     session_id: str
     is_error: bool = False
     usage: Usage = field(default_factory=Usage)
     cost_usd: float | None = None
+    turns: int = 0
+    model: str | None = None
+    transcript: str | None = None
+    cap: str | None = None
 
 
 LauncherEvent = TextDelta | ToolUse | RateLimit | Result
@@ -147,10 +154,13 @@ class FakeLauncher:
             for event in events:
                 await asyncio.sleep(0)
                 if isinstance(event, Hang):
-                    with contextlib.suppress(TimeoutError):
+                    cap = None
+                    try:
                         async with asyncio.timeout(request.caps.max_seconds):
                             await stopped.wait()
-                    yield Result(session_id, is_error=True)
+                    except TimeoutError:
+                        cap = "time"
+                    yield Result(session_id, is_error=True, cap=cap)
                     return
                 yield event
         finally:

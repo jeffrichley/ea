@@ -232,7 +232,7 @@ class Ledger:
             f"name one by id, from `ea task list --json`",
         )
 
-    def list(
+    def tasks(
         self,
         assignee: str | None = None,
         status: str | None = None,
