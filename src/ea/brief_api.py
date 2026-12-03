@@ -33,7 +33,7 @@ class FailureOut(BaseModel):
     at: str
 
 
-class NoticeOut(BaseModel):
+class HomeNoticeOut(BaseModel):
     """A notice tied to no thread."""
 
     id: str
@@ -48,7 +48,7 @@ class BriefOut(BaseModel):
     asks: list[ItemOut]
     held: list[TaskOut]
     failures: list[FailureOut]
-    notices: list[NoticeOut]
+    notices: list[HomeNoticeOut]
     moving: list[TaskOut]
     done: list[TaskOut]
 
@@ -110,7 +110,7 @@ def brief_router(store: Store, ledger: Ledger) -> APIRouter:
             held=_held(store, ledger),
             failures=failures,
             notices=[
-                NoticeOut(
+                HomeNoticeOut(
                     id=n.id, gist=n.gist, urgent=n.urgent, created_at=n.created_at
                 )
                 for n in ledger.home_notices()

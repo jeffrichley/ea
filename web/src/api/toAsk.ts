@@ -6,7 +6,8 @@ import type {
   ChoiceItem,
   ChoiceOption,
 } from "../items/types";
-import type { ItemOut } from "./client";
+import type { ApprovalDecision } from "../items/ApprovalRequest/ApprovalRequest";
+import type { AskAnswer, ItemOut } from "./client";
 
 type Body = Record<string, unknown>;
 
@@ -147,4 +148,11 @@ export function toChoice(
     state,
     answer,
   };
+}
+
+/** What the daemon is sent for an approval decision made on a card. */
+export function toApprovalAnswer(decision: ApprovalDecision): AskAnswer {
+  return decision.decision === "approved"
+    ? { decision: "approved", edited_payload: decision.edited_payload }
+    : { decision: "declined" };
 }

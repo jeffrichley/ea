@@ -7,6 +7,7 @@ import {
   type AskAnswer,
   type ThreadOut,
 } from "../api/client";
+import { toApprovalAnswer } from "../api/toAsk";
 import { toItem } from "../api/toItem";
 import { Button } from "../components/Button/Button";
 import {
@@ -135,15 +136,7 @@ export function ThreadPane({
             key={item.id}
             item={toItem(item, holderId)}
             onApprovalAnswer={(itemId, decision) => {
-              answer(
-                itemId,
-                decision.decision === "approved"
-                  ? {
-                      decision: "approved",
-                      edited_payload: decision.edited_payload,
-                    }
-                  : { decision: "declined" },
-              );
+              answer(itemId, toApprovalAnswer(decision));
             }}
             onChoiceAnswer={answer}
           />

@@ -113,3 +113,17 @@ export function answerAsk(
     via: "pwa",
   });
 }
+
+export type BriefOut = components["schemas"]["BriefOut"];
+export type FailureOut = components["schemas"]["FailureOut"];
+export type BriefNotice = components["schemas"]["HomeNoticeOut"];
+
+/** What Home shows: what needs the principal, what is moving, what got done. */
+export function getBrief(signal?: AbortSignal): Promise<BriefOut> {
+  return request<BriefOut>("/brief", signal ? { signal } : undefined);
+}
+
+/** Marks an unthreaded notice seen, so Home stops showing it. */
+export function markNoticeSeen(noticeId: string): Promise<{ id: string }> {
+  return post<{ id: string }>(`/brief/notices/${noticeId}/seen`, {});
+}

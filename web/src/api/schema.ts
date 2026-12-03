@@ -265,6 +265,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show */
+        get: operations["show_brief_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brief/notices/{notice_id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Seen */
+        post: operations["seen_brief_notices__notice_id__seen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brief/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream
+         * @description Server-sent events: `hello` on opening, then `changed` after each write.
+         */
+        get: operations["stream_brief_stream_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -552,6 +606,24 @@ export interface components {
             reason: string;
         };
         /**
+         * BriefOut
+         * @description Everything Home shows.
+         */
+        BriefOut: {
+            /** Asks */
+            asks: components["schemas"]["ItemOut"][];
+            /** Done */
+            done: components["schemas"]["TaskOut"][];
+            /** Failures */
+            failures: components["schemas"]["FailureOut"][];
+            /** Held */
+            held: components["schemas"]["TaskOut"][];
+            /** Moving */
+            moving: components["schemas"]["TaskOut"][];
+            /** Notices */
+            notices: components["schemas"]["HomeNoticeOut"][];
+        };
+        /**
          * ChoiceBody
          * @description What `ea ask choice` sends.
          */
@@ -586,6 +658,19 @@ export interface components {
             /** Refs */
             refs?: string[];
         };
+        /**
+         * FailureOut
+         * @description A task stopped by a run that went wrong.
+         */
+        FailureOut: {
+            /** At */
+            at: string;
+            /** Outcome */
+            outcome: string;
+            task: components["schemas"]["TaskOut"];
+            /** What */
+            what: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -598,6 +683,20 @@ export interface components {
         Health: {
             /** Status */
             status: string;
+        };
+        /**
+         * HomeNoticeOut
+         * @description A notice tied to no thread.
+         */
+        HomeNoticeOut: {
+            /** Created At */
+            created_at: string;
+            /** Gist */
+            gist: string;
+            /** Id */
+            id: string;
+            /** Urgent */
+            urgent: boolean;
         };
         /**
          * ItemOut
@@ -762,6 +861,14 @@ export interface components {
             trigger: string;
             /** Turns */
             turns: number;
+        };
+        /**
+         * Seen
+         * @description A notice marked seen.
+         */
+        Seen: {
+            /** Id */
+            id: string;
         };
         /**
          * Stopped
@@ -1488,6 +1595,75 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    show_brief_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefOut"];
+                };
+            };
+        };
+    };
+    seen_brief_notices__notice_id__seen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Seen"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stream_brief_stream_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

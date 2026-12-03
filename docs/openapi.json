@@ -235,6 +235,63 @@
         "title": "BlockBody",
         "type": "object"
       },
+      "BriefOut": {
+        "description": "Everything Home shows.",
+        "properties": {
+          "asks": {
+            "items": {
+              "$ref": "#/components/schemas/ItemOut"
+            },
+            "title": "Asks",
+            "type": "array"
+          },
+          "done": {
+            "items": {
+              "$ref": "#/components/schemas/TaskOut"
+            },
+            "title": "Done",
+            "type": "array"
+          },
+          "failures": {
+            "items": {
+              "$ref": "#/components/schemas/FailureOut"
+            },
+            "title": "Failures",
+            "type": "array"
+          },
+          "held": {
+            "items": {
+              "$ref": "#/components/schemas/TaskOut"
+            },
+            "title": "Held",
+            "type": "array"
+          },
+          "moving": {
+            "items": {
+              "$ref": "#/components/schemas/TaskOut"
+            },
+            "title": "Moving",
+            "type": "array"
+          },
+          "notices": {
+            "items": {
+              "$ref": "#/components/schemas/HomeNoticeOut"
+            },
+            "title": "Notices",
+            "type": "array"
+          }
+        },
+        "required": [
+          "asks",
+          "held",
+          "failures",
+          "notices",
+          "moving",
+          "done"
+        ],
+        "title": "BriefOut",
+        "type": "object"
+      },
       "ChoiceBody": {
         "description": "What `ea ask choice` sends.",
         "properties": {
@@ -304,6 +361,34 @@
         "title": "DoneBody",
         "type": "object"
       },
+      "FailureOut": {
+        "description": "A task stopped by a run that went wrong.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskOut"
+          },
+          "what": {
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task",
+          "outcome",
+          "what",
+          "at"
+        ],
+        "title": "FailureOut",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -329,6 +414,35 @@
           "status"
         ],
         "title": "Health",
+        "type": "object"
+      },
+      "HomeNoticeOut": {
+        "description": "A notice tied to no thread.",
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "gist": {
+            "title": "Gist",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "urgent": {
+            "title": "Urgent",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "gist",
+          "urgent",
+          "created_at"
+        ],
+        "title": "HomeNoticeOut",
         "type": "object"
       },
       "ItemOut": {
@@ -766,6 +880,20 @@
           "transcript"
         ],
         "title": "RunOut",
+        "type": "object"
+      },
+      "Seen": {
+        "description": "A notice marked seen.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "Seen",
         "type": "object"
       },
       "Stopped": {
@@ -2284,6 +2412,75 @@
           }
         },
         "summary": "Whoami"
+      }
+    },
+    "/brief": {
+      "get": {
+        "operationId": "show_brief_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Show"
+      }
+    },
+    "/brief/notices/{notice_id}/seen": {
+      "post": {
+        "operationId": "seen_brief_notices__notice_id__seen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notice_id",
+            "required": true,
+            "schema": {
+              "title": "Notice Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Seen"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Seen"
+      }
+    },
+    "/brief/stream": {
+      "get": {
+        "description": "Server-sent events: `hello` on opening, then `changed` after each write.",
+        "operationId": "stream_brief_stream_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stream"
       }
     },
     "/health": {
