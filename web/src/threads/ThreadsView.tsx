@@ -7,6 +7,7 @@ import { ListRow } from "../components/ListRow/ListRow";
 import { SectionHeader } from "../components/SectionHeader/SectionHeader";
 import { useAgent } from "../items/agents";
 import { clockTime } from "../items/time";
+import { onDesktop } from "../shell/screen";
 import { ThreadPane } from "./ThreadPane";
 import { useThreads } from "./useThreads";
 import styles from "./ThreadsView.module.css";
@@ -50,6 +51,7 @@ export function ThreadsView({ threadId, onOpen }: ThreadsViewProps) {
         <Composer
           label="Start a new thread"
           placeholder="Start a new thread…"
+          autoFocus={threadId === null && onDesktop()}
           onSend={start}
         />
         {startFailed && (

@@ -159,3 +159,34 @@ test("a file attached in a thread is saved by the daemon and listed on the messa
   const saved = await page.request.get((await link.getAttribute("href")) ?? "");
   expect(await saved.text()).toBe("remember the milk");
 });
+
+test("on a desktop, opening a thread puts the cursor in its message box", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "phone", "a phone keeps the keyboard down");
+  await page.goto("/#/threads");
+  await expect(
+    page.getByRole("textbox", { name: "Start a new thread" }),
+  ).toBeFocused();
+
+  await page.keyboard.type("focus me");
+  await page.keyboard.press("Enter");
+
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
+});
+
+test("on a phone, opening a thread leaves the keyboard down", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "phone", "a desktop focuses the box");
+  await page.goto("/#/threads");
+  const start = page.getByRole("textbox", { name: "Start a new thread" });
+  await expect(start).not.toBeFocused();
+  await start.fill("no keyboard");
+  await page.keyboard.press("Enter");
+
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+  await expect(
+    page.getByRole("textbox", { name: "Message" }),
+  ).not.toBeFocused();
+});

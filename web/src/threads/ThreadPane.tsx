@@ -20,6 +20,7 @@ import a11y from "../components/visuallyHidden.module.css";
 import { useAgent } from "../items/agents";
 import { Markdown } from "../items/Markdown/Markdown";
 import { ThreadItem } from "../items/ThreadItem/ThreadItem";
+import { onDesktop } from "../shell/screen";
 import { useThread } from "./useThread";
 import styles from "./ThreadPane.module.css";
 
@@ -165,6 +166,7 @@ export function ThreadPane({
         <Composer
           label="Message"
           placeholder={`Message the ${holder.name}…`}
+          autoFocus={onDesktop()}
           onSend={send}
           onAttach={attach}
           attachments={attached}

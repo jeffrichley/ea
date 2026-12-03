@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../Icon/Icon";
 import styles from "./Composer.module.css";
 
@@ -25,6 +25,8 @@ export interface ComposerProps {
   onDetach?: ((key: string) => void) | undefined;
   /** Shows the talk button. */
   onVoice?: (() => void) | undefined;
+  /** Put the cursor in the box when it appears. */
+  autoFocus?: boolean;
 }
 
 /**
@@ -41,10 +43,14 @@ export function Composer({
   attachments = [],
   onDetach,
   onVoice,
+  autoFocus = false,
 }: ComposerProps) {
   const [text, setText] = useState("");
   const picker = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (autoFocus) box.current?.focus();
+  }, [autoFocus]);
   // Grow with the text as lines wrap; the stylesheet's max-height caps it, then it scrolls.
   useLayoutEffect(() => {
     const el = box.current;
