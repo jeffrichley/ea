@@ -1,7 +1,16 @@
 // The service worker makes ea installable and opens its shell without a network.
 // It never touches the daemon's API or its stream: those are always live.
 const SHELL = "ea-shell-v1";
-const API = ["/threads", "/agent", "/health", "/openapi.json", "/docs"];
+const API = [
+  "/threads",
+  "/agent",
+  "/brief",
+  "/tasks",
+  "/push",
+  "/health",
+  "/openapi.json",
+  "/docs",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -46,5 +55,35 @@ self.addEventListener("fetch", (event) => {
       .catch(() =>
         caches.match(request).then((hit) => hit ?? caches.match("/")),
       ),
+  );
+});
+
+// A push shows a notification: the daemon sends the item's gist and where it lives.
+self.addEventListener("push", (event) => {
+  const { title, body, url } = event.data?.json() ?? {};
+  event.waitUntil(
+    self.registration.showNotification(title ?? "ea", {
+      body,
+      icon: "/icon-192.png",
+      data: { url: url ?? "#/home" },
+    }),
+  );
+});
+
+// Tapping it opens ea at that place, in the window that is already open if there is one.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(
+    event.notification.data.url,
+    self.location.origin + "/",
+  );
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then((windows) => {
+        const open = windows[0];
+        if (open === undefined) return self.clients.openWindow(target.href);
+        return open.navigate(target.href).then((c) => (c ?? open).focus());
+      }),
   );
 });

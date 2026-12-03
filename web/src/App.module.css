@@ -19,10 +19,6 @@
   overflow: hidden;
 }
 
-.placeholder {
-  padding: var(--space-4);
-}
-
 @media (width >= 701px) {
   .shell {
     grid-template-columns: 264px minmax(0, 1fr);

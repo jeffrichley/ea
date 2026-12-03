@@ -127,3 +127,25 @@ export function getBrief(signal?: AbortSignal): Promise<BriefOut> {
 export function markNoticeSeen(noticeId: string): Promise<{ id: string }> {
   return post<{ id: string }>(`/brief/notices/${noticeId}/seen`, {});
 }
+
+/** The daemon's VAPID public key (base64url), which a browser subscribes with. */
+export function getPushKey(): Promise<string> {
+  return request<{ public_key: string }>("/push/key").then((k) => k.public_key);
+}
+
+/** Opts this device in: keeps the browser's push subscription on the daemon. */
+export function savePushSubscription(subscription: {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}): Promise<{ subscribed: boolean }> {
+  return post<{ subscribed: boolean }>("/push/subscriptions", subscription);
+}
+
+/** Opts this device out: the daemon forgets the subscription. */
+export function removePushSubscription(
+  endpoint: string,
+): Promise<{ subscribed: boolean }> {
+  return post<{ subscribed: boolean }>("/push/subscriptions/remove", {
+    endpoint,
+  });
+}

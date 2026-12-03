@@ -361,6 +361,20 @@
         "title": "DoneBody",
         "type": "object"
       },
+      "Endpoint": {
+        "description": "Names one device's subscription.",
+        "properties": {
+          "endpoint": {
+            "title": "Endpoint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint"
+        ],
+        "title": "Endpoint",
+        "type": "object"
+      },
       "FailureOut": {
         "description": "A task stopped by a run that went wrong.",
         "properties": {
@@ -500,6 +514,25 @@
         "title": "ItemOut",
         "type": "object"
       },
+      "Keys": {
+        "description": "The two secrets of a browser's subscription.",
+        "properties": {
+          "auth": {
+            "title": "Auth",
+            "type": "string"
+          },
+          "p256dh": {
+            "title": "P256Dh",
+            "type": "string"
+          }
+        },
+        "required": [
+          "p256dh",
+          "auth"
+        ],
+        "title": "Keys",
+        "type": "object"
+      },
       "NewAgentItem": {
         "description": "An item an agent posts through `ea post`.",
         "properties": {
@@ -559,6 +592,24 @@
           }
         },
         "title": "NewMessage",
+        "type": "object"
+      },
+      "NewSubscription": {
+        "description": "A browser's `PushSubscription`, as its `toJSON` gives it.",
+        "properties": {
+          "endpoint": {
+            "title": "Endpoint",
+            "type": "string"
+          },
+          "keys": {
+            "$ref": "#/components/schemas/Keys"
+          }
+        },
+        "required": [
+          "endpoint",
+          "keys"
+        ],
+        "title": "NewSubscription",
         "type": "object"
       },
       "NewTaskBody": {
@@ -744,6 +795,20 @@
         "title": "OptionBody",
         "type": "object"
       },
+      "PushKey": {
+        "description": "The daemon's VAPID public key, for `pushManager.subscribe`.",
+        "properties": {
+          "public_key": {
+            "title": "Public Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "public_key"
+        ],
+        "title": "PushKey",
+        "type": "object"
+      },
       "RunOut": {
         "description": "One run of a task.",
         "properties": {
@@ -908,6 +973,20 @@
           "stopped"
         ],
         "title": "Stopped",
+        "type": "object"
+      },
+      "Subscribed": {
+        "description": "Whether the device is subscribed.",
+        "properties": {
+          "subscribed": {
+            "title": "Subscribed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "subscribed"
+        ],
+        "title": "Subscribed",
         "type": "object"
       },
       "TaskDetail": {
@@ -2499,6 +2578,100 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/push/key": {
+      "get": {
+        "operationId": "key_push_key_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushKey"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Key"
+      }
+    },
+    "/push/subscriptions": {
+      "post": {
+        "operationId": "subscribe_push_subscriptions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSubscription"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscribed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Subscribe"
+      }
+    },
+    "/push/subscriptions/remove": {
+      "post": {
+        "operationId": "unsubscribe_push_subscriptions_remove_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Endpoint"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscribed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unsubscribe"
       }
     },
     "/tasks": {

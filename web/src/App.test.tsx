@@ -30,12 +30,14 @@ test("the shell offers Home, Threads, Ledger and Settings", () => {
   expect(places).toEqual(["Home", "Threads", "Ledger", "Settings"]);
 });
 
-test("Settings is a placeholder for now", async () => {
+test("Settings opens from the nav", async () => {
   render(<App />);
 
   await userEvent.click(within(mainNav()).getByText("Settings"));
 
-  expect(within(screen.getByRole("main")).getByText("Settings")).toBeVisible();
+  expect(
+    within(screen.getByRole("main")).getByRole("heading", { name: "Settings" }),
+  ).toBeVisible();
 });
 
 test("the threads list shows each thread with its latest gist", async () => {

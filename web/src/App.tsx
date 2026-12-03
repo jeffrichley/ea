@@ -1,12 +1,12 @@
 import type { Tab } from "./components/nav";
 import { SideNav } from "./components/SideNav/SideNav";
 import { TabBar } from "./components/TabBar/TabBar";
-import { EmptyState } from "./components/EmptyState/EmptyState";
 import { AgentsProvider } from "./items/agents";
 import { useRoute, type TabId } from "./shell/route";
 import { team } from "./threads/assistant";
 import { HomeView } from "./home/HomeView";
 import { LedgerView } from "./ledger/LedgerView";
+import { SettingsView } from "./settings/SettingsView";
 import { ThreadsView } from "./threads/ThreadsView";
 import styles from "./App.module.css";
 
@@ -49,11 +49,7 @@ export function App() {
           ) : route.tab === "home" ? (
             <HomeView go={go} />
           ) : (
-            <div className={styles.placeholder}>
-              <EmptyState title="Settings">
-                Coming soon. Threads is where the Assistant is today.
-              </EmptyState>
-            </div>
+            <SettingsView />
           )}
         </main>
         <div className={styles.bottom}>
