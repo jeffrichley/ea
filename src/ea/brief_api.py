@@ -1,0 +1,154 @@
+"""The Home brief: what needs the principal, what is moving, what got done.
+
+`GET /brief` lays the ledger, the asks waiting in threads and the unthreaded notices out
+for Home; `GET /brief/stream` says `changed` whenever the store is written, so Home
+asks again. Read-only for the principal, except that a notice can be marked seen.
+"""
+
+import asyncio
+from collections.abc import AsyncIterator
+
+from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+
+from ea.api_common import ItemOut
+from ea.ledger import ASK_KINDS, BLOCKED, DONE, OPEN, PRINCIPAL, RUNNING, Ledger
+from ea.sessions import item_data
+from ea.store import Store
+from ea.task_api import TaskOut, task_out
+from ea.workers import FAILURES
+
+DONE_SHOWN = 20
+POLL_SECONDS = 0.25
+KEEPALIVE_POLLS = 60
+
+
+class FailureOut(BaseModel):
+    """A task stopped by a run that went wrong."""
+
+    task: TaskOut
+    outcome: str
+    what: str
+    at: str
+
+
+class NoticeOut(BaseModel):
+    """A notice tied to no thread."""
+
+    id: str
+    gist: str
+    urgent: bool
+    created_at: str
+
+
+class BriefOut(BaseModel):
+    """Everything Home shows."""
+
+    asks: list[ItemOut]
+    held: list[TaskOut]
+    failures: list[FailureOut]
+    notices: list[NoticeOut]
+    moving: list[TaskOut]
+    done: list[TaskOut]
+
+
+class Seen(BaseModel):
+    """A notice marked seen."""
+
+    id: str
+
+
+def _failures(ledger: Ledger) -> list[FailureOut]:
+    """Blocked tasks whose last run failed or hit a cap, naming what happened."""
+    failed = []
+    for task in ledger.tasks(status=BLOCKED):
+        runs = [r for r in ledger.list_runs(task.id) if r.ended_at is not None]
+        last = runs[-1] if runs else None
+        if last is None or last.outcome not in FAILURES:
+            continue
+        failed.append(
+            FailureOut(
+                task=task_out(task),
+                outcome=last.outcome,
+                what=last.error_gist or task.block_reason or FAILURES[last.outcome],
+                at=last.ended_at or task.updated_at,
+            )
+        )
+    return failed
+
+
+def _held(store: Store, ledger: Ledger) -> list[TaskOut]:
+    """Open tasks for the principal that no item in a thread carries."""
+    return [
+        task_out(t)
+        for t in ledger.tasks(assignee=PRINCIPAL, status=OPEN)
+        if t.kind not in ASK_KINDS or store.find_ask(t.id) is None
+    ]
+
+
+def brief_router(store: Store, ledger: Ledger) -> APIRouter:
+    """Routes for the principal's Home, under `/brief`."""
+    router = APIRouter(prefix="/brief")
+
+    @router.get("", response_model=BriefOut)
+    def show() -> BriefOut:
+        failures = _failures(ledger)
+        failed = {f.task.id for f in failures}
+        agents = [
+            t
+            for t in ledger.tasks()
+            if t.assignee != PRINCIPAL and t.kind not in ASK_KINDS
+        ]
+        done = sorted(
+            (t for t in agents if t.status == DONE),
+            key=lambda t: t.updated_at,
+            reverse=True,
+        )
+        return BriefOut(
+            asks=[ItemOut(**item_data(i)) for i in store.waiting_asks()],
+            held=_held(store, ledger),
+            failures=failures,
+            notices=[
+                NoticeOut(
+                    id=n.id, gist=n.gist, urgent=n.urgent, created_at=n.created_at
+                )
+                for n in ledger.home_notices()
+                if n.task_id not in failed
+            ],
+            moving=[task_out(t) for t in agents if t.status in (RUNNING, OPEN)],
+            done=[task_out(t) for t in done[:DONE_SHOWN]],
+        )
+
+    @router.post("/notices/{notice_id}/seen", response_model=Seen)
+    def seen(notice_id: str) -> Seen:
+        ledger.mark_seen(notice_id)
+        return Seen(id=notice_id)
+
+    @router.get("/stream", response_class=StreamingResponse)
+    async def stream() -> StreamingResponse:
+        """Server-sent events: `hello` on opening, then `changed` after each write."""
+        return StreamingResponse(
+            _changes(store),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    return router
+
+
+async def _changes(store: Store) -> AsyncIterator[str]:
+    seen = store.revision
+    yield "event: hello\ndata: {}\n\n"
+    idle = 0
+    while True:
+        await asyncio.sleep(POLL_SECONDS)
+        if store.revision != seen:
+            seen = store.revision
+            idle = 0
+            yield "event: changed\ndata: {}\n\n"
+        else:
+            idle += 1
+            if idle >= KEEPALIVE_POLLS:
+                idle = 0
+                yield ": keepalive\n\n"

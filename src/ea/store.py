@@ -22,7 +22,7 @@ import sqlalchemy as sa
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 metadata = sa.MetaData()
 
@@ -234,6 +234,8 @@ class Store:
         """Open the (already migrated) store at `db_path`; `clock` stamps rows."""
         self._engine = _connect(db_path)
         self._clock = clock
+        self._revision = 0
+        sa.event.listen(self._engine, "commit", self._committed)
 
     def close(self) -> None:
         """Release the connections."""
@@ -243,6 +245,14 @@ class Store:
     def engine(self) -> Engine:
         """The connection pool, for the ledger's queries."""
         return self._engine
+
+    def _committed(self, _conn: Connection) -> None:
+        self._revision += 1
+
+    @property
+    def revision(self) -> int:
+        """How many writes have been committed: a view that sees it move asks again."""
+        return self._revision
 
     def now(self) -> datetime:
         """The current time, from the injected clock."""
@@ -396,6 +406,21 @@ class Store:
             .where(
                 items_table.c.type.in_(ASK_TYPES),
                 sa.func.json_extract(items_table.c.body, "$.state") == "open",
+            )
+            .order_by(items_table.c.seq)
+        )
+        with self._engine.connect() as conn:
+            return [Item(**r._mapping) for r in conn.execute(stmt)]
+
+    def waiting_asks(self) -> list[Item]:
+        """Return the asks the principal can still answer: open, or past needed-by."""
+        stmt = (
+            sa.select(items_table)
+            .where(
+                items_table.c.type.in_(ASK_TYPES),
+                sa.func.json_extract(items_table.c.body, "$.state").in_(
+                    ("open", "overdue")
+                ),
             )
             .order_by(items_table.c.seq)
         )

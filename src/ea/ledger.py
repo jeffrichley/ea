@@ -707,14 +707,32 @@ class Ledger:
         return taken
 
     def home_notices(self) -> list[Notice]:
-        """Return the notices tied to no thread: kept for Home, never injected."""
+        """Return the unseen notices tied to no thread: for Home, never injected."""
         stmt = (
             sa.select(notices_table)
-            .where(notices_table.c.thread_id.is_(None))
+            .where(
+                notices_table.c.thread_id.is_(None),
+                notices_table.c.delivered_at.is_(None),
+            )
             .order_by(notices_table.c.created_at, notices_table.c.id)
         )
         with self._engine.connect() as conn:
             return [Notice(**r._mapping) for r in conn.execute(stmt)]
+
+    def mark_seen(self, notice_id: str) -> None:
+        """Mark a notice seen, so Home stops showing it; refuse if there is none."""
+        with self._engine.begin() as conn:
+            found = conn.execute(
+                sa.update(notices_table)
+                .where(notices_table.c.id == notice_id)
+                .values(
+                    delivered_at=sa.func.coalesce(
+                        notices_table.c.delivered_at, self._now()
+                    )
+                )
+            )
+        if found.rowcount == 0:
+            raise refuse(404, f"no notice {notice_id}")
 
     def is_urgent(self, task: Task) -> bool:
         """Whether a failure of this task cannot wait: it is due within a day."""

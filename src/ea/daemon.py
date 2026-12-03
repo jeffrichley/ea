@@ -28,6 +28,7 @@ from ea.asks import AskService
 from ea.asks_api import answer_router, ask_router
 from ea.attachments import AttachmentStore
 from ea.attachments_api import attachments_router, resolve_attachments
+from ea.brief_api import brief_router
 from ea.demo import demo_script
 from ea.home import DaemonState, EaHome
 from ea.launcher import FakeLauncher, Launcher
@@ -260,6 +261,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoin
         principal_router(ledger),
         ask_router(asks, session_dependency(tokens)),
         answer_router(asks),
+        brief_router(store, ledger),
     ):
         app.include_router(router)
 
