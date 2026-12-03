@@ -275,7 +275,7 @@ export function HomeView({ go }: { go: (route: Route) => void }) {
       )}
       {brief !== null && (
         <>
-          <Headline needs={needs} handled={brief.done.length} />
+          <Headline needs={needs} handled={brief.handled} />
 
           <section aria-label="Needs you" className={styles.section}>
             <SectionHeader title="Needs you" count={needs} />

@@ -707,6 +707,8 @@ export interface components {
             done: components["schemas"]["TaskOut"][];
             /** Failures */
             failures: components["schemas"]["FailureOut"][];
+            /** Handled */
+            handled: number;
             /** Held */
             held: components["schemas"]["TaskOut"][];
             /** Moving */

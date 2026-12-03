@@ -8,6 +8,7 @@ asks again. Read-only for the principal, except that a notice can be marked seen
 import asyncio
 import contextlib
 from collections.abc import AsyncIterator
+from datetime import timedelta
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
@@ -22,6 +23,7 @@ from ea.task_api import TaskOut, task_out
 from ea.workers import FAILURES
 
 DONE_SHOWN = 20
+HANDLED_WINDOW = timedelta(hours=24)  # what the headline's "handled" counts
 _SEEN = "failure_seen:"  # settings key prefix: the run whose failure was dismissed
 POLL_SECONDS = 0.25
 KEEPALIVE_POLLS = 60
@@ -55,6 +57,7 @@ class BriefOut(BaseModel):
     notices: list[HomeNoticeOut]
     moving: list[TaskOut]
     done: list[TaskOut]
+    handled: int
 
 
 class Seen(BaseModel):
@@ -114,6 +117,7 @@ def brief_router(
             key=lambda t: t.updated_at,
             reverse=True,
         )
+        since = (store.now() - HANDLED_WINDOW).isoformat()
         return BriefOut(
             asks=[
                 ItemOut(**item_data(i))
@@ -130,6 +134,7 @@ def brief_router(
             ],
             moving=[task_out(t) for t in agents if t.status in (RUNNING, OPEN)],
             done=[task_out(t) for t in done[:DONE_SHOWN]],
+            handled=sum(1 for t in done if t.updated_at >= since),
         )
 
     @router.post("/notices/{notice_id}/seen", response_model=Seen)

@@ -10,7 +10,7 @@ import threading
 import httpx
 
 from ea.ledger import NewTask, RunEnd
-from helpers import sse_events, wait_for
+from helpers import ManualClock, sse_events, wait_for
 
 APPROVE = (
     "ask",
@@ -58,6 +58,7 @@ def test_an_empty_install_has_an_empty_brief(daemon):
         "notices": [],
         "moving": [],
         "done": [],
+        "handled": 0,
     }
 
 
@@ -256,6 +257,21 @@ def test_finished_work_is_done_newest_first_with_its_result(daemon):
         ("Write it up", "Draft sent"),
         ("Read the papers", "Six papers read"),
     ]
+
+
+def test_the_handled_count_covers_the_last_day_only(make_daemon):
+    clock = ManualClock()
+    daemon = make_daemon(clock=clock)
+    old = agent_task(daemon, "Read the papers")
+    daemon.ledger.done(old, "Six papers read", [])
+    clock.advance(25 * 3600)
+    recent = agent_task(daemon, "Write it up")
+    daemon.ledger.done(recent, "Draft sent", [])
+
+    shown = brief(daemon)
+
+    assert shown["handled"] == 1
+    assert len(shown["done"]) == 2  # the list still shows older work
 
 
 def test_a_cancelled_task_is_not_done(daemon):

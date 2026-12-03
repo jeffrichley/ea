@@ -158,6 +158,7 @@ export function brief(parts: Partial<BriefOut> = {}): BriefOut {
     notices: [],
     moving: [],
     done: [],
+    handled: 0,
     ...parts,
   };
 }

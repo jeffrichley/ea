@@ -71,6 +71,7 @@ test("the headline counts what needs you and what the team handled", async () =>
     brief({
       asks: [approval, choice],
       done: [task({ id: "d1" }), task({ id: "d2", name: "File the taxes" })],
+      handled: 1, // the daemon counts the last day; the list below holds older work too
     }),
   );
 
@@ -78,7 +79,7 @@ test("the headline counts what needs you and what the team handled", async () =>
 
   const headline = await screen.findByRole("heading", { level: 1 });
   expect(headline).toHaveTextContent("Two things need you.");
-  expect(headline).toHaveTextContent("The team handled 2");
+  expect(headline).toHaveTextContent("The team handled 1");
 });
 
 test("an open approval request is a card answered from Home", async () => {
