@@ -107,6 +107,7 @@ warn_unused_ignores = true
 files = ["src/ea"]
 
 [[tool.mypy.overrides]]
+# pywebpush and py_vapid ship no type stubs or py.typed marker.
 module = ["py_vapid", "pywebpush"]
 ignore_missing_imports = true
 

@@ -378,13 +378,13 @@ def serve(
     """
     migrate(home.db)
     # The one place the clock is wired in.
-    store = Store(home.db, clock=lambda: datetime.now(UTC))  # noqa: TID251
+    store = Store(home.db, clock=lambda: datetime.now(UTC))  # noqa: TID251 - the real clock, wired in once for the daemon
     app = create_app(
         store,
         _make_launcher(launcher_name, home),
         home.agents,
         base_url=f"http://{host}:{port}",
-        clock=lambda: datetime.now(UTC),  # noqa: TID251
+        clock=lambda: datetime.now(UTC),  # noqa: TID251 - the same real clock for the app
         settings=home.session_settings(),
         web_root=web_root,
         push_sender=_make_push_sender(launcher_name),
