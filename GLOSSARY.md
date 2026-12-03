@@ -80,6 +80,10 @@ _Avoid_: Main session, live session
 A short-lived session started for one job (a timer, a task) that ends when the job is done. It is the agent itself, with the agent's full identity and memory.
 _Avoid_: Worker, job runner, background agent
 
+**Eval**:
+A check of how an agent behaves, run on the real model: the agent is given a situation and judged by what it did (tasks made, items posted, what it saved, nothing sent out), never by its wording. Run on purpose by the principal, unlike a test.
+_Avoid_: Test, benchmark, scenario test
+
 **Run**:
 One piece of work a session does from start to finish (a worker session's job, a chat session's reply, a check, a brief), recorded with what started it, what it used and how it ended.
 _Avoid_: Execution, invocation, job
