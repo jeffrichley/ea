@@ -1,0 +1,100 @@
+.holder {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--space-1);
+}
+
+.heading,
+.who {
+  display: none;
+}
+
+.heading {
+  color: var(--color-text-dim);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.name {
+  display: block;
+  font-size: var(--text-md);
+  line-height: var(--leading-tight);
+}
+
+.area {
+  color: var(--color-text-mute);
+  font-size: var(--text-xs);
+}
+
+.swap {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  top: 44px;
+  right: -4px;
+  z-index: 20;
+  width: min(290px, calc(100vw - 24px));
+  padding: 10px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-overlay);
+  box-shadow: var(--shadow-pop);
+  animation: rise var(--duration-fast) var(--ease-standard) both;
+}
+
+.menuTitle {
+  margin: var(--space-1) var(--space-2) var(--space-2);
+  color: var(--color-text-mute);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+  text-align: left;
+}
+
+.item:hover,
+.item:focus-visible {
+  background: var(--color-surface-hover);
+}
+
+.fine {
+  margin: var(--space-2) var(--space-2) 2px;
+  color: var(--color-text-dim);
+  font-size: var(--text-xs);
+}
+
+/* Desktop (tokens.css, Breakpoints): the holder's name and area show. The holder
+   sizes to its content, so it can't be its own container. */
+@media (width >= 701px) {
+  .holder {
+    gap: 10px;
+    padding: 6px 6px 6px var(--space-3);
+    border: 1px solid var(--color-line);
+    border-radius: 14px;
+    background: var(--color-surface-sunken);
+  }
+
+  .heading,
+  .who {
+    display: block;
+  }
+
+  .menu {
+    right: 0;
+  }
+}
