@@ -1,0 +1,36 @@
+.group {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) 14px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  font-size: var(--text-md);
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.choice:hover {
+  border-color: var(--color-line-strong);
+}
+
+.choice:has(.radio:checked) {
+  border-color: var(--color-line-accent);
+}
+
+.radio {
+  margin: 3px 0 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+.detail {
+  display: block;
+  color: var(--color-text-dim);
+  font-size: var(--text-xs);
+}
