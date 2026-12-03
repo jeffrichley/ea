@@ -1,0 +1,230 @@
+"""Worker sessions: the daemon starts one for every startable task, capped and recorded.
+
+`dispatch` claims each startable task (one atomic update, so a task is sent once) and
+runs its assignee's worker session through the launcher, never touching a chat session.
+Every run is capped (15 minutes and 100 turns unless the task says otherwise) and
+leaves one `runs` row. A session must finish its task (`ea task done`) or stop it
+(`ea task block`); a run that crashes, hits a cap, exits in error or ends with the
+task still open stops the task and goes to the Assistant as a notice, urgent when the
+task is due within a day, and to the task's thread as an event. A run still unfinished
+after the redelivery timeout (always longer than the cap) is written off as lost and
+its task is sent again.
+"""
+
+import asyncio
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from ea.launcher import Caps, Launcher, Result, StartRequest
+from ea.ledger import (
+    ASSISTANT,
+    BLOCKED,
+    CANCELLED,
+    DONE,
+    OPEN,
+    PRINCIPAL,
+    Ledger,
+    RunEnd,
+    Task,
+    effective_max_seconds,
+    effective_max_turns,
+)
+from ea.store import GIST_MAX, Item, make_gist
+from ea.tokens import TokenRegistry
+
+# Time a launcher gets to wind a session down after its own cap, before we give up on it.
+CAP_GRACE_SECONDS = 5.0
+DISPATCH_EVERY_SECONDS = 1.0
+
+Append = Callable[[str, str, str, dict[str, Any], str], Item]
+
+FAILURES = {
+    "crashed": "crashed",
+    "error": "ended in error",
+    "cap_turns": "hit its turn cap",
+    "cap_time": "hit its time cap",
+    "unfinished": "ended without finishing or blocking the task",
+}
+
+
+def worker_prompt(task: Task) -> str:
+    """What a worker session is told: the task, and the two ways to end it."""
+    return (
+        f"You have a task on the ledger: {task.name}\n\n{task.brief}\n\n"
+        f'When it is finished, run `ea task done {task.id} --gist "<the result, at '
+        f'most {GIST_MAX} characters>"`. If you cannot finish it, run '
+        f'`ea task block {task.id} --reason "<why>"`. End only after one of the two.'
+    )
+
+
+class WorkerManager:
+    """Starts and records worker sessions for the ledger's startable tasks."""
+
+    def __init__(
+        self,
+        ledger: Ledger,
+        launcher: Launcher,
+        tokens: TokenRegistry,
+        agents_root: Path,
+        append: Append,
+    ) -> None:
+        """Wire the manager; `append(thread, type, gist, body, author)` saves an item."""
+        self._ledger = ledger
+        self._launcher = launcher
+        self._tokens = tokens
+        self._agents_root = agents_root
+        self._append = append
+        self._lock = asyncio.Lock()
+        self._tasks: set[asyncio.Task[None]] = set()
+
+    def kick(self) -> None:
+        """Dispatch soon, in the running event loop."""
+        self._spawn(self.dispatch())
+
+    def _spawn(self, coro: Any) -> None:  # noqa: ANN401 -- any coroutine
+        task = asyncio.get_running_loop().create_task(coro)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def run_forever(self, every: float = DISPATCH_EVERY_SECONDS) -> None:
+        """Dispatch on a timer, so a `not_before` that passes starts its task."""
+        while True:
+            await self.dispatch()
+            await asyncio.sleep(every)
+
+    async def dispatch(self) -> None:
+        """Write off lost runs, then start a worker session for every startable task."""
+        async with self._lock:
+            for stale in self._ledger.stale_runs():
+                self._lose(stale.id, stale.task_id)
+            for task in self._ledger.startable():
+                lost = any(r.outcome == "lost" for r in self._ledger.list_runs(task.id))
+                run = self._ledger.begin_run(task, "redelivery" if lost else "task")
+                if run is not None:
+                    self._spawn(self._work(task, run.id))
+
+    def _lose(self, run_id: str, task_id: str | None) -> None:
+        if not self._ledger.end_run(
+            run_id, RunEnd("lost", error_gist="the run never reported back")
+        ):
+            return
+        if task_id is not None:
+            self._ledger.reopen_after_lost_run(task_id)
+
+    async def drain(self) -> None:
+        """Wait for every running worker session and dispatch to finish."""
+        while self._tasks:
+            await asyncio.gather(*self._tasks, return_exceptions=True)
+
+    async def _work(self, task: Task, run_id: str) -> None:
+        caps = Caps(
+            max_turns=effective_max_turns(task),
+            max_seconds=effective_max_seconds(task),
+        )
+        session = self._tokens.issue(task.assignee, task.thread_id, task.id)
+        request = StartRequest(
+            agent=task.assignee,
+            home=self._agents_root / task.assignee,
+            prompt=worker_prompt(task),
+            caps=caps,
+            env=self._tokens.env(session),
+        )
+        result: Result | None = None
+        failure: str | None = None
+        try:
+            async with asyncio.timeout((caps.max_seconds or 0) + CAP_GRACE_SECONDS):
+                async for event in self._launcher.start(request):
+                    if isinstance(event, Result):
+                        result = event
+        except TimeoutError:
+            failure = "cap_time"
+        except Exception as error:
+            failure = "crashed"
+            self._finish(
+                task, run_id, failure, result, f"{type(error).__name__}: {error}"
+            )
+            return
+        finally:
+            self._tokens.revoke(session.token)
+        self._finish(task, run_id, failure or self._outcome(task, result), result, None)
+        self.kick()
+
+    def _outcome(self, task: Task, result: Result | None) -> str:
+        if result is None:
+            return "crashed"
+        if result.cap == "turns" or result.turns > effective_max_turns(task):
+            return "cap_turns"
+        if result.cap == "time":
+            return "cap_time"
+        if result.is_error:
+            return "error"
+        return self._settled(task.id)
+
+    def _settled(self, task_id: str) -> str:
+        """How a clean exit left the task: done, cancelled, blocked or unfinished."""
+        now = self._ledger.require(task_id)
+        waiting = now.status == OPEN and self._ledger.open_blockers(now.id)
+        if now.status in (DONE, CANCELLED):
+            return now.status
+        return "blocked" if now.status == BLOCKED or waiting else "unfinished"
+
+    def _finish(
+        self,
+        task: Task,
+        run_id: str,
+        outcome: str,
+        result: Result | None,
+        error: str | None,
+    ) -> None:
+        reason = FAILURES.get(outcome)
+        detail = error or (f"the run {reason}" if reason else None)
+        self._ledger.end_run(
+            run_id,
+            RunEnd(
+                outcome,
+                turns=result.turns if result else 0,
+                input_tokens=result.usage.input_tokens if result else 0,
+                output_tokens=result.usage.output_tokens if result else 0,
+                cost_usd=result.cost_usd if result else None,
+                error_gist=make_gist(detail) if detail else None,
+                session_id=result.session_id or None if result else None,
+                transcript=result.transcript if result else None,
+                model=result.model if result else None,
+            ),
+        )
+        if reason is not None:
+            self._ledger.fail(task.id, f"the run {reason}")
+            self._tell(
+                task, run_id, f"{task.assignee}'s run on {task.name} {reason}", outcome
+            )
+        elif outcome == "blocked":
+            now = self._ledger.require(task.id)
+            why = now.block_reason or "no reason given"
+            to = task.requester if task.requester != PRINCIPAL else ASSISTANT
+            self._tell(task, run_id, f"{task.name} is blocked: {why}", outcome, to)
+
+    def _tell(
+        self, task: Task, run_id: str, gist: str, outcome: str, to: str = ASSISTANT
+    ) -> None:
+        urgent = self._ledger.is_urgent(task)
+        gist = make_gist(gist)
+        self._ledger.add_notice(
+            to,
+            gist,
+            urgent=urgent,
+            thread_id=task.thread_id,
+            task_id=task.id,
+            run_id=run_id,
+        )
+        if task.thread_id is not None:
+            kind = "cap_hit" if outcome.startswith("cap_") else "run_failed"
+            if outcome == "blocked":
+                kind = "task_blocked"
+            self._append(
+                task.thread_id,
+                "event",
+                gist,
+                {"kind": kind, "task": task.id, "run": run_id, "urgent": urgent},
+                "daemon",
+            )

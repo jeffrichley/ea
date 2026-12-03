@@ -57,6 +57,72 @@ chat_sessions_table = sa.Table(
     sa.Column("session_id", sa.String, nullable=False),
 )
 
+tasks_table = sa.Table(
+    "tasks",
+    metadata,
+    sa.Column("id", sa.String, primary_key=True),
+    sa.Column("name", sa.String, nullable=False, index=True),
+    sa.Column("kind", sa.String, nullable=False),
+    sa.Column("assignee", sa.String, nullable=False),
+    sa.Column("requester", sa.String, nullable=False),
+    sa.Column("status", sa.String, nullable=False),
+    sa.Column("brief", sa.String, nullable=False),
+    sa.Column("due", sa.String),
+    sa.Column("not_before", sa.String),
+    sa.Column("not_before_reason", sa.String),
+    sa.Column("thread_id", sa.ForeignKey("threads.id")),
+    sa.Column("parent_id", sa.ForeignKey("tasks.id")),
+    sa.Column("result_gist", sa.String),
+    sa.Column("result_refs", sa.JSON, nullable=False),
+    sa.Column("block_reason", sa.String),
+    sa.Column("max_turns", sa.Integer),
+    sa.Column("max_seconds", sa.Float),
+    sa.Column("created_at", sa.String, nullable=False),
+    sa.Column("updated_at", sa.String, nullable=False),
+)
+
+task_edges_table = sa.Table(
+    "task_edges",
+    metadata,
+    sa.Column("task_id", sa.ForeignKey("tasks.id"), primary_key=True),
+    sa.Column("blocker_id", sa.ForeignKey("tasks.id"), primary_key=True),
+)
+
+runs_table = sa.Table(
+    "runs",
+    metadata,
+    sa.Column("id", sa.String, primary_key=True),
+    sa.Column("task_id", sa.ForeignKey("tasks.id"), index=True),
+    sa.Column("agent", sa.String, nullable=False),
+    sa.Column("kind", sa.String, nullable=False),
+    sa.Column("trigger", sa.String, nullable=False),
+    sa.Column("model", sa.String),
+    sa.Column("started_at", sa.String, nullable=False),
+    sa.Column("ended_at", sa.String),
+    sa.Column("turns", sa.Integer, nullable=False),
+    sa.Column("input_tokens", sa.Integer, nullable=False),
+    sa.Column("output_tokens", sa.Integer, nullable=False),
+    sa.Column("cost_usd", sa.Float),
+    sa.Column("outcome", sa.String, nullable=False),
+    sa.Column("error_gist", sa.String),
+    sa.Column("session_id", sa.String),
+    sa.Column("transcript", sa.String),
+)
+
+notices_table = sa.Table(
+    "notices",
+    metadata,
+    sa.Column("id", sa.String, primary_key=True),
+    sa.Column("agent", sa.String, nullable=False, index=True),
+    sa.Column("thread_id", sa.ForeignKey("threads.id")),
+    sa.Column("task_id", sa.ForeignKey("tasks.id")),
+    sa.Column("run_id", sa.ForeignKey("runs.id")),
+    sa.Column("gist", sa.String, nullable=False),
+    sa.Column("urgent", sa.Boolean, nullable=False),
+    sa.Column("created_at", sa.String, nullable=False),
+    sa.Column("delivered_at", sa.String),
+)
+
 Clock = Callable[[], datetime]
 SchemaState = Literal["missing", "outdated", "current"]
 
@@ -159,6 +225,15 @@ class Store:
     def close(self) -> None:
         """Release the connections."""
         self._engine.dispose()
+
+    @property
+    def engine(self) -> Engine:
+        """The connection pool, for the ledger's queries."""
+        return self._engine
+
+    def now(self) -> datetime:
+        """The current time, from the injected clock."""
+        return self._clock()
 
     def _now(self) -> str:
         return self._clock().isoformat()

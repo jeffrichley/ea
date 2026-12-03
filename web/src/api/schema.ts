@@ -21,6 +21,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tasks */
+        get: operations["list_tasks_agent_tasks_get"];
+        put?: never;
+        /** Create */
+        post: operations["create_agent_tasks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/tasks/{ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show */
+        get: operations["show_agent_tasks__ref__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/tasks/{ref}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Assign */
+        post: operations["assign_agent_tasks__ref__assign_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/tasks/{ref}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Block */
+        post: operations["block_agent_tasks__ref__block_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/tasks/{ref}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel */
+        post: operations["cancel_agent_tasks__ref__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/tasks/{ref}/depend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Depend */
+        post: operations["depend_agent_tasks__ref__depend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/tasks/{ref}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Done */
+        post: operations["done_agent_tasks__ref__done_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/threads/{thread_id}/items": {
         parameters: {
             query?: never;
@@ -64,6 +184,40 @@ export interface paths {
         };
         /** Health */
         get: operations["health_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tasks */
+        get: operations["list_tasks_tasks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show */
+        get: operations["show_tasks__task_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -203,6 +357,16 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AssignBody
+         * @description Who a task goes to, and its due date if it goes to the principal.
+         */
+        AssignBody: {
+            /** Assignee */
+            assignee: string;
+            /** Due */
+            due?: string | null;
+        };
+        /**
          * AttachmentOut
          * @description An uploaded attachment, to be named in a message.
          */
@@ -215,6 +379,34 @@ export interface components {
             name: string;
             /** Size Bytes */
             size_bytes: number;
+        };
+        /**
+         * BlockBody
+         * @description Why a task stops, and optionally the task it waits for.
+         */
+        BlockBody: {
+            /** On */
+            on?: string | null;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * DependBody
+         * @description The task another task waits for.
+         */
+        DependBody: {
+            /** On */
+            on: string;
+        };
+        /**
+         * DoneBody
+         * @description The result a task is closed with.
+         */
+        DoneBody: {
+            /** Gist */
+            gist: string;
+            /** Refs */
+            refs?: string[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -290,6 +482,42 @@ export interface components {
             text: string;
         };
         /**
+         * NewTaskBody
+         * @description What `ea task create` sends.
+         */
+        NewTaskBody: {
+            /** Assignee */
+            assignee?: string | null;
+            /** Blocked By */
+            blocked_by?: string[];
+            /**
+             * Brief
+             * @default
+             */
+            brief: string;
+            /** Due */
+            due?: string | null;
+            /**
+             * Kind
+             * @default task
+             */
+            kind: string;
+            /** Max Seconds */
+            max_seconds?: number | null;
+            /** Max Turns */
+            max_turns?: number | null;
+            /** Name */
+            name: string;
+            /** Not Before */
+            not_before?: string | null;
+            /** Parent */
+            parent?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Thread Id */
+            thread_id?: string | null;
+        };
+        /**
          * NewThread
          * @description The first message of a new thread.
          */
@@ -298,12 +526,144 @@ export interface components {
             text: string;
         };
         /**
+         * RunOut
+         * @description One run of a task.
+         */
+        RunOut: {
+            /** Agent */
+            agent: string;
+            /** Cost Usd */
+            cost_usd: number | null;
+            /** Ended At */
+            ended_at: string | null;
+            /** Error Gist */
+            error_gist: string | null;
+            /** Id */
+            id: string;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Kind */
+            kind: string;
+            /** Model */
+            model: string | null;
+            /** Outcome */
+            outcome: string;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Session Id */
+            session_id: string | null;
+            /** Started At */
+            started_at: string;
+            /** Task Id */
+            task_id: string | null;
+            /** Transcript */
+            transcript: string | null;
+            /** Trigger */
+            trigger: string;
+            /** Turns */
+            turns: number;
+        };
+        /**
          * Stopped
          * @description Whether a turn was running to stop.
          */
         Stopped: {
             /** Stopped */
             stopped: boolean;
+        };
+        /**
+         * TaskDetail
+         * @description A task with its runs.
+         */
+        TaskDetail: {
+            /** Assignee */
+            assignee: string;
+            /** Block Reason */
+            block_reason: string | null;
+            /** Blocked By */
+            blocked_by: string[];
+            /** Brief */
+            brief: string;
+            /** Created At */
+            created_at: string;
+            /** Due */
+            due: string | null;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Max Seconds */
+            max_seconds: number | null;
+            /** Max Turns */
+            max_turns: number | null;
+            /** Name */
+            name: string;
+            /** Not Before */
+            not_before: string | null;
+            /** Not Before Reason */
+            not_before_reason: string | null;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Requester */
+            requester: string;
+            /** Result Gist */
+            result_gist: string | null;
+            /** Result Refs */
+            result_refs: string[];
+            /** Runs */
+            runs: components["schemas"]["RunOut"][];
+            /** Status */
+            status: string;
+            /** Thread Id */
+            thread_id: string | null;
+            /** Updated At */
+            updated_at: string;
+        };
+        /**
+         * TaskOut
+         * @description A task on the ledger.
+         */
+        TaskOut: {
+            /** Assignee */
+            assignee: string;
+            /** Block Reason */
+            block_reason: string | null;
+            /** Blocked By */
+            blocked_by: string[];
+            /** Brief */
+            brief: string;
+            /** Created At */
+            created_at: string;
+            /** Due */
+            due: string | null;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Max Seconds */
+            max_seconds: number | null;
+            /** Max Turns */
+            max_turns: number | null;
+            /** Name */
+            name: string;
+            /** Not Before */
+            not_before: string | null;
+            /** Not Before Reason */
+            not_before_reason: string | null;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Requester */
+            requester: string;
+            /** Result Gist */
+            result_gist: string | null;
+            /** Result Refs */
+            result_refs: string[];
+            /** Status */
+            status: string;
+            /** Thread Id */
+            thread_id: string | null;
+            /** Updated At */
+            updated_at: string;
         };
         /**
          * ThreadOut
@@ -381,6 +741,290 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tasks_agent_tasks_get: {
+        parameters: {
+            query?: {
+                assignee?: string | null;
+                status?: string | null;
+                thread?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_agent_tasks_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTaskBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_agent_tasks__ref__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assign_agent_tasks__ref__assign_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    block_agent_tasks__ref__block_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_agent_tasks__ref__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    depend_agent_tasks__ref__depend_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DependBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    done_agent_tasks__ref__done_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DoneBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
                 };
             };
             /** @description Validation Error */
@@ -476,6 +1120,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    list_tasks_tasks_get: {
+        parameters: {
+            query?: {
+                assignee?: string | null;
+                status?: string | null;
+                thread?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_tasks__task_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

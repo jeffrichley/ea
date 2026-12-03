@@ -25,6 +25,34 @@ def fixed_clock():
     return clock
 
 
+class ManualClock:
+    """A clock that stands still until the test moves it."""
+
+    def __init__(self) -> None:
+        self.now = datetime(2026, 1, 1, tzinfo=UTC)
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += timedelta(seconds=seconds)
+
+    def at(self, seconds: float) -> datetime:
+        """The time `seconds` from now."""
+        return self.now + timedelta(seconds=seconds)
+
+
+def wait_for(condition, timeout=15):
+    """Poll until `condition()` is truthy, and return it; fail after `timeout`."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = condition()
+        if value:
+            return value
+        time.sleep(0.02)
+    raise AssertionError("condition never became true")
+
+
 def free_port() -> int:
     """A TCP port nobody is listening on right now."""
     with socket.socket() as sock:
@@ -90,17 +118,3 @@ async def until(predicate, timeout=5.0):
     while not predicate():
         assert time.monotonic() < deadline, "condition never held"
         await asyncio.sleep(0.01)
-
-
-class ManualClock:
-    """A clock that stands still until the test advances it."""
-
-    def __init__(self):
-        self.now = datetime(2026, 1, 1, tzinfo=UTC)
-
-    def __call__(self):
-        return self.now
-
-    def advance(self, seconds):
-        """Move time forward."""
-        self.now += timedelta(seconds=seconds)

@@ -22,19 +22,20 @@ from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, model_validator
 
-from ea.agent_api import agent_router
+from ea.agent_api import agent_router, session_dependency
 from ea.api_common import ItemOut, Text, require_thread
 from ea.attachments import AttachmentStore
 from ea.attachments_api import attachments_router, resolve_attachments
 from ea.home import DaemonState, EaHome
 from ea.launcher import FakeLauncher, Launcher
+from ea.ledger import ASSISTANT, PRINCIPAL, Ledger
 from ea.sdk_launcher import SdkLauncher
 from ea.sessions import SessionManager, SessionSettings, item_data
 from ea.store import Store, Thread, migrate
+from ea.task_api import principal_router, task_router
 from ea.tokens import TokenRegistry
+from ea.workers import DISPATCH_EVERY_SECONDS, WorkerManager
 
-ASSISTANT = "assistant"
-PRINCIPAL = "principal"
 KEEPALIVE_SECONDS = 15
 SWEEP_SECONDS = 30
 
@@ -164,7 +165,27 @@ async def _keep_house(sessions: SessionManager) -> None:  # pragma: no cover
             await sessions.sweep()
 
 
-def create_app(  # noqa: C901, PLR0913, PLR0917 - wiring: one route per endpoint
+def _dispatching(workers: WorkerManager, every: float | None) -> Any:  # noqa: ANN401 -- FastAPI's lifespan type
+    """A lifespan that dispatches worker sessions at start and then on a timer."""
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        timer = (
+            asyncio.get_running_loop().create_task(workers.run_forever(every))
+            if every is not None
+            else None
+        )
+        workers.kick()
+        try:
+            yield
+        finally:
+            if timer is not None:
+                timer.cancel()
+
+    return lifespan
+
+
+def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoint
     store: Store,
     launcher: Launcher,
     agents_root: Path,
@@ -172,14 +193,17 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 - wiring: one route per endpoint
     clock: Callable[[], datetime] | None = None,
     settings: SessionSettings | None = None,
     web_root: Path | None = None,
+    dispatch_every: float | None = DISPATCH_EVERY_SECONDS,
 ) -> FastAPI:
     """Build the daemon's app over `store`, running sessions through `launcher`.
 
     `base_url` is the address agents' `ea` reaches the daemon at; sessions get it
     beside their token. `clock` and `settings` drive the session lifecycle; while the
-    app runs it keeps a spare Assistant warm and sweeps idle sessions. With
-    `web_root`, the PWA's build there is served at `/`, behind the API's routes.
-    Attachments are kept in `attachments/` beside the agents' homes.
+    app runs it keeps a spare Assistant warm, sweeps idle sessions and dispatches
+    worker sessions. With `web_root`, the PWA's build there is served at `/`, behind
+    the API's routes. `dispatch_every` is how often the worker manager looks for tasks
+    that became startable by the clock; None leaves that to the caller. Attachments are
+    kept in `attachments/` beside the agents' homes.
     """
     broker = Broker()
     tokens = TokenRegistry(base_url)
@@ -192,12 +216,16 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 - wiring: one route per endpoint
         clock or (lambda: datetime.now(UTC)),  # noqa: TID251 - the real clock, unless a test injects one
         settings,
     )
+    ledger = Ledger(store)
+    workers = WorkerManager(ledger, launcher, tokens, agents_root, sessions.append)
+    dispatching = _dispatching(workers, dispatch_every)
 
     @contextlib.asynccontextmanager
-    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app_: FastAPI) -> AsyncIterator[None]:
         housekeeping = asyncio.get_running_loop().create_task(_keep_house(sessions))
         try:
-            yield
+            async with dispatching(app_):
+                yield
         finally:
             housekeeping.cancel()
             await asyncio.gather(housekeeping, return_exceptions=True)
@@ -205,8 +233,12 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 - wiring: one route per endpoint
     files = AttachmentStore(agents_root.parent / "attachments")
     app = FastAPI(title="ea daemon", version="0.1.0", lifespan=lifespan)
     app.state.tokens = tokens
+    app.state.ledger = ledger
+    app.state.workers = workers
     app.include_router(agent_router(store, sessions, tokens))
     app.include_router(attachments_router(store, files))
+    app.include_router(task_router(ledger, workers, session_dependency(tokens)))
+    app.include_router(principal_router(ledger))
 
     @app.get("/health", response_model=Health)
     def health() -> Health:

@@ -15,9 +15,11 @@ from typer.testing import CliRunner
 from ea.cli import app
 from ea.daemon import create_app
 from ea.launcher import FakeLauncher
+from ea.ledger import Ledger
 from ea.sessions import SessionManager
 from ea.store import Store, migrate
 from ea.tokens import TokenRegistry
+from ea.workers import WorkerManager
 from helpers import ManualClock, fixed_clock
 
 # Output reads the same on a laptop and in CI. Typer forces colour when any of these is
@@ -88,6 +90,11 @@ class RunningDaemon:
     launcher: FakeLauncher
     tokens: TokenRegistry
     store: Store
+    ledger: Ledger
+
+    def workers_idle(self, settle=0.4):
+        """Give the worker manager time to start whatever it is going to start."""
+        time.sleep(settle)
 
 
 @pytest.fixture
@@ -126,6 +133,7 @@ def make_daemon(tmp_path):
             launcher=launcher,
             tokens=app.state.tokens,
             store=store,
+            ledger=app.state.ledger,
         )
 
     yield make
@@ -235,6 +243,47 @@ def make_manager(tmp_path):
             settings,
         )
         return Managed(sessions, launcher, store, clock, tokens, published)
+
+    yield make
+    for store in stores:
+        store.close()
+
+
+@dataclass
+class Bench:
+    """The ledger and its worker manager on a temp store, with a clock the test moves."""
+
+    store: Store
+    ledger: Ledger
+    workers: WorkerManager
+    launcher: FakeLauncher
+    clock: ManualClock
+    tokens: TokenRegistry
+    thread_events: list
+
+
+@pytest.fixture
+def make_bench(tmp_path):
+    """Build a `Bench` around a given launcher, no daemon or HTTP involved."""
+    stores = []
+
+    def make(launcher=None):
+        launcher = launcher or FakeLauncher()
+        db = tmp_path / f"bench{len(stores)}.db"
+        migrate(db)
+        clock = ManualClock()
+        store = Store(db, clock=clock)
+        stores.append(store)
+        ledger = Ledger(store)
+        tokens = TokenRegistry("http://127.0.0.1:1")
+        events: list = []
+
+        def append(thread_id, type_, gist, body, author):
+            events.append((type_, body))
+            return store.add_item(thread_id, type_, gist, body, author)
+
+        workers = WorkerManager(ledger, launcher, tokens, tmp_path / "agents", append)
+        return Bench(store, ledger, workers, launcher, clock, tokens, events)
 
     yield make
     for store in stores:
