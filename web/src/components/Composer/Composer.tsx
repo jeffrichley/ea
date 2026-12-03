@@ -1,6 +1,13 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Icon } from "../Icon/Icon";
 import styles from "./Composer.module.css";
+
+/** A file attached to the message being written, as far along as its upload is. */
+export interface PendingAttachment {
+  key: string;
+  name: string;
+  state: "uploading" | "ready" | "failed";
+}
 
 export interface ComposerProps {
   /** Names the text box for a screen reader. */
@@ -10,8 +17,12 @@ export interface ComposerProps {
   to?: string | undefined;
   /** Called with the trimmed text on Enter or Send; never with an empty message. */
   onSend: (text: string) => void;
-  /** Shows the attach button. */
-  onAttach?: (() => void) | undefined;
+  /** Shows the attach button; called with the files picked. */
+  onAttach?: ((files: File[]) => void) | undefined;
+  /** The files attached so far, shown under the bar. */
+  attachments?: readonly PendingAttachment[] | undefined;
+  /** Called to take an attached file off the message. */
+  onDetach?: ((key: string) => void) | undefined;
   /** Shows the talk button. */
   onVoice?: (() => void) | undefined;
 }
@@ -26,20 +37,50 @@ export function Composer({
   to,
   onSend,
   onAttach,
+  attachments = [],
+  onDetach,
   onVoice,
 }: ComposerProps) {
   const [text, setText] = useState("");
+  const picker = useRef<HTMLInputElement>(null);
+  const uploading = attachments.some((a) => a.state === "uploading");
+  const ready = attachments.some((a) => a.state === "ready");
   return (
     <form
       className={styles.composer}
       onSubmit={(event) => {
         event.preventDefault();
         const message = text.trim();
-        if (message === "") return;
+        if ((message === "" && !ready) || uploading) return;
         onSend(message);
         setText("");
       }}
     >
+      {attachments.length > 0 && (
+        <ul className={styles.pending} aria-label="Attached">
+          {attachments.map((file) => (
+            <li key={file.key} className={styles.file} data-state={file.state}>
+              <span className={styles.fileName}>{file.name}</span>
+              {file.state !== "ready" && (
+                <small>
+                  {file.state === "uploading" ? "Uploading…" : "Didn’t upload"}
+                </small>
+              )}
+              {onDetach !== undefined && (
+                <button
+                  type="button"
+                  className={styles.detach}
+                  onClick={() => {
+                    onDetach(file.key);
+                  }}
+                >
+                  <Icon name="close" label={`Remove ${file.name}`} />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       <div className={styles.bar}>
         {to !== undefined && <span className={styles.to}>@{to}</span>}
         <input
@@ -53,16 +94,34 @@ export function Composer({
           }}
         />
         {onAttach !== undefined && (
-          <button type="button" className={styles.extra} onClick={onAttach}>
-            <Icon name="clip" label="Attach" />
-          </button>
+          <>
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              hidden
+              aria-label="Files to attach"
+              onChange={(event) => {
+                const files = Array.from(event.target.files ?? []);
+                event.target.value = "";
+                if (files.length > 0) onAttach(files);
+              }}
+            />
+            <button
+              type="button"
+              className={styles.attach}
+              onClick={() => picker.current?.click()}
+            >
+              <Icon name="clip" label="Attach" />
+            </button>
+          </>
         )}
         {onVoice !== undefined && (
           <button type="button" className={styles.extra} onClick={onVoice}>
             <Icon name="mic" label="Talk" />
           </button>
         )}
-        <button type="submit" className={styles.send}>
+        <button type="submit" className={styles.send} disabled={uploading}>
           <Icon name="arrow" label="Send" />
         </button>
       </div>

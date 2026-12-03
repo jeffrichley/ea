@@ -47,6 +47,7 @@
   color: var(--color-text-dim);
 }
 
+.attach,
 .extra,
 .send {
   display: grid;
@@ -65,8 +66,55 @@
   display: none;
 }
 
+.attach:hover,
 .extra:hover {
   background: var(--color-surface-hover);
+}
+
+.send:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pending {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1h);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1h);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-xs);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-soft);
+  font-size: var(--text-xs);
+}
+
+.file[data-state="failed"] {
+  border-color: var(--color-line-strong);
+}
+
+.fileName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detach {
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: var(--color-text-mute);
+  cursor: pointer;
 }
 
 .send {
