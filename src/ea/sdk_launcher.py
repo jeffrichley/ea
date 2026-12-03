@@ -169,11 +169,12 @@ class SdkLauncher:
         claim: "asyncio.Future[tuple[StartRequest, asyncio.Queue[LauncherEvent | None]]]",
         ready: "asyncio.Future[None]",
     ) -> None:
-        warm.home.mkdir(parents=True, exist_ok=True)
         options = self._options(
             StartRequest(agent=warm.agent, home=warm.home, prompt="", env=warm.env)
         )
         try:
+            if not warm.home.is_dir():
+                raise FileNotFoundError(warm.home)
             async with ClaudeSDKClient(options) as client:
                 ready.set_result(None)
                 request, queue = await claim
@@ -204,9 +205,11 @@ class SdkLauncher:
         client: ClaudeSDKClient | None = None,
     ) -> None:
         """Run the turn on `client`, or on a process of its own when there is none."""
-        request.home.mkdir(parents=True, exist_ok=True)
         turn = _Turn(request.resume_id or "")
         try:
+            # `ea setup` creates homes; a missing one ends the turn in an error.
+            if not request.home.is_dir():
+                raise FileNotFoundError(request.home)
             if client is None:
                 async with ClaudeSDKClient(self._options(request)) as owned:
                     await self._converse(owned, request, queue, turn)

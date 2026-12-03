@@ -59,9 +59,10 @@ def backend(request, replay, monkeypatch):
 
 
 def request_to(tmp_path, **kwargs):
-    return StartRequest(
-        agent="assistant", home=tmp_path / "home", prompt="hi", **kwargs
-    )
+    """A request run in a home that exists, as `ea setup` leaves it."""
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    return StartRequest(agent="assistant", home=home, prompt="hi", **kwargs)
 
 
 async def collect(launcher, request):

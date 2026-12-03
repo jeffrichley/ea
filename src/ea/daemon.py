@@ -289,12 +289,13 @@ def main() -> None:  # pragma: no cover
     """Entry point of the daemon process: `python -m ea.daemon`."""
     parser = argparse.ArgumentParser(prog="ea.daemon")
     parser.add_argument("--home", type=Path, required=True)
+    parser.add_argument("--files", type=Path, required=True)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, required=True)
     # `sdk` runs real Claude on the subscription; `fake` plays scripted replies.
     parser.add_argument("--launcher", default="sdk")
     args = parser.parse_args()
-    serve(EaHome(args.home), args.host, args.port, args.launcher)
+    serve(EaHome(args.home, args.files), args.host, args.port, args.launcher)
 
 
 if __name__ == "__main__":
