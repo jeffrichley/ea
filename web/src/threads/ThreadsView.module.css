@@ -42,8 +42,9 @@
     grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
   }
 
-  .view .list,
-  .view .thread {
+  /* As specific as the phone rules above, which hide one column, so a desktop shows both. */
+  .view[data-thread-open] .list,
+  .view[data-thread-open] .thread {
     display: flex;
   }
 

@@ -89,6 +89,27 @@ test("on a phone an open thread replaces the list, and Back returns to it", asyn
   ).toBeVisible();
 });
 
+test("on a desktop an open thread sits beside the list and fills the rest of the screen", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "phone", "a phone shows one at a time");
+  await page.goto("/#/threads");
+  await page
+    .getByRole("textbox", { name: "Start a new thread" })
+    .fill("desktop chat");
+  await page.keyboard.press("Enter");
+  const log = page.getByRole("log", { name: "Messages" });
+  await expect(log).toBeVisible();
+
+  await expect(
+    page.getByRole("textbox", { name: "Start a new thread" }),
+  ).toBeVisible();
+  const box = await log.boundingBox();
+  const viewport = page.viewportSize();
+  if (box === null || viewport === null) throw new Error("not laid out");
+  expect(box.width).toBeGreaterThan(viewport.width / 2);
+});
+
 test("the daemon serves an installable PWA: manifest and service worker", async ({
   page,
   request,
