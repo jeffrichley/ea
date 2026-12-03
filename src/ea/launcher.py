@@ -68,10 +68,11 @@ class ToolUse:
 
 @dataclass(frozen=True)
 class RateLimit:
-    """The subscription's rate-limit state changed."""
+    """The subscription's rate-limit state changed: `window` is which limit (e.g. five_hour)."""
 
     status: str
     resets_at: str | None = None
+    window: str | None = None
 
 
 @dataclass(frozen=True)

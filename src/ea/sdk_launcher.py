@@ -342,7 +342,8 @@ class _Mapper:
                 if info.resets_at is not None
                 else None
             )
-            return [RateLimit(status=str(info.status), resets_at=resets)]
+            window = str(info.rate_limit_type) if info.rate_limit_type else None
+            return [RateLimit(str(info.status), resets, window)]
         if isinstance(message, ResultMessage):
             return [_result(message)]
         return []

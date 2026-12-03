@@ -16,7 +16,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ea.launcher import Caps, Launcher, Result, SessionStarted, StartRequest
+from ea.launcher import (
+    Caps,
+    Launcher,
+    RateLimit,
+    Result,
+    SessionStarted,
+    StartRequest,
+)
 from ea.ledger import (
     ASSISTANT,
     BLOCKED,
@@ -30,6 +37,7 @@ from ea.ledger import (
     effective_max_seconds,
     effective_max_turns,
 )
+from ea.limits import REJECTED, UsageLimits
 from ea.store import GIST_MAX, Item, make_gist
 from ea.tokens import TokenRegistry
 
@@ -61,13 +69,14 @@ def worker_prompt(task: Task) -> str:
 class WorkerManager:
     """Starts and records worker sessions for the ledger's startable tasks."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913, PLR0917 - wiring: the manager's collaborators
         self,
         ledger: Ledger,
         launcher: Launcher,
         tokens: TokenRegistry,
         agents_root: Path,
         append: Append,
+        limits: UsageLimits | None = None,
     ) -> None:
         """Wire the manager; `append(thread, type, gist, body, author)` saves an item."""
         self._ledger = ledger
@@ -75,6 +84,7 @@ class WorkerManager:
         self._tokens = tokens
         self._agents_root = agents_root
         self._append = append
+        self._limits = limits
         self._lock = asyncio.Lock()
         self._ending: set[str] = set()
         self._tasks: set[asyncio.Task[None]] = set()
@@ -99,6 +109,8 @@ class WorkerManager:
         async with self._lock:
             for stale in self._ledger.stale_runs():
                 self._lose(stale.id, stale.task_id)
+            if self._limits is not None and self._limits.waiting_until() is not None:
+                return  # held until the usage limit resets
             for task in self._ledger.startable():
                 lost = any(r.outcome == "lost" for r in self._ledger.list_runs(task.id))
                 run = self._ledger.begin_run(task, "redelivery" if lost else "task")
@@ -137,12 +149,17 @@ class WorkerManager:
         )
         result: Result | None = None
         failure: str | None = None
+        limited = False
         session_id: str | None = None
         ended = False
         try:
             async with asyncio.timeout((caps.max_seconds or 0) + CAP_GRACE_SECONDS):
                 async for event in self._launcher.start(request):
-                    if isinstance(event, SessionStarted):
+                    if isinstance(event, RateLimit):
+                        if self._limits is not None:
+                            self._limits.record(event)
+                        limited = limited or event.status == REJECTED
+                    elif isinstance(event, SessionStarted):
                         session_id = event.session_id
                     elif isinstance(event, Result):
                         result = event
@@ -161,6 +178,8 @@ class WorkerManager:
         finally:
             self._tokens.revoke(session.token)
             self._ending.discard(session.token)
+        if limited and (result is None or result.is_error) and not ended:
+            failure = "limited"
         # A session ended on purpose (it opened a thread) left its task settled.
         outcome = failure or (
             self._settled(task.id) if ended else self._outcome(task, result)
@@ -211,7 +230,10 @@ class WorkerManager:
                 model=result.model if result else None,
             ),
         )
-        if reason is not None:
+        if outcome == "limited":
+            # Not a failure: the task is sent again once the limit resets.
+            self._ledger.reopen_after_lost_run(task.id)
+        elif reason is not None:
             self._ledger.fail(task.id, f"the run {reason}")
             self._tell(
                 task, run_id, f"{task.assignee}'s run on {task.name} {reason}", outcome

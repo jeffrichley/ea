@@ -31,6 +31,7 @@ from ea.attachments_api import attachments_router, resolve_attachments
 from ea.home import DaemonState, EaHome
 from ea.launcher import FakeLauncher, Launcher
 from ea.ledger import ASSISTANT, PRINCIPAL, Ledger
+from ea.limits import UsageLimits
 from ea.sdk_launcher import SdkLauncher
 from ea.sessions import SessionManager, SessionSettings, item_data
 from ea.store import Store, Thread, migrate
@@ -168,6 +169,8 @@ async def _keep_house(
         with contextlib.suppress(Exception):  # one bad sweep must not end the timer
             await sessions.sweep()
         with contextlib.suppress(Exception):
+            await sessions.resume()
+        with contextlib.suppress(Exception):
             asks.sweep_overdue()
 
 
@@ -213,6 +216,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoin
     """
     broker = Broker()
     tokens = TokenRegistry(base_url)
+    limits = UsageLimits(store)
     sessions = SessionManager(
         store,
         launcher,
@@ -221,9 +225,12 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoin
         tokens,
         clock or (lambda: datetime.now(UTC)),  # noqa: TID251 - the real clock, unless a test injects one
         settings,
+        limits,
     )
     ledger = Ledger(store)
-    workers = WorkerManager(ledger, launcher, tokens, agents_root, sessions.append)
+    workers = WorkerManager(
+        ledger, launcher, tokens, agents_root, sessions.append, limits
+    )
     asks = AskService(store, ledger, sessions, workers)
     dispatching = _dispatching(workers, dispatch_every)
 
