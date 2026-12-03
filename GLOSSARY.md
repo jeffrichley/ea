@@ -80,6 +80,10 @@ _Avoid_: Main session, live session
 A short-lived session started for one job (a timer, a task) that ends when the job is done. It is the agent itself, with the agent's full identity and memory.
 _Avoid_: Worker, job runner, background agent
 
+**Run**:
+One piece of work a session does from start to finish (a worker session's job, a chat session's reply, a check, a brief), recorded with what started it, what it used and how it ended.
+_Avoid_: Execution, invocation, job
+
 **Subagent**:
 A short-lived helper a session spins off to do one piece of work in the background while the session keeps talking; it has no memory or area of its own and reports back to the session that spun it off. Not an agent.
 _Avoid_: Sub-agent (for a workforce agent), helper agent
