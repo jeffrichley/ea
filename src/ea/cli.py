@@ -14,7 +14,7 @@ import time
 import httpx
 import typer
 
-from ea.agent_cli import post_app, thread_app, whoami
+from ea.agent_cli import hook_app, post_app, thread_app, whoami
 from ea.home import DaemonState, EaHome
 from ea.setup import SetupError, create_homes, require_claude
 from ea.store import schema_state
@@ -34,6 +34,7 @@ app.command()(whoami)
 app.add_typer(post_app, name="post")
 app.add_typer(thread_app, name="thread")
 app.add_typer(task_app, name="task")
+app.add_typer(hook_app, name="hook")
 
 
 @app.callback()

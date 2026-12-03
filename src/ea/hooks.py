@@ -1,8 +1,8 @@
 """The catalogue of hooks an agent's home may name in its settings.
 
 A home's `.claude/settings.json` names only hooks from here, and each one has a test
-(the file under `tests/` that exercises it). The Assistant's home carries none yet;
-the notice-injection hook (`UserPromptSubmit`) joins in with notices.
+(the file under `tests/` that exercises it). The Assistant's home carries `notices`,
+which injects the thread's pending notices at the chat session's next turn.
 """
 
 from dataclasses import dataclass
@@ -17,7 +17,13 @@ class HookSpec:
     test: str  # the file under `tests/` that tests it
 
 
-CATALOGUE: dict[str, HookSpec] = {}
+CATALOGUE: dict[str, HookSpec] = {
+    "notices": HookSpec(
+        event="UserPromptSubmit",
+        command="ea hook notices",
+        test="test_notices.py",
+    ),
+}
 
 
 def settings_hooks(names: list[str]) -> dict[str, list[dict[str, object]]]:

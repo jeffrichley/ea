@@ -1,4 +1,4 @@
-"""The commands an agent runs inside its session: `whoami`, `post`, `thread read`.
+"""The commands an agent runs inside its session: `whoami`, `post`, `thread`, `hook`.
 
 They are a thin client over the daemon's `/agent` API. The daemon puts `EA_TOKEN` and
 `EA_URL` in each session's environment; every call sends the token, and the daemon
@@ -8,6 +8,7 @@ line on stderr naming the next command.
 
 import json
 import os
+import sys
 from typing import Any, NoReturn
 
 import httpx
@@ -29,7 +30,8 @@ TIMEOUT = 30.0
 post_app = typer.Typer(
     help="Post an item to this session's thread.", no_args_is_help=True
 )
-thread_app = typer.Typer(help="Read threads.", no_args_is_help=True)
+thread_app = typer.Typer(help="Read and open threads.", no_args_is_help=True)
+hook_app = typer.Typer(help="Hooks Claude Code runs.", no_args_is_help=True)
 
 
 def refuse_exit(message: str, code: int) -> NoReturn:
@@ -157,3 +159,43 @@ def thread_read(
         return
     for item in items:
         typer.echo(_item_line(item))
+
+
+@thread_app.command("open")
+def thread_open(
+    text: str = typer.Argument(..., help="The first message, for the principal."),
+    title: str | None = typer.Option(
+        None, "--title", help="Default: the message's first line."
+    ),
+) -> None:
+    """Open a thread to reach the principal. A worker session ends here."""
+    opened = call("POST", "/agent/threads", body={"text": text, "title": title})
+    typer.echo(opened["id"])
+
+
+@hook_app.command("notices")
+def hook_notices() -> None:
+    """UserPromptSubmit hook: add this thread's pending notices to the prompt.
+
+    Reads the hook's JSON from stdin, which says nothing the daemon does not know: who
+    is acting comes from the session token. Outside a session, or when the daemon does
+    not answer, it adds nothing; it never blocks the prompt.
+    """
+    sys.stdin.read()
+    if not os.environ.get("EA_TOKEN"):
+        return
+    notices = call("POST", "/agent/notices/take")
+    if not notices:
+        return
+    lines = ["Notices from ea, delivered at this turn:"]
+    lines += [f"- {'URGENT: ' if n['urgent'] else ''}{n['gist']}" for n in notices]
+    typer.echo(
+        json.dumps(
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "UserPromptSubmit",
+                    "additionalContext": "\n".join(lines),
+                }
+            }
+        )
+    )

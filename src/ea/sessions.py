@@ -6,7 +6,8 @@ each through the launcher, resuming the session id kept in the store; the id is 
 the moment a new session announces it. The turn's plain text output is streamed to the
 thread's subscribers as deltas and then saved as a message item by the holder. A turn
 that crashes is resumed once by its id; one that still fails saves an event item.
-`stop` interrupts a lane's current turn.
+`stop` interrupts a lane's current turn. A thread an agent opened has no session until
+the principal replies; that first turn's prompt is led by the opener's gist.
 
 Around the turns: a spare Assistant process is kept warm for the next new thread; a
 quiet lane is compacted (when its context is large) and then closed after
@@ -328,7 +329,7 @@ class SessionManager:
         request = StartRequest(
             agent=holder,
             home=self._agents_root / holder,
-            prompt=prompt,
+            prompt=prompt if resume_id else self._with_brief(thread_id, prompt),
             resume_id=resume_id,
             env=self._tokens.env(session),
             attachments=attachments,
@@ -352,6 +353,18 @@ class SessionManager:
         if result is not None and not result.is_error and result.session_id:
             self._store.set_session_id(thread_id, holder, result.session_id)
         return _Outcome("".join(parts).strip(), failure, result)
+
+    def _with_brief(self, thread_id: str, prompt: str) -> str:
+        """A new session's first prompt; for an agent-opened thread, led by its brief."""
+        first = next(iter(self._store.list_items(thread_id)), None)
+        opener = first.body.get("opened_by") if first else None
+        if first is None or not opener:
+            return prompt
+        return (
+            f"{opener} opened this thread to reach the principal: {first.gist}\n"
+            f"(`ea thread read {thread_id}` has the whole of it.)\n\n"
+            f"The principal replies: {prompt}"
+        )
 
     async def _stream(
         self, lane: _Lane, request: StartRequest, parts: list[str]

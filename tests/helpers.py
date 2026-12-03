@@ -76,11 +76,18 @@ def sse_events(lines):
             data.append(line[5:].strip())
 
 
-def run_ea(request, *args):
+def run_ea(request, *args, stdin=None):
     """Run the real `ea` binary as the session `request` describes, with its token."""
     ea = Path(sys.executable).parent / "ea"
     env = {**os.environ, **request.env}
-    return subprocess.run([str(ea), *args], env=env, check=True, capture_output=True)
+    return subprocess.run(
+        [str(ea), *args],
+        env=env,
+        check=True,
+        capture_output=True,
+        input=stdin,
+        text=stdin is not None,
+    )
 
 
 class Gate:
