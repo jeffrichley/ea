@@ -24,6 +24,10 @@
   outline-offset: var(--focus-offset);
 }
 
+.input:focus-visible {
+  outline: 0;
+}
+
 .to {
   padding: var(--space-1h) var(--space-2);
   border-radius: var(--radius-sm);
