@@ -89,3 +89,8 @@ install-hooks:
 # The wayfinder map's takeable tickets, in map order. `--all` adds blocked and claimed ones.
 frontier *args:
     @sh tools/frontier.sh {{args}}
+
+# Record launcher sessions against real Claude (cheap model) into tests/cassettes for
+# review: `just record reply tool_use error`. Spends the subscription; never run in CI.
+record +names:
+    uv run python tools/record_launcher.py {{names}}
