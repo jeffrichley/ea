@@ -1,0 +1,28 @@
+/* How the app shell will place navigation (prototype round 4): sidebar on a desktop,
+   bottom bar on a phone. Desktop breakpoint: tokens.css, Breakpoints. */
+.side {
+  display: none;
+}
+
+.bottom {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+}
+
+@media (width >= 701px) {
+  .side {
+    position: fixed;
+    inset-block: 0;
+    left: 0;
+    display: block;
+    width: 264px;
+    padding: var(--space-5) var(--space-3);
+    border-right: 1px solid var(--color-line);
+    background: linear-gradient(180deg, var(--color-panel), var(--color-bg));
+  }
+
+  .bottom {
+    display: none;
+  }
+}

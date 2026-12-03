@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { cx } from "../cx";
+import a11y from "../visuallyHidden.module.css";
 import styles from "./Field.module.css";
 
 export interface FieldProps {
@@ -37,7 +38,7 @@ export function FieldFrame({
     <div className={styles.field}>
       <label
         htmlFor={id}
-        className={hideLabel === true ? styles.hidden : styles.label}
+        className={hideLabel === true ? a11y.hidden : styles.label}
       >
         {label}
       </label>
