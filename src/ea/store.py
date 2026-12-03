@@ -123,6 +123,16 @@ notices_table = sa.Table(
     sa.Column("delivered_at", sa.String),
 )
 
+rate_limits_table = sa.Table(
+    "rate_limits",
+    metadata,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("observed_at", sa.String, nullable=False),
+    sa.Column("window", sa.String, nullable=False),
+    sa.Column("status", sa.String, nullable=False),
+    sa.Column("resets_at", sa.String),
+)
+
 Clock = Callable[[], datetime]
 SchemaState = Literal["missing", "outdated", "current"]
 
