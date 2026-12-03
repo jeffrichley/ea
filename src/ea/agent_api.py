@@ -25,6 +25,7 @@ MAY = [
     "thread read",
     "thread open",
     "whoami",
+    "ask approval|choice|withdraw",
     "task create|list|show|done|block|depend|assign|cancel",
 ]
 POSTABLE = ("message", "progress")

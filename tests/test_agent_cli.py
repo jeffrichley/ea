@@ -20,7 +20,12 @@ def test_whoami_shows_agent_session_thread_and_what_it_may_do(daemon, agent_cli)
     assert info["agent"] == "assistant"
     assert info["session"] == session.session
     assert info["thread"] == thread.id
-    assert {"post message", "post progress", "thread read"} <= set(info["may"])
+    assert {
+        "post message",
+        "post progress",
+        "thread read",
+        "ask approval|choice|withdraw",
+    } <= set(info["may"])
 
 
 def test_a_call_without_a_token_exits_4(daemon, agent_cli):
