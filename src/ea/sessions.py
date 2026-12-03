@@ -84,6 +84,7 @@ class _Lane:
     last_active: datetime | None = None
     closed: bool = False
     hit_limit: bool = False
+    told: set[int] = field(default_factory=set)  # held entries told of the limit
 
 
 @dataclass
@@ -150,9 +151,11 @@ class SessionManager:
             body["attachments"] = [a.described() for a in attachments]
         gist = make_gist(text) if text else _attachments_gist(attachments)
         item = self.append(thread_id, "message", gist, body, author)
-        self._tell_limit(thread.id)
+        told = self._tell_limit(thread.id)
         files = tuple(Attachment(a.name, a.media_type, a.path) for a in attachments)
-        self.enqueue(thread.id, thread.holder, text, Priority.PRINCIPAL, files)
+        order = self.enqueue(thread.id, thread.holder, text, Priority.PRINCIPAL, files)
+        if told:
+            self._lane(thread.id, thread.holder).told.add(order)
         return item
 
     def enqueue(
@@ -162,11 +165,16 @@ class SessionManager:
         prompt: str,
         priority: Priority,
         attachments: tuple[Attachment, ...] = (),
-    ) -> None:
-        """Queue a turn on the lane. Lower priorities run first, the rest in order."""
+    ) -> int:
+        """Queue a turn on the lane, and return its order.
+
+        Lower priorities run first, the rest in order.
+        """
         lane = self._lane(thread_id, holder)
-        heapq.heappush(lane.queue, (priority, next(self._order), prompt, attachments))
+        order = next(self._order)
+        heapq.heappush(lane.queue, (priority, order, prompt, attachments))
         self._kick(lane)
+        return order
 
     async def stop(self, thread_id: str) -> bool:
         """Interrupt the current turn of the thread's holder at once.
@@ -289,11 +297,11 @@ class SessionManager:
         for lane in list(self._lanes.values()):
             self._kick(lane)
 
-    def _tell_limit(self, thread_id: str) -> None:
+    def _tell_limit(self, thread_id: str) -> bool:
         """Tell a thread the usage limit is hit and when it resets, if it is."""
         until = self._limits.waiting_until()
         if until is None:
-            return
+            return False
         self.append(
             thread_id,
             "event",
@@ -301,6 +309,17 @@ class SessionManager:
             {"kind": "limit_hit", "resets_at": until.isoformat()},
             "daemon",
         )
+        return True
+
+    def _tell_held(self, lane: _Lane) -> None:
+        """Tell each held principal message, once, that the limit is hit."""
+        for priority, order, _, _ in sorted(lane.queue):
+            if (
+                priority == Priority.PRINCIPAL
+                and order not in lane.told
+                and self._tell_limit(lane.thread_id)
+            ):
+                lane.told.add(order)
 
     async def _drain_lane(self, lane: _Lane) -> None:
         try:
@@ -309,6 +328,8 @@ class SessionManager:
                 _, _, prompt, attachments = entry
                 if await self._turn(lane, prompt, attachments):
                     heapq.heappush(lane.queue, entry)  # held until the limit resets
+                    if not lane.stop_requested:
+                        self._tell_held(lane)
                     break
         finally:
             lane.running = False
@@ -344,8 +365,7 @@ class SessionManager:
 
     def _finish(self, lane: _Lane, outcome: _Outcome) -> None:
         if outcome.limited and not lane.stop_requested:
-            self._tell_limit(lane.thread_id)  # the turn runs again after the reset
-            return
+            return  # the turn runs again after the reset; _drain_lane says so
         if outcome.text:
             self.append(
                 lane.thread_id,

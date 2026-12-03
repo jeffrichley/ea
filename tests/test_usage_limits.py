@@ -113,6 +113,16 @@ async def test_a_message_sent_while_limited_is_answered_with_the_limit_at_once(
     assert len(managed.launcher.started) == 1  # nothing was started while limited
 
 
+async def test_every_message_held_by_the_limit_gets_the_limit_reply(make_manager):
+    managed = make_manager(FakeLauncher(limit_script()))
+    thread = thread_of(managed)
+    managed.sessions.post(thread, "principal", "hello")
+    managed.sessions.post(thread, "principal", "and also")
+    await managed.sessions.drain()
+
+    assert kinds(managed, thread).count("limit_hit") == 2
+
+
 async def test_held_work_runs_after_the_reset_and_not_before(make_manager):
     managed = make_manager(FakeLauncher(limit_script()))
     thread = thread_of(managed)
