@@ -103,3 +103,19 @@ _Avoid_: Summary, abstract, TL;DR
 **Secret**:
 A credential ea holds for the principal (a token, key or password), granted to named agents, which use it only through ea and never see its value.
 _Avoid_: Credential, password, vault entry
+
+**Routine**:
+A saved instruction for one agent to do a job whenever its trigger fires: at a time, on a repeating schedule, when something has been quiet too long, or when a **Signal** arrives. Anything meant to happen later is a routine, never a task waiting on the **Ledger**.
+_Avoid_: Job, cron job, schedule, timer, heartbeat
+
+**Signal**:
+A record that something changed, inside ea or outside it (new mail, a calendar change, a task done or overdue, an item posted), which a **Routine** can fire on. Unlike an **Event**, it is not posted to any thread.
+_Avoid_: Event, trigger event, notification
+
+**Check**:
+A cheap test a **Routine** runs before waking any agent, deciding whether there is anything to do; a quiet check ends the fire with nothing shown.
+_Avoid_: Probe, guard, condition
+
+**Reminder**:
+A **Routine** that, when it fires, puts a task for the principal on the **Ledger** and notifies them; no agent runs.
+_Avoid_: Alarm, nudge
