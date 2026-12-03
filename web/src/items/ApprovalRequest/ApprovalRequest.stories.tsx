@@ -261,3 +261,16 @@ export const NoEditForFixedPayload = meta.story({
     await expect(canvas.queryByRole("button", { name: "Edit" })).toBeNull();
   },
 });
+
+export const EditPutsTheCursorAtTheEndOfTheText = meta.story({
+  tags: ["!dev"],
+  args: { item: asYou },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Edit" }));
+    const box: HTMLTextAreaElement = canvas.getByRole("textbox", {
+      name: /What it sends/,
+    });
+    await expect(box).toHaveFocus();
+    await expect(box.selectionStart).toBe(box.value.length);
+  },
+});
