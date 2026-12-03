@@ -7,7 +7,12 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from ea.api_common import refuse, require_thread
-from ea.attachments import MAX_BYTES, AttachmentStore, StoredAttachment
+from ea.attachments import (
+    MAX_BYTES,
+    MAX_IMAGE_BYTES,
+    AttachmentStore,
+    StoredAttachment,
+)
 from ea.store import Store
 
 
@@ -54,19 +59,25 @@ def attachments_router(store: Store, files: AttachmentStore) -> APIRouter:
     async def upload(thread_id: str, request: Request, name: str) -> AttachmentOut:
         """Save the request body as an attachment of the thread, named `name`."""
         require_thread(store, thread_id)
-        chunks: list[bytes] = []
-        size = 0
-        async for chunk in request.stream():
-            size += len(chunk)
-            if size > MAX_BYTES:
-                raise refuse(413, f"attachments are limited to {MAX_BYTES} bytes")
-            chunks.append(chunk)
-        if size == 0:
-            raise refuse(422, "the attachment is empty")
         media_type = (
             request.headers.get("content-type", "").split(";")[0].strip()
             or "application/octet-stream"
         )
+        image = media_type.startswith("image/")
+        limit = MAX_IMAGE_BYTES if image else MAX_BYTES
+        chunks: list[bytes] = []
+        size = 0
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > limit:
+                kind = "images are" if image else "attachments are"
+                raise refuse(
+                    413,
+                    f"{kind} limited to {limit // (1024 * 1024)} MB: send a smaller one",
+                )
+            chunks.append(chunk)
+        if size == 0:
+            raise refuse(422, "the attachment is empty")
         saved = files.save(thread_id, name, media_type, b"".join(chunks))
         return AttachmentOut(
             id=saved.id,

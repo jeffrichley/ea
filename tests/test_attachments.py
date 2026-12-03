@@ -111,6 +111,29 @@ def test_an_empty_or_oversized_upload_is_refused(daemon, thread_id):
     )
 
 
+def test_an_image_over_the_api_limit_is_refused_up_front_naming_the_limit(
+    daemon, thread_id
+):
+    five_mb = 5 * 1024 * 1024
+
+    too_big = upload(daemon, thread_id, data=b"x" * (five_mb + 1))
+    just_fits = upload(daemon, thread_id, data=b"x" * five_mb)
+
+    assert too_big.status_code == 413
+    assert "5 MB" in too_big.json()["detail"]
+    assert just_fits.status_code == 201
+
+
+def test_a_file_that_is_not_an_image_may_pass_the_image_limit(daemon, thread_id):
+    notes = b"x" * (6 * 1024 * 1024)
+
+    saved = upload(
+        daemon, thread_id, name="notes.txt", data=notes, media_type="text/plain"
+    )
+
+    assert saved.status_code == 201
+
+
 def test_a_name_cannot_climb_out_of_the_attachments_folder(daemon, thread_id):
     saved = upload(daemon, thread_id, name="../../evil.txt", media_type="text/plain")
 
