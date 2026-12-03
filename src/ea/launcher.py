@@ -24,11 +24,22 @@ class Caps:
 
 
 @dataclass(frozen=True)
+class Attachment:
+    """A file the principal attached to the message this turn answers."""
+
+    name: str
+    media_type: str
+    path: Path
+
+
+@dataclass(frozen=True)
 class StartRequest:
     """One turn: which agent, from which home, saying what, resuming which session.
 
     `model` is a per-job override of the agent's model setting. `env` is added to the
-    session's environment: the daemon's token and URL for `ea`.
+    session's environment: the daemon's token and URL for `ea`. `attachments` are the
+    message's files: a launcher shows the session images as image input and tells it
+    the path of any other file.
     """
 
     agent: str
@@ -38,6 +49,7 @@ class StartRequest:
     resume_id: str | None = None
     model: str | None = None
     env: Mapping[str, str] = field(default_factory=dict)
+    attachments: Sequence[Attachment] = ()
 
 
 @dataclass(frozen=True)

@@ -16,13 +16,15 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import uvicorn
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, Header, Query
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from ea.agent_api import agent_router
 from ea.api_common import ItemOut, Text, require_thread
+from ea.attachments import AttachmentStore
+from ea.attachments_api import attachments_router, resolve_attachments
 from ea.home import DaemonState, EaHome
 from ea.launcher import FakeLauncher, Launcher
 from ea.sdk_launcher import SdkLauncher
@@ -36,7 +38,21 @@ KEEPALIVE_SECONDS = 15
 
 
 class NewMessage(BaseModel):
-    """A message the principal sends."""
+    """A message the principal sends: words, attachments (by id), or both."""
+
+    text: str = ""
+    attachments: list[str] = []
+
+    @model_validator(mode="after")
+    def _not_empty(self) -> "NewMessage":
+        self.text = self.text.strip()
+        if not self.text and not self.attachments:
+            raise ValueError("a message needs text or an attachment")
+        return self
+
+
+class NewThread(BaseModel):
+    """The first message of a new thread."""
 
     text: Text
 
@@ -141,14 +157,17 @@ def create_app(
 
     `base_url` is the address agents' `ea` reaches the daemon at; sessions get it
     beside their token. With `web_root`, the PWA's build there is served at `/`,
-    behind the API's routes.
+    behind the API's routes. Attachments are kept in `attachments/` beside the agents'
+    homes.
     """
     broker = Broker()
     tokens = TokenRegistry(base_url)
     sessions = SessionManager(store, launcher, broker.publish, agents_root, tokens)
+    files = AttachmentStore(agents_root.parent / "attachments")
     app = FastAPI(title="ea daemon", version="0.1.0")
     app.state.tokens = tokens
     app.include_router(agent_router(store, sessions, tokens))
+    app.include_router(attachments_router(store, files))
 
     @app.get("/health", response_model=Health)
     def health() -> Health:
@@ -160,17 +179,17 @@ def create_app(
         return [_thread_out(t, gists.get(t.id)) for t in store.list_threads()]
 
     @app.post("/threads", response_model=ThreadOut, status_code=201)
-    async def create_thread(body: NewMessage) -> ThreadOut:
+    async def create_thread(body: NewThread) -> ThreadOut:
         thread = store.create_thread(body.text.splitlines()[0][:80], holder=ASSISTANT)
         sessions.post(thread.id, PRINCIPAL, body.text)
         return _thread_out(thread)
 
     @app.post("/threads/{thread_id}/messages", response_model=ItemOut, status_code=201)
     async def post_message(thread_id: str, body: NewMessage) -> ItemOut:
-        try:
-            return ItemOut(**item_data(sessions.post(thread_id, PRINCIPAL, body.text)))
-        except KeyError:
-            raise HTTPException(status_code=404, detail="no such thread") from None
+        require_thread(store, thread_id)
+        attached = resolve_attachments(files, thread_id, body.attachments)
+        item = sessions.post(thread_id, PRINCIPAL, body.text, attached)
+        return ItemOut(**item_data(item))
 
     @app.get("/threads/{thread_id}/items", response_model=list[ItemOut])
     def list_items(thread_id: str, after: int = 0) -> list[ItemOut]:

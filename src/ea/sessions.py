@@ -9,11 +9,12 @@ saves an event item instead.
 
 import asyncio
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from ea.launcher import Launcher, Result, StartRequest, TextDelta
+from ea.attachments import StoredAttachment
+from ea.launcher import Attachment, Launcher, Result, StartRequest, TextDelta
 from ea.store import Item, Store, make_gist
 from ea.tokens import AgentSession, TokenRegistry
 
@@ -42,16 +43,28 @@ class SessionManager:
         )
         self._tasks: set[asyncio.Task[None]] = set()
 
-    def post(self, thread_id: str, author: str, text: str) -> Item:
-        """Save the principal's message to a thread and start the holder's turn."""
+    def post(
+        self,
+        thread_id: str,
+        author: str,
+        text: str,
+        attachments: Sequence[StoredAttachment] = (),
+    ) -> Item:
+        """Save the principal's message to a thread and start the holder's turn.
+
+        The message item records `attachments`; the holder is handed them with `text`.
+        """
         thread = self._store.get_thread(thread_id)
         if thread is None:
             raise KeyError(thread_id)
-        item = self.append(
-            thread_id, "message", make_gist(text), {"text": text}, author
-        )
+        body: dict[str, Any] = {"text": text}
+        if attachments:
+            body["attachments"] = [a.described() for a in attachments]
+        gist = make_gist(text) if text else _attachments_gist(attachments)
+        item = self.append(thread_id, "message", gist, body, author)
+        files = tuple(Attachment(a.name, a.media_type, a.path) for a in attachments)
         task = asyncio.get_running_loop().create_task(
-            self._turn(thread.id, thread.holder, text)
+            self._turn(thread.id, thread.holder, text, files)
         )
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
@@ -83,16 +96,27 @@ class SessionManager:
         self._publish(thread_id, "item", item_data(item), None)
         return item
 
-    async def _turn(self, thread_id: str, holder: str, prompt: str) -> None:
+    async def _turn(
+        self,
+        thread_id: str,
+        holder: str,
+        prompt: str,
+        attachments: Sequence[Attachment],
+    ) -> None:
         async with self._locks[(thread_id, holder)]:
             session = self._tokens.issue(holder, thread_id)
             try:
-                await self._run(thread_id, holder, prompt, session)
+                await self._run(thread_id, holder, prompt, attachments, session)
             finally:
                 self._tokens.revoke(session.token)
 
     async def _run(
-        self, thread_id: str, holder: str, prompt: str, session: AgentSession
+        self,
+        thread_id: str,
+        holder: str,
+        prompt: str,
+        attachments: Sequence[Attachment],
+        session: AgentSession,
     ) -> None:
         request = StartRequest(
             agent=holder,
@@ -100,6 +124,7 @@ class SessionManager:
             prompt=prompt,
             resume_id=self._store.get_session_id(thread_id, holder),
             env=self._tokens.env(session),
+            attachments=attachments,
         )
         parts: list[str] = []
         result: Result | None = None
@@ -135,6 +160,11 @@ class SessionManager:
         """Wait for every running turn to finish."""
         while self._tasks:
             await asyncio.gather(*self._tasks, return_exceptions=True)
+
+
+def _attachments_gist(attachments: Sequence[StoredAttachment]) -> str:
+    names = ", ".join(a.name for a in attachments)
+    return make_gist(f"Attached {names}")
 
 
 def item_data(item: Item) -> dict[str, Any]:
