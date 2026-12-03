@@ -265,6 +265,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stage
+         * @description Hold the request body until `POST /threads` names it.
+         */
+        post: operations["stage_attachments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brief": {
         parameters: {
             query?: never;
@@ -1187,10 +1207,18 @@ export interface components {
         };
         /**
          * NewThread
-         * @description The first message of a new thread.
+         * @description The first message of a new thread: words, files staged for it (by id), or both.
          */
         ea__daemon__NewThread: {
-            /** Text */
+            /**
+             * Attachments
+             * @default []
+             */
+            attachments: string[];
+            /**
+             * Text
+             * @default
+             */
             text: string;
         };
     };
@@ -1743,6 +1771,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WhoAmI"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stage_attachments_post: {
+        parameters: {
+            query: {
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "*/*": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentOut"];
                 };
             };
             /** @description Validation Error */

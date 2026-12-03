@@ -143,11 +143,14 @@ test("a file attached in a thread is saved by the daemon and listed on the messa
     log.getByText("You said: attach", { exact: false }),
   ).toBeVisible();
 
-  await page.getByLabel("Files to attach").setInputFiles({
-    name: "notes.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from("remember the milk"),
-  });
+  await page
+    .getByRole("region", { name: "Thread" })
+    .getByLabel("Files to attach")
+    .setInputFiles({
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("remember the milk"),
+    });
   await expect(page.getByRole("list", { name: "Attached" })).toContainText(
     "notes.txt",
   );
@@ -189,4 +192,29 @@ test("on a phone, opening a thread leaves the keyboard down", async ({
   await expect(
     page.getByRole("textbox", { name: "Message" }),
   ).not.toBeFocused();
+});
+
+test("a new thread can start with a file attached in its box", async ({
+  page,
+}, info) => {
+  await page.goto("/#/threads");
+  await page.getByLabel("Files to attach").setInputFiles({
+    name: "first.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("from the start"),
+  });
+  await expect(page.getByRole("list", { name: "Attached" })).toContainText(
+    "first.txt",
+  );
+  await page
+    .getByRole("textbox", { name: "Start a new thread" })
+    .fill(`with a file ${info.project.name}`);
+  await page.keyboard.press("Enter");
+
+  const link = page
+    .getByRole("log", { name: "Messages" })
+    .getByRole("link", { name: "first.txt" });
+  await expect(link).toBeVisible();
+  const saved = await page.request.get((await link.getAttribute("href")) ?? "");
+  expect(await saved.text()).toBe("from the start");
 });

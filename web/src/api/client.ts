@@ -41,8 +41,25 @@ export function stopThread(threadId: string): Promise<{ stopped: boolean }> {
 }
 
 /** Starts a thread held by the Assistant, which answers at once. */
-export function createThread(text: string): Promise<ThreadOut> {
-  return post<ThreadOut>("/threads", { text });
+/** Starts a thread; `attachments` are ids from `stageAttachment`. */
+export function createThread(
+  text: string,
+  attachments: readonly string[] = [],
+): Promise<ThreadOut> {
+  const body = attachments.length > 0 ? { text, attachments } : { text };
+  return post<ThreadOut>("/threads", body);
+}
+
+/** Holds a file picked before its thread exists, for `createThread` to name. */
+export function stageAttachment(file: File): Promise<AttachmentOut> {
+  return request<AttachmentOut>(
+    `/attachments?name=${encodeURIComponent(file.name)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file,
+    },
+  );
 }
 
 /** Sends a message; `attachments` are ids from `uploadAttachment` on this thread. */

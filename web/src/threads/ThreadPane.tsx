@@ -10,10 +10,7 @@ import {
 import { toApprovalAnswer } from "../api/toAsk";
 import { toItem } from "../api/toItem";
 import { Button } from "../components/Button/Button";
-import {
-  Composer,
-  type PendingAttachment,
-} from "../components/Composer/Composer";
+import { Composer } from "../components/Composer/Composer";
 import { Message } from "../components/Message/Message";
 import { Toast } from "../components/Toast/Toast";
 import a11y from "../components/visuallyHidden.module.css";
@@ -21,6 +18,7 @@ import { useAgent } from "../items/agents";
 import { Markdown } from "../items/Markdown/Markdown";
 import { ThreadItem } from "../items/ThreadItem/ThreadItem";
 import { onDesktop } from "../shell/screen";
+import { useAttachments } from "./useAttachments";
 import { useThread } from "./useThread";
 import styles from "./ThreadPane.module.css";
 
@@ -34,10 +32,6 @@ export interface ThreadPaneProps {
   onActivity: () => void;
 }
 
-type Attached = PendingAttachment & { id?: string };
-
-let nextKey = 0;
-
 /** One thread: its items as they arrive, the reply being written, and a composer. */
 export function ThreadPane({
   threadId,
@@ -50,7 +44,7 @@ export function ThreadPane({
   const { items, writing, running, apply } = useThread(threadId);
   const [failed, setFailed] = useState(false);
   const [refused, setRefused] = useState(false);
-  const [attached, setAttached] = useState<Attached[]>([]);
+  const files = useAttachments((file) => uploadAttachment(threadId, file));
   const end = useRef<HTMLDivElement>(null);
 
   const waiting = running && writing === "";
@@ -59,35 +53,11 @@ export function ThreadPane({
     end.current?.scrollIntoView({ block: "end" });
   }, [items.length, writing, waiting]);
 
-  const attach = (files: File[]) => {
-    for (const file of files) {
-      const key = `${String(Date.now())}-${String(nextKey++)}`;
-      const change = (patch: Partial<Attached>) => {
-        setAttached((all) =>
-          all.map((a) => (a.key === key ? { ...a, ...patch } : a)),
-        );
-      };
-      setAttached((all) => [
-        ...all,
-        { key, name: file.name, state: "uploading" },
-      ]);
-      uploadAttachment(threadId, file).then(
-        (saved) => {
-          change({ state: "ready", id: saved.id });
-        },
-        () => {
-          change({ state: "failed" });
-        },
-      );
-    }
-  };
-
   const send = (text: string) => {
     setFailed(false);
-    const ids = attached.flatMap((a) => (a.id === undefined ? [] : [a.id]));
-    postMessage(threadId, text, ids).then(
+    postMessage(threadId, text, files.ids()).then(
       () => {
-        setAttached([]);
+        files.clear();
         onActivity();
       },
       () => {
@@ -160,11 +130,9 @@ export function ThreadPane({
           autoFocus={onDesktop()}
           onSend={send}
           onStop={running ? stop : undefined}
-          onAttach={attach}
-          attachments={attached}
-          onDetach={(key) => {
-            setAttached((all) => all.filter((a) => a.key !== key));
-          }}
+          onAttach={files.attach}
+          attachments={files.attached}
+          onDetach={files.detach}
         />
       </div>
     </section>

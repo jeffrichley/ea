@@ -23,11 +23,17 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, model_validator
 
 from ea.agent_api import agent_router, session_dependency
-from ea.api_common import ItemOut, Text, require_thread
+from ea.api_common import ItemOut, require_thread
 from ea.asks import AskService
 from ea.asks_api import answer_router, ask_router
-from ea.attachments import AttachmentStore
-from ea.attachments_api import attachments_router, resolve_attachments
+from ea.attachments import STAGED, AttachmentStore
+from ea.attachments_api import (
+    adopt_staged,
+    attachments_router,
+    require_staged,
+    resolve_attachments,
+    staging_router,
+)
 from ea.brief_api import brief_router
 from ea.demo import demo_script
 from ea.home import DaemonState, EaHome
@@ -62,9 +68,25 @@ class NewMessage(BaseModel):
 
 
 class NewThread(BaseModel):
-    """The first message of a new thread."""
+    """The first message of a new thread: words, files staged for it (by id), or both."""
 
-    text: Text
+    text: str = ""
+    attachments: list[str] = []
+
+    @model_validator(mode="after")
+    def _not_empty(self) -> "NewThread":
+        self.text = self.text.strip()
+        if not self.text and not self.attachments:
+            raise ValueError("a new thread needs text or an attachment")
+        return self
+
+
+def _title(body: NewThread, files: AttachmentStore) -> str:
+    """A new thread's title: its first line, else its first file's name."""
+    if body.text:
+        return body.text.splitlines()[0][:80]
+    first = files.find(STAGED, body.attachments[0])
+    return first.name if first is not None else "Attached files"
 
 
 class ThreadOut(BaseModel):
@@ -316,6 +338,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     for router in (
         agent_router(store, sessions, tokens, ledger, workers),
         attachments_router(store, files),
+        staging_router(files),
         task_router(ledger, workers, session_dependency(tokens)),
         principal_router(ledger),
         ask_router(asks, session_dependency(tokens)),
@@ -336,8 +359,10 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
 
     @app.post("/threads", response_model=ThreadOut, status_code=201)
     async def create_thread(body: NewThread) -> ThreadOut:
-        thread = store.create_thread(body.text.splitlines()[0][:80], holder=ASSISTANT)
-        sessions.post(thread.id, PRINCIPAL, body.text)
+        require_staged(files, body.attachments)
+        thread = store.create_thread(_title(body, files), holder=ASSISTANT)
+        attached = adopt_staged(files, thread.id, body.attachments)
+        sessions.post(thread.id, PRINCIPAL, body.text, attached)
         return _thread_out(thread)
 
     @app.post("/threads/{thread_id}/messages", response_model=ItemOut, status_code=201)

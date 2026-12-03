@@ -5,12 +5,14 @@ type beside it, as `<attachment id>.type`), so a file is
 reachable by id within its thread only, and the agent can be handed its path.
 """
 
+import shutil
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
 MAX_BYTES = 20 * 1024 * 1024
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # the model's API refuses an image above this
+STAGED = "_staged"  # where a file picked before its thread exists waits for it
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,19 @@ class AttachmentStore:
             files[0].stat().st_size,
             files[0],
         )
+
+    def adopt(self, thread_id: str, attachment_id: str) -> StoredAttachment | None:
+        """Move a staged attachment into the thread; None if none is staged."""
+        staged = self.find(STAGED, attachment_id)
+        if staged is None:
+            return None
+        (self._root / thread_id).mkdir(parents=True, exist_ok=True)
+        shutil.move(staged.path.parent, self._root / thread_id / attachment_id)
+        shutil.move(
+            self._type_file(STAGED, attachment_id),
+            self._type_file(thread_id, attachment_id),
+        )
+        return self.find(thread_id, attachment_id)
 
     def _type_file(self, thread_id: str, attachment_id: str) -> Path:
         return self._root / thread_id / f"{attachment_id}.type"

@@ -160,3 +160,55 @@ def test_the_agent_is_given_the_attached_files_on_its_turn(make_daemon):
         ("notes.txt", "text/plain"),
     ]
     assert [a.path.read_bytes() for a in request.attachments] == [PNG, b"remember"]
+
+
+def stage(daemon, name="photo.png", data=PNG, media_type="image/png"):
+    """Upload a file picked before its thread exists."""
+    return daemon.client.post(
+        "/attachments",
+        params={"name": name},
+        content=data,
+        headers={"Content-Type": media_type},
+    )
+
+
+def test_a_new_thread_starts_with_files_picked_before_it_existed(make_daemon):
+    daemon = make_daemon(FakeLauncher())
+    photo = stage(daemon).json()
+
+    created = daemon.client.post(
+        "/threads", json={"text": "what is this?", "attachments": [photo["id"]]}
+    )
+
+    assert created.status_code == 201
+    thread_id = created.json()["id"]
+    [first] = items_of(daemon, thread_id)[:1]
+    assert first["body"]["attachments"] == [photo]
+    fetched = daemon.client.get(f"/threads/{thread_id}/attachments/{photo['id']}")
+    assert fetched.content == PNG
+    wait_for_item(daemon, thread_id, "assistant")
+    [request] = daemon.launcher.started
+    assert [a.name for a in request.attachments] == ["photo.png"]
+
+
+def test_a_new_thread_may_start_with_only_files(daemon):
+    notes = stage(daemon, "notes.txt", b"remember", "text/plain").json()
+
+    created = daemon.client.post("/threads", json={"attachments": [notes["id"]]})
+
+    assert created.status_code == 201
+    assert created.json()["title"]
+
+
+def test_a_staged_file_starts_one_thread_only(daemon):
+    photo = stage(daemon).json()
+    body = {"text": "one", "attachments": [photo["id"]]}
+
+    first = daemon.client.post("/threads", json=body)
+    second = daemon.client.post("/threads", json=body)
+
+    assert (first.status_code, second.status_code) == (201, 422)
+
+
+def test_a_new_thread_with_neither_text_nor_files_is_refused(daemon):
+    assert daemon.client.post("/threads", json={"text": "  "}).status_code == 422

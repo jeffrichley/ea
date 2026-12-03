@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createThread } from "../api/client";
+import { createThread, stageAttachment } from "../api/client";
 import { AgentAvatar } from "../components/AgentAvatar/AgentAvatar";
 import { Composer } from "../components/Composer/Composer";
 import { EmptyState } from "../components/EmptyState/EmptyState";
@@ -9,6 +9,7 @@ import { useAgent } from "../items/agents";
 import { clockTime } from "../items/time";
 import { onDesktop } from "../shell/screen";
 import { ThreadPane } from "./ThreadPane";
+import { useAttachments } from "./useAttachments";
 import { useThreads } from "./useThreads";
 import styles from "./ThreadsView.module.css";
 
@@ -29,11 +30,13 @@ function HolderAvatar({ id }: { id: string }) {
 export function ThreadsView({ threadId, onOpen }: ThreadsViewProps) {
   const { threads, unreachable, refresh } = useThreads();
   const [startFailed, setStartFailed] = useState(false);
+  const files = useAttachments(stageAttachment);
 
   const start = (text: string) => {
     setStartFailed(false);
-    createThread(text).then(
+    createThread(text, files.ids()).then(
       (thread) => {
+        files.clear();
         refresh();
         onOpen(thread.id);
       },
@@ -52,6 +55,9 @@ export function ThreadsView({ threadId, onOpen }: ThreadsViewProps) {
           label="Start a new thread"
           placeholder="Start a new thread…"
           autoFocus={threadId === null && onDesktop()}
+          onAttach={files.attach}
+          attachments={files.attached}
+          onDetach={files.detach}
           onSend={start}
         />
         {startFailed && (

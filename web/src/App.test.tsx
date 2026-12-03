@@ -319,12 +319,18 @@ async function openThreadWithComposer() {
 
 const photo = () => new File(["abc"], "photo.png", { type: "image/png" });
 
+/** The open thread's file picker, not the new-thread box's beside it. */
+const threadPicker = () =>
+  within(screen.getByRole("region", { name: "Thread" })).getByLabelText(
+    "Files to attach",
+  );
+
 test("a file picked in the composer is uploaded and listed under it", async () => {
   await openThreadWithComposer();
   const uploads: { name: string | null; type: string }[] = [];
   daemonSavesAttachments(uploads);
 
-  await userEvent.upload(screen.getByLabelText("Files to attach"), photo());
+  await userEvent.upload(threadPicker(), photo());
 
   const attached = await screen.findByRole("list", { name: "Attached" });
   expect(attached).toHaveTextContent("photo.png");
@@ -341,7 +347,7 @@ test("a message is sent with the ids of its attachments, even with no words", as
       return HttpResponse.json(item(2), { status: 201 });
     }),
   );
-  await userEvent.upload(screen.getByLabelText("Files to attach"), photo());
+  await userEvent.upload(threadPicker(), photo());
   await waitFor(() => {
     expect(screen.queryByText("Uploading…")).not.toBeInTheDocument();
   });
@@ -368,7 +374,7 @@ test("a message can't be sent while a file is still uploading", async () => {
     }),
   );
 
-  await userEvent.upload(screen.getByLabelText("Files to attach"), photo());
+  await userEvent.upload(threadPicker(), photo());
 
   expect(await screen.findByText("Uploading…")).toBeVisible();
   expect(
@@ -388,7 +394,7 @@ test("a file taken off the message is not sent with it", async () => {
       return HttpResponse.json(item(2), { status: 201 });
     }),
   );
-  await userEvent.upload(screen.getByLabelText("Files to attach"), photo());
+  await userEvent.upload(threadPicker(), photo());
   await userEvent.click(
     await screen.findByRole("button", { name: "Remove photo.png" }),
   );
@@ -411,7 +417,7 @@ test("a file that fails to upload says so and is left out", async () => {
     ),
   );
 
-  await userEvent.upload(screen.getByLabelText("Files to attach"), photo());
+  await userEvent.upload(threadPicker(), photo());
 
   expect(await screen.findByText("Didn’t upload")).toBeVisible();
   const sent: unknown[] = [];
@@ -623,4 +629,45 @@ test("an answer the daemon refuses says so and leaves the ask open", async () =>
   await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
 
   expect(await screen.findByText(/answer didn.t go through/)).toBeVisible();
+});
+
+test("a new thread can start with files picked before it exists", async () => {
+  daemonHas();
+  const staged: (string | null)[] = [];
+  const sent: unknown[] = [];
+  server.use(
+    http.post("*/attachments", ({ request }) => {
+      const name = new URL(request.url).searchParams.get("name");
+      staged.push(name);
+      return HttpResponse.json(
+        { id: "s1", name, media_type: "image/png", size_bytes: 3 },
+        { status: 201 },
+      );
+    }),
+    http.post("*/threads", async ({ request }) => {
+      sent.push(await request.json());
+      return HttpResponse.json(thread({ id: "new1", title: "photo.png" }), {
+        status: 201,
+      });
+    }),
+  );
+  new FakeStream().serve("new1");
+  window.location.hash = "#/threads";
+  render(<App />);
+  const start = await screen.findByRole("textbox", {
+    name: "Start a new thread",
+  });
+
+  // No thread is open, so the new-thread box has the only picker.
+  await userEvent.upload(screen.getByLabelText("Files to attach"), photo());
+  await waitFor(() => {
+    expect(screen.queryByText("Uploading…")).not.toBeInTheDocument();
+  });
+  await userEvent.type(start, "What is this?{Enter}");
+
+  await waitFor(() => {
+    expect(window.location.hash).toBe("#/threads/new1");
+  });
+  expect(staged).toEqual(["photo.png"]);
+  expect(sent).toEqual([{ text: "What is this?", attachments: ["s1"] }]);
 });

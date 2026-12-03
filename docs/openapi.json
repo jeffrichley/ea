@@ -1575,17 +1575,22 @@
         "type": "object"
       },
       "ea__daemon__NewThread": {
-        "description": "The first message of a new thread.",
+        "description": "The first message of a new thread: words, files staged for it (by id), or both.",
         "properties": {
+          "attachments": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Attachments",
+            "type": "array"
+          },
           "text": {
-            "minLength": 1,
+            "default": "",
             "title": "Text",
             "type": "string"
           }
         },
-        "required": [
-          "text"
-        ],
         "title": "NewThread",
         "type": "object"
       }
@@ -2568,6 +2573,57 @@
           }
         },
         "summary": "Whoami"
+      }
+    },
+    "/attachments": {
+      "post": {
+        "description": "Hold the request body until `POST /threads` names it.",
+        "operationId": "stage_attachments_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "*/*": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stage"
       }
     },
     "/brief": {
