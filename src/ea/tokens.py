@@ -1,0 +1,53 @@
+"""Session tokens: how the daemon knows which agent is acting through `ea`.
+
+The daemon issues one token per session (one launcher start) and puts it in the
+session's environment; `ea` sends it on every call. The token names the agent, the
+session and the one thread the session works in, and ends with the session.
+Tokens live in memory only: a daemon restart ends every session anyway.
+"""
+
+import secrets
+import uuid
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class AgentSession:
+    """Who a token speaks for."""
+
+    token: str
+    session: str
+    agent: str
+    thread_id: str
+
+
+class TokenRegistry:
+    """Issues, looks up and revokes session tokens."""
+
+    def __init__(self, base_url: str = "") -> None:
+        """Start with no live sessions; `base_url` is where `ea` finds the daemon."""
+        self._base_url = base_url
+        self._live: dict[str, AgentSession] = {}
+
+    def issue(self, agent: str, thread_id: str) -> AgentSession:
+        """Mint a token for a new session of `agent` working in `thread_id`."""
+        session = AgentSession(
+            token=secrets.token_urlsafe(32),
+            session=uuid.uuid4().hex,
+            agent=agent,
+            thread_id=thread_id,
+        )
+        self._live[session.token] = session
+        return session
+
+    def env(self, session: AgentSession) -> dict[str, str]:
+        """The environment variables that let `ea` act as `session`."""
+        return {"EA_TOKEN": session.token, "EA_URL": self._base_url}
+
+    def lookup(self, token: str) -> AgentSession | None:
+        """Return the live session the token belongs to, or None."""
+        return self._live.get(token)
+
+    def revoke(self, token: str) -> None:
+        """End the token; it is refused from now on."""
+        self._live.pop(token, None)

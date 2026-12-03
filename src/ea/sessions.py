@@ -15,6 +15,7 @@ from typing import Any
 
 from ea.launcher import Launcher, Result, StartRequest, TextDelta
 from ea.store import Item, Store, make_gist
+from ea.tokens import AgentSession, TokenRegistry
 
 Publish = Callable[[str, str, dict[str, Any], int | None], None]
 
@@ -28,12 +29,14 @@ class SessionManager:
         launcher: Launcher,
         publish: Publish,
         agents_root: Path,
+        tokens: TokenRegistry,
     ) -> None:
         """Wire the manager; `publish(thread_id, event, data, id)` feeds subscribers."""
         self._store = store
         self._launcher = launcher
         self._publish = publish
         self._agents_root = agents_root
+        self._tokens = tokens
         self._locks: defaultdict[tuple[str, str], asyncio.Lock] = defaultdict(
             asyncio.Lock
         )
@@ -62,36 +65,62 @@ class SessionManager:
         self._publish(thread_id, "item", item_data(item), item.seq)
         return item
 
+    def progress(
+        self, thread_id: str, agent: str, task: str, text: str, state: str
+    ) -> Item:
+        """Post progress for `task`: update its running item in place, or start one.
+
+        A `done` or `failed` update settles the item; progress posted for the task
+        after that starts a new item.
+        """
+        body = {"task": task, "state": state, "text": text}
+        live = self._store.find_live_progress(thread_id, task)
+        if live is None:
+            return self.append(thread_id, "progress", make_gist(text), body, agent)
+        item = self._store.update_progress(live, make_gist(text), body)
+        # No event id: the item's seq was streamed already, and an id would make the
+        # stream drop this update as a repeat. Clients replace the item by its id.
+        self._publish(thread_id, "item", item_data(item), None)
+        return item
+
     async def _turn(self, thread_id: str, holder: str, prompt: str) -> None:
         async with self._locks[(thread_id, holder)]:
-            request = StartRequest(
-                agent=holder,
-                home=self._agents_root / holder,
-                prompt=prompt,
-                resume_id=self._store.get_session_id(thread_id, holder),
-            )
-            parts: list[str] = []
-            result: Result | None = None
+            session = self._tokens.issue(holder, thread_id)
             try:
-                async for event in self._launcher.start(request):
-                    if isinstance(event, TextDelta):
-                        parts.append(event.text)
-                        self._publish(thread_id, "delta", {"text": event.text}, None)
-                    elif isinstance(event, Result):
-                        result = event
-            except Exception as error:
-                # A crashed run must reach the thread, not vanish in a task.
-                self._fail(thread_id, f"{type(error).__name__}: {error}")
-                return
-            if result is None or result.is_error:
-                self._fail(thread_id, "the session ended in error")
-                return
-            self._store.set_session_id(thread_id, holder, result.session_id)
-            text = "".join(parts).strip()
-            if text:
-                self.append(
-                    thread_id, "message", make_gist(text), {"text": text}, holder
-                )
+                await self._run(thread_id, holder, prompt, session)
+            finally:
+                self._tokens.revoke(session.token)
+
+    async def _run(
+        self, thread_id: str, holder: str, prompt: str, session: AgentSession
+    ) -> None:
+        request = StartRequest(
+            agent=holder,
+            home=self._agents_root / holder,
+            prompt=prompt,
+            resume_id=self._store.get_session_id(thread_id, holder),
+            env=self._tokens.env(session),
+        )
+        parts: list[str] = []
+        result: Result | None = None
+        try:
+            async for event in self._launcher.start(request):
+                if isinstance(event, TextDelta):
+                    parts.append(event.text)
+                    self._publish(thread_id, "delta", {"text": event.text}, None)
+                elif isinstance(event, Result):
+                    result = event
+        except Exception as error:
+            # A crashed run must reach the thread, not vanish in a task.
+            self._fail(thread_id, f"{type(error).__name__}: {error}")
+            return
+        if result is None or result.is_error:
+            self._fail(thread_id, "the session ended in error")
+            return
+        self._store.set_session_id(thread_id, holder, result.session_id)
+        text = "".join(parts).strip()
+        if text:
+            self.append(thread_id, "message", make_gist(text), {"text": text}, holder)
 
     def _fail(self, thread_id: str, reason: str) -> None:
         self.append(

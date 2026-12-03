@@ -1,8 +1,12 @@
 """Builders and doubles shared by the tests."""
 
 import json
+import os
 import socket
+import subprocess
+import sys
 from datetime import UTC, datetime
+from pathlib import Path
 
 
 def fixed_clock():
@@ -37,3 +41,10 @@ def sse_events(lines):
             event_id = line[3:].strip()
         elif line.startswith("data:"):
             data.append(line[5:].strip())
+
+
+def run_ea(request, *args):
+    """Run the real `ea` binary as the session `request` describes, with its token."""
+    ea = Path(sys.executable).parent / "ea"
+    env = {**os.environ, **request.env}
+    return subprocess.run([str(ea), *args], env=env, check=True, capture_output=True)
