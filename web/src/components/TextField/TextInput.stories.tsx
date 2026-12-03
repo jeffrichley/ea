@@ -13,7 +13,10 @@ const meta = preview.meta({
   },
 });
 
-export const Empty = meta.story({
+export const Empty = meta.story();
+
+export const Typing = meta.story({
+  tags: ["!dev"],
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.type(
       canvas.getByRole("textbox", { name: "Ask Pepper" }),

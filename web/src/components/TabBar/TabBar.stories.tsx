@@ -39,6 +39,7 @@ export const HomeCurrent = meta.story({
 });
 
 export const CountIsRead = meta.story({
+  tags: ["!dev"],
   play: async ({ canvas }) => {
     await expect(
       canvas.getByRole("button", { name: /Home.*4 waiting/ }),
@@ -59,6 +60,7 @@ export const NoCounts = meta.story({
 });
 
 export const Selects = meta.story({
+  tags: ["!dev"],
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Ledger" }));
     await expect(args.onSelect).toHaveBeenCalledWith("ledger");

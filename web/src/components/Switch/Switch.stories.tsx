@@ -28,6 +28,7 @@ export const On = meta.story({
 export const Disabled = meta.story({ args: { disabled: true } });
 
 export const Flips = meta.story({
+  tags: ["!dev"],
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("switch"));
     await expect(args.onChange).toHaveBeenCalledWith(true);
@@ -35,6 +36,7 @@ export const Flips = meta.story({
 });
 
 export const Controlled = meta.story({
+  tags: ["!dev"],
   render: function Render(args) {
     const [on, setOn] = useState(false);
     return <Switch {...args} checked={on} onChange={setOn} />;

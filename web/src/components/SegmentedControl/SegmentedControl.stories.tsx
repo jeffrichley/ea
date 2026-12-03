@@ -28,6 +28,7 @@ export const MiddleSelected = meta.story({
 export const FirstSelected = meta.story({ args: { value: "careful" } });
 
 export const Picks = meta.story({
+  tags: ["!dev"],
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("radio", { name: "Trusting" }));
     await expect(args.onChange).toHaveBeenCalledWith("trusting");
@@ -35,6 +36,7 @@ export const Picks = meta.story({
 });
 
 export const Controlled = meta.story({
+  tags: ["!dev"],
   render: function Render(args) {
     const [value, setValue] = useState<string>("balanced");
     return <SegmentedControl {...args} value={value} onChange={setValue} />;

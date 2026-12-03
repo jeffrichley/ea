@@ -29,6 +29,7 @@ export const Disabled = meta.story({
 });
 
 export const Clicked = meta.story({
+  tags: ["!dev"],
   args: { variant: "primary" },
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Refund" }));

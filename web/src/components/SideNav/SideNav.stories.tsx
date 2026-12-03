@@ -55,6 +55,7 @@ export const HomeCurrent = meta.story({
 });
 
 export const QuietCount = meta.story({
+  tags: ["!dev"],
   play: async ({ canvas }) => {
     await expect(
       canvas.getByRole("button", { name: /Ledger.*9 open/ }),
@@ -63,6 +64,7 @@ export const QuietCount = meta.story({
 });
 
 export const DisabledItem = meta.story({
+  tags: ["!dev"],
   play: async ({ args, canvas, userEvent }) => {
     const memory = canvas.getByRole("button", { name: "Memory" });
     await expect(memory).toBeDisabled();
@@ -84,6 +86,7 @@ export const NoCounts = meta.story({
 });
 
 export const Selects = meta.story({
+  tags: ["!dev"],
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: /Ledger/ }));
     await expect(args.onSelect).toHaveBeenCalledWith("ledger");

@@ -19,6 +19,7 @@ export const Partway = meta.story({
 export const Starting = meta.story({ args: { value: 0 } });
 export const Done = meta.story({ args: { value: 100 } });
 export const OutOfRange = meta.story({
+  tags: ["!dev"],
   args: { value: 140 },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("progressbar")).toHaveAttribute(

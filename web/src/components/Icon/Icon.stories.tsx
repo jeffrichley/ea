@@ -9,6 +9,7 @@ const meta = preview.meta({
 });
 
 export const Decorative = meta.story({
+  name: "Spark, decorative (hidden from screen readers)",
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelector("svg")).toHaveAttribute(
       "aria-hidden",
@@ -18,15 +19,20 @@ export const Decorative = meta.story({
 });
 
 export const Labelled = meta.story({
+  name: "Mic, labelled “Speak” for screen readers",
   args: { name: "mic", label: "Speak" },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("img", { name: "Speak" })).toBeVisible();
   },
 });
 
-export const Large = meta.story({ args: { name: "chat", size: "lg" } });
+export const Large = meta.story({
+  name: "Chat, large",
+  args: { name: "chat", size: "lg" },
+});
 
 export const All = meta.story({
+  name: "All icons",
   render: () => (
     <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-4)" }}>
       {iconNames.map((name) => (

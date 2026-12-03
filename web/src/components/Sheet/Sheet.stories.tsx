@@ -30,6 +30,7 @@ export const Open = meta.story({
 });
 
 export const Closed = meta.story({
+  tags: ["!dev"],
   args: { open: false },
   play: async ({ canvas }) => {
     await expect(canvas.queryByRole("dialog")).toBeNull();
@@ -37,6 +38,7 @@ export const Closed = meta.story({
 });
 
 export const ClosesOnEscape = meta.story({
+  tags: ["!dev"],
   play: async ({ args, userEvent }) => {
     await userEvent.keyboard("{Escape}");
     await expect(args.onClose).toHaveBeenCalledOnce();
@@ -44,6 +46,7 @@ export const ClosesOnEscape = meta.story({
 });
 
 export const ClosesOnCloseButton = meta.story({
+  tags: ["!dev"],
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Close" }));
     await expect(args.onClose).toHaveBeenCalledOnce();
@@ -51,6 +54,7 @@ export const ClosesOnCloseButton = meta.story({
 });
 
 export const ClosesOnScrim = meta.story({
+  tags: ["!dev"],
   play: async ({ args, canvas, userEvent }) => {
     const dialog = canvas.getByRole("dialog");
     // The dialog element fills the screen behind the panel; its edge is the scrim.
@@ -64,6 +68,7 @@ export const ClosesOnScrim = meta.story({
 });
 
 export const Toggled = meta.story({
+  tags: ["!dev"],
   args: { open: false },
   render: function Render(args) {
     const [open, setOpen] = useState(false);
