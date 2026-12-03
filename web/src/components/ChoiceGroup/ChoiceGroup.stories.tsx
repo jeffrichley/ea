@@ -37,6 +37,25 @@ export const FirstChosen = meta.story({
   },
 });
 
+export const WithRecommended = meta.story({
+  args: { recommended: "dec15" },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("radio", { name: /Dec 15.*Recommended/ }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByRole("radio", { name: /Dec 12/ }),
+    ).not.toHaveAccessibleName(/Recommended/);
+  },
+});
+
+export const NoRecommended = meta.story({
+  tags: ["!dev"],
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByText("Recommended")).toBeNull();
+  },
+});
+
 export const NoneChosen = meta.story({ args: { value: undefined } });
 
 export const LabelsOnly = meta.story({

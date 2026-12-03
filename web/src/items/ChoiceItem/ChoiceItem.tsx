@@ -11,11 +11,7 @@ import {
   ItemCard,
 } from "../ItemCard/ItemCard";
 import { clockTime } from "../time";
-import {
-  isOpen,
-  type ChoiceItem as ChoiceItemData,
-  type ChoiceOption,
-} from "../types";
+import { isOpen, type ChoiceItem as ChoiceItemData } from "../types";
 import styles from "./ChoiceItem.module.css";
 
 /** The principal's pick, before the daemon stamps who, when and from where. */
@@ -24,16 +20,6 @@ export type ChoiceDecision = { option_id: string } | { something_else: string };
 export interface ChoiceItemProps {
   item: ChoiceItemData;
   onAnswer?: (decision: ChoiceDecision) => void;
-}
-
-function detail(
-  option: ChoiceOption,
-  recommended: boolean,
-): string | undefined {
-  const parts = [recommended && "Recommended", option.detail].filter(
-    (part): part is string => typeof part === "string",
-  );
-  return parts.length === 0 ? undefined : parts.join(" · ");
 }
 
 /**
@@ -49,14 +35,11 @@ export function ChoiceItem({ item, onAnswer }: ChoiceItemProps) {
   const open = isOpen(item.state);
   const chosen =
     answer !== null && "option_id" in answer ? answer.option_id : null;
-  const options = item.options.map((option) => {
-    const line = detail(option, option.id === item.recommended_option_id);
-    return {
-      value: option.id,
-      label: option.label,
-      ...(line === undefined ? {} : { detail: line }),
-    };
-  });
+  const options = item.options.map((option) => ({
+    value: option.id,
+    label: option.label,
+    ...(option.detail === null ? {} : { detail: option.detail }),
+  }));
 
   return (
     <ItemCard
@@ -77,6 +60,7 @@ export function ChoiceItem({ item, onAnswer }: ChoiceItemProps) {
           options={options}
           value={picked}
           onChange={setPicked}
+          recommended={item.recommended_option_id}
         />
       )}
       {open && typing && (

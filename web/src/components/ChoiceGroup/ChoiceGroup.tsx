@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { Badge } from "../Badge/Badge";
 import styles from "./ChoiceGroup.module.css";
 
 export interface Choice<Value extends string> {
@@ -15,6 +16,8 @@ export interface ChoiceGroupProps<Value extends string> {
   /** Nothing chosen yet when left out. */
   value?: Value | undefined;
   onChange: (value: Value) => void;
+  /** The option the asker recommends, marked with a badge that is part of its name. */
+  recommended?: Value | undefined;
 }
 
 /** One answer of a few, each a card with room for a line of detail. */
@@ -23,6 +26,7 @@ export function ChoiceGroup<Value extends string>({
   options,
   value,
   onChange,
+  recommended,
 }: ChoiceGroupProps<Value>) {
   const name = useId();
   return (
@@ -40,7 +44,15 @@ export function ChoiceGroup<Value extends string>({
             }}
           />
           <span>
-            {option.label}
+            <span className={styles.label}>
+              {option.label}
+              {option.value === recommended && (
+                <>
+                  {" "}
+                  <Badge tone="accent">Recommended</Badge>
+                </>
+              )}
+            </span>
             {option.detail !== undefined && (
               <small className={styles.detail}>{option.detail}</small>
             )}

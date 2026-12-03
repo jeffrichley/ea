@@ -46,6 +46,9 @@ export const Open = meta.story({
       canvas.getByRole("radio", { name: /Clearline.*Recommended/ }),
     ).toBeChecked();
     await expect(
+      canvas.getByText("Can start Dec 9 · 4.8★ from 210 reviews"),
+    ).toBeVisible();
+    await expect(
       canvas.getByRole("button", { name: "Something else…" }),
     ).toBeVisible();
   },
