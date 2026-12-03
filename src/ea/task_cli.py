@@ -10,6 +10,7 @@ from typing import Any
 import typer
 
 from ea.agent_cli import call
+from ea.ledger import CLOSED
 
 task_app = typer.Typer(help="Work the ledger.", no_args_is_help=True)
 
@@ -85,15 +86,20 @@ def list_tasks(
     assignee: str | None = typer.Option(None, "--assignee"),
     status: str | None = typer.Option(None, "--status"),
     thread: str | None = typer.Option(None, "--thread"),
+    show_all: bool = typer.Option(
+        False, "--all", help="Include done and cancelled tasks."
+    ),
     as_json: bool = JSON,
 ) -> None:
-    """Print the ledger, oldest first."""
+    """Print the live tasks on the ledger, oldest first; `--all` adds closed ones."""
     params = {
         k: v
         for k, v in (("assignee", assignee), ("status", status), ("thread", thread))
         if v
     }
     tasks = call("GET", "/agent/tasks", params=params)
+    if not show_all and status is None:
+        tasks = [t for t in tasks if t["status"] not in CLOSED]
     if as_json:
         typer.echo(json.dumps(tasks))
         return

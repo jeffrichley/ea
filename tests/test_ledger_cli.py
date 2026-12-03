@@ -430,3 +430,16 @@ def test_assigning_a_task_leaves_its_progress_card_running(daemon, assistant):
     assert assistant("task", "assign", "report", "researcher").exit_code == 0
 
     assert progress_card(daemon, assistant.thread)["state"] == "running"
+
+
+def test_list_shows_only_live_tasks_unless_all(assistant):
+    for name in ("live", "finished", "dropped"):
+        held(assistant, name)
+    assistant("task", "done", "finished", "--gist", "ok")
+    assistant("task", "cancel", "dropped")
+
+    live = json.loads(assistant("task", "list", "--json").output)
+    every = json.loads(assistant("task", "list", "--all", "--json").output)
+
+    assert [t["name"] for t in live] == ["live"]
+    assert [t["name"] for t in every] == ["live", "finished", "dropped"]
