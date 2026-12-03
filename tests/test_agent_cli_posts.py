@@ -94,6 +94,29 @@ def test_progress_after_a_task_settled_starts_a_new_item(daemon, agent_cli):
     assert states == ["failed", "running"]
 
 
+def test_progress_on_a_ledger_task_names_it_by_id_and_name(daemon, agent_cli):
+    session, thread = make_session(daemon)
+    ea = agent_cli(daemon, session)
+    task_id = ea("task", "create", "Draft the plan").output.strip()
+
+    ea("post", "progress", "by name", "--task", "Draft the plan")
+    ea("post", "progress", "by id", "--task", task_id)
+
+    [item] = [i for i in items(daemon, thread) if i.type == "progress"]
+    assert item.body["task"] == task_id
+    assert item.body["task_name"] == "Draft the plan"
+    assert item.gist == "by id"
+
+
+def test_progress_on_a_label_that_is_no_task_names_it_by_the_label(daemon, agent_cli):
+    session, thread = make_session(daemon)
+
+    agent_cli(daemon, session)("post", "progress", "going", "--task", "report")
+
+    [item] = items(daemon, thread)
+    assert (item.body["task"], item.body["task_name"]) == ("report", "report")
+
+
 def test_a_settled_progress_item_cannot_be_changed_in_the_store(daemon):
     import sqlalchemy as sa
 

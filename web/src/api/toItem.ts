@@ -35,7 +35,7 @@ export function toItem(out: ItemOut, holder: string): Item | UnknownItem {
     };
   }
   if (out.type === "progress") {
-    const { task, state, text } = out.body;
+    const { task, task_name, state, text } = out.body;
     if (
       typeof task === "string" &&
       typeof text === "string" &&
@@ -46,7 +46,7 @@ export function toItem(out: ItemOut, holder: string): Item | UnknownItem {
         type: "progress",
         agent_id: out.author,
         task_id: task,
-        step: task,
+        step: typeof task_name === "string" ? task_name : task,
         percent: null,
         latest: text,
         status: state,

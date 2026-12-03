@@ -59,6 +59,27 @@ test("a type or body the PWA can't read is kept as its gist", () => {
   expect(empty).not.toHaveProperty("markdown");
 });
 
+test("a progress item is headed by its task's name, not its id", () => {
+  const item = toItem(
+    out({
+      type: "progress",
+      author: "assistant",
+      body: {
+        task: "a2ffb26fca4b401ba1397e483faea945",
+        task_name: "Draft the plan",
+        state: "running",
+        text: "Half way",
+      },
+    }),
+    "assistant",
+  );
+
+  expect(item).toMatchObject({
+    task_id: "a2ffb26fca4b401ba1397e483faea945",
+    step: "Draft the plan",
+  });
+});
+
 test("a progress item carries its task, state and latest line", () => {
   const item = toItem(
     out({

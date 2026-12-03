@@ -9,7 +9,7 @@ event: those are the principal's and the daemon's.
 from collections.abc import Callable
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel
 
 from ea.api_common import ItemOut, Text, refuse, require_thread
@@ -71,7 +71,11 @@ class WhoAmI(BaseModel):
 
 
 def _post(
-    store: Store, sessions: SessionManager, session: AgentSession, body: NewAgentItem
+    store: Store,
+    sessions: SessionManager,
+    ledger: Ledger,
+    session: AgentSession,
+    body: NewAgentItem,
 ) -> Item:
     """Post what the session's agent may post to its thread, or refuse."""
     if body.type not in POSTABLE:
@@ -106,7 +110,26 @@ def _post(
         raise refuse(
             422, "progress needs a task: `ea post progress --task <name> <text>`"
         )
-    return sessions.progress(thread.id, session.agent, task, body.text, body.state)
+    task_id, task_name = _progress_task(ledger, task)
+    return sessions.progress(
+        thread.id,
+        session.agent,
+        task=task_id,
+        task_name=task_name,
+        text=body.text,
+        state=body.state,
+    )
+
+
+def _progress_task(ledger: Ledger, ref: str) -> tuple[str, str]:
+    """The id and name of the ledger task `ref` names, or `ref` twice for a bare label."""
+    try:
+        task = ledger.resolve(ref)
+    except HTTPException as error:
+        if error.status_code != status.HTTP_404_NOT_FOUND:
+            raise
+        return ref, ref
+    return task.id, task.name
 
 
 def session_dependency(tokens: TokenRegistry) -> Callable[..., AgentSession]:
@@ -185,7 +208,7 @@ def agent_router(
 
     @router.post("/items", response_model=ItemOut, status_code=201)
     async def post_item(body: NewAgentItem, session: acting) -> ItemOut:
-        return ItemOut(**item_data(_post(store, sessions, session, body)))
+        return ItemOut(**item_data(_post(store, sessions, ledger, session, body)))
 
     @router.post("/threads", response_model=OpenedThread, status_code=201)
     async def open_thread(body: NewThread, session: acting) -> OpenedThread:

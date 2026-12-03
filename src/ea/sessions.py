@@ -257,15 +257,22 @@ class SessionManager:
             self._observe(item)
         return item
 
-    def progress(
-        self, thread_id: str, agent: str, task: str, text: str, state: str
+    def progress(  # noqa: PLR0913 -- a progress item is these fields
+        self,
+        thread_id: str,
+        agent: str,
+        *,
+        task: str,
+        task_name: str,
+        text: str,
+        state: str,
     ) -> Item:
         """Post progress for `task`: update its running item in place, or start one.
 
         A `done` or `failed` update settles the item; progress posted for the task
         after that starts a new item.
         """
-        body = {"task": task, "state": state, "text": text}
+        body = {"task": task, "task_name": task_name, "state": state, "text": text}
         live = self._store.find_live_progress(thread_id, task)
         if live is None:
             return self.append(thread_id, "progress", make_gist(text), body, agent)
