@@ -9,8 +9,12 @@ beforeAll(() => {
 });
 afterEach(() => {
   cleanup();
+  window.location.hash = "";
   server.resetHandlers();
 });
 afterAll(() => {
   server.close();
 });
+
+// jsdom has no layout, so nothing scrolls.
+Element.prototype.scrollIntoView = () => undefined;
