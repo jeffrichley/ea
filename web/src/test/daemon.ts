@@ -85,21 +85,20 @@ export function run(overrides: Partial<RunOut> = {}): RunOut {
   };
 }
 
-/** The ledger as the daemon holds it: the list, and each task's runs. */
+/** The ledger as the daemon holds it: the list, each task carrying its runs. */
 export function ledgerHas(
   tasks: readonly TaskOut[],
   runs: readonly RunOut[] = [],
 ): void {
   server.use(
-    http.get("*/tasks", () => HttpResponse.json(tasks)),
-    http.get("*/tasks/:id", ({ params }) => {
-      const found = tasks.find((t) => t.id === params.id);
-      if (found === undefined) return new HttpResponse(null, { status: 404 });
-      return HttpResponse.json({
-        ...found,
-        runs: runs.filter((r) => r.task_id === found.id),
-      });
-    }),
+    http.get("*/tasks", () =>
+      HttpResponse.json(
+        tasks.map((t) => ({
+          ...t,
+          runs: runs.filter((r) => r.task_id === t.id),
+        })),
+      ),
+    ),
   );
 }
 

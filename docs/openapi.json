@@ -2768,7 +2768,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/TaskOut"
+                    "$ref": "#/components/schemas/TaskDetail"
                   },
                   "title": "Response List Tasks Tasks Get",
                   "type": "array"

@@ -1,11 +1,6 @@
 import { useEffect, useState } from "react";
-import {
-  getTask,
-  listTasks,
-  type TaskDetail,
-  type TaskOut,
-} from "../api/client";
-import { buildLedger, hasRuns, type LedgerModel } from "./model";
+import { listTasks } from "../api/client";
+import { buildLedger, type LedgerModel } from "./model";
 
 const POLL_MS = 5000;
 
@@ -17,14 +12,7 @@ export interface Ledger {
 }
 
 async function load(signal: AbortSignal): Promise<LedgerModel> {
-  const tasks: TaskOut[] = await listTasks(signal);
-  const details = new Map<string, TaskDetail>();
-  await Promise.all(
-    tasks.filter(hasRuns).map(async (task) => {
-      details.set(task.id, await getTask(task.id, signal));
-    }),
-  );
-  return buildLedger(tasks, details);
+  return buildLedger(await listTasks(signal));
 }
 
 /** The ledger laid out for the view, kept fresh by asking again every few seconds. */

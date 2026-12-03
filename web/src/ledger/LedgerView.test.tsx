@@ -181,3 +181,20 @@ test("a daemon that can't be reached is said so", async () => {
 
   expect(await screen.findByRole("alert")).toHaveTextContent(/daemon/);
 });
+
+test("the ledger is read in one request, not one per task", async () => {
+  ledgerHas(
+    [task({ id: "a" }), task({ id: "b", name: "File the taxes" })],
+    [run({ task_id: "a" }), run({ id: "r2", task_id: "b" })],
+  );
+  const asked: string[] = [];
+  server.events.on("request:start", ({ request }) => {
+    asked.push(new URL(request.url).pathname);
+  });
+
+  render(<App />);
+  await screen.findByText("File the taxes");
+
+  server.events.removeAllListeners();
+  expect(asked.filter((path) => path.startsWith("/tasks"))).toEqual(["/tasks"]);
+});

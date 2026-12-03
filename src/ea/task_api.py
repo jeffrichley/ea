@@ -276,13 +276,20 @@ def principal_router(ledger: Ledger) -> APIRouter:
     """Read-only routes for the principal's views: the ledger and one task."""
     router = APIRouter(prefix="/tasks")
 
-    @router.get("", response_model=list[TaskOut])
+    @router.get("", response_model=list[TaskDetail])
     def list_tasks(
         assignee: str | None = None,
         status: str | None = None,
         thread: str | None = None,
-    ) -> list[TaskOut]:
-        return [task_out(t) for t in ledger.tasks(assignee, status, thread)]
+    ) -> list[TaskDetail]:
+        runs: dict[str, list[RunOut]] = {}
+        for run in ledger.list_runs():
+            if run.task_id is not None:
+                runs.setdefault(run.task_id, []).append(run_out(run))
+        return [
+            TaskDetail(**task_out(t).model_dump(), runs=runs.get(t.id, []))
+            for t in ledger.tasks(assignee, status, thread)
+        ]
 
     @router.get("/{task_id}", response_model=TaskDetail)
     def show(task_id: str) -> TaskDetail:

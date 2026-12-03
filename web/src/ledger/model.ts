@@ -38,11 +38,6 @@ function isClosed(task: TaskOut): boolean {
   return task.status === "done" || task.status === "cancelled";
 }
 
-/** Whether a task's runs could exist, so its detail is worth asking for. */
-export function hasRuns(task: TaskOut): boolean {
-  return task.assignee !== PRINCIPAL && task.status !== "open";
-}
-
 export function dayKey(iso: string): string {
   const d = new Date(iso);
   const month = String(d.getMonth() + 1).padStart(2, "0");
@@ -67,14 +62,11 @@ function span(task: TaskOut, runs: readonly RunOut[]) {
  * timestamps; a task with no run (a principal task, one that never started) from its
  * own created and updated times.
  */
-export function buildLedger(
-  tasks: readonly TaskOut[],
-  details: ReadonlyMap<string, TaskDetail>,
-): LedgerModel {
+export function buildLedger(tasks: readonly TaskDetail[]): LedgerModel {
   const names = new Map(tasks.map((t) => [t.id, t.name]));
   const entries = tasks.map<Entry>((task) => ({
     task,
-    ...span(task, details.get(task.id)?.runs ?? []),
+    ...span(task, task.runs),
     waitsFor: task.blocked_by.map((id) => names.get(id) ?? id),
   }));
 

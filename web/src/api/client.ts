@@ -79,20 +79,9 @@ export type TaskOut = components["schemas"]["TaskOut"];
 export type RunOut = components["schemas"]["RunOut"];
 export type TaskDetail = components["schemas"]["TaskDetail"];
 
-/** Every task on the ledger, any assignee, any status. */
-export function listTasks(signal?: AbortSignal): Promise<TaskOut[]> {
-  return request<TaskOut[]>("/tasks", signal ? { signal } : undefined);
-}
-
-/** One task with its runs. */
-export function getTask(
-  taskId: string,
-  signal?: AbortSignal,
-): Promise<TaskDetail> {
-  return request<TaskDetail>(
-    `/tasks/${taskId}`,
-    signal ? { signal } : undefined,
-  );
+/** Every task on the ledger, any assignee, any status, each with its runs. */
+export function listTasks(signal?: AbortSignal): Promise<TaskDetail[]> {
+  return request<TaskDetail[]>("/tasks", signal ? { signal } : undefined);
 }
 
 /** What the principal sends to answer an approval request or a choice. */

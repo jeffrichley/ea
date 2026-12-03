@@ -316,6 +316,24 @@ def test_block_without_a_reason_is_a_usage_error(daemon, agent_cli):
     assert me("task", "block", "report", "--reason", " ").exit_code == 2
 
 
+def test_the_principals_task_list_carries_each_tasks_runs(make_daemon, agent_cli):
+    def script(request):
+        run_ea(request, "task", "done", "report", "--gist", "shipped")
+        return [TextDelta("bye")]
+
+    daemon = make_daemon(FakeLauncher(script))
+    thread = daemon.store.create_thread("t", "assistant")
+    ea = agent_cli(daemon, daemon.tokens.issue("assistant", thread.id))
+    create(ea, "report", "--assignee", "researcher")
+    create(ea, "for you", "--assignee", "principal", "--due", "2026-12-05T09:00Z")
+    runs_ended(daemon)
+
+    tasks = {t["name"]: t for t in daemon.client.get("/tasks").json()}
+
+    assert [r["outcome"] for r in tasks["report"]["runs"]] == ["done"]
+    assert tasks["for you"]["runs"] == []
+
+
 def test_a_scripted_worker_finishes_with_ea_task_done(make_daemon, agent_cli):
     def script(request):
         run_ea(request, "task", "done", "report", "--gist", "shipped", "--ref", "r.md")
