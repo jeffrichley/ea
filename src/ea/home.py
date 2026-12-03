@@ -66,6 +66,22 @@ class EaHome:
         """The directory holding each agent's home."""
         return self.root / "agents"
 
+    @property
+    def settings_file(self) -> Path:
+        """The install's settings, a JSON object the principal may edit."""
+        return self.root / "settings.json"
+
+    def models(self) -> dict[str, str]:
+        """The model each agent runs on, from settings `{"models": {agent: model}}`.
+
+        An agent with no entry runs on Claude Code's own default.
+        """
+        try:
+            settings = json.loads(self.settings_file.read_text())
+        except FileNotFoundError:
+            return {}
+        return {str(agent): str(model) for agent, model in settings["models"].items()}
+
     def write_state(self, state: DaemonState) -> None:
         """Record the running daemon."""
         self.root.mkdir(parents=True, exist_ok=True)

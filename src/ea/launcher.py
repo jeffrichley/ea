@@ -8,6 +8,7 @@ protocol, and one contract suite runs over both.
 """
 
 import asyncio
+import contextlib
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,13 +25,17 @@ class Caps:
 
 @dataclass(frozen=True)
 class StartRequest:
-    """One turn: which agent, from which home, saying what, resuming which session."""
+    """One turn: which agent, from which home, saying what, resuming which session.
+
+    `model` is a per-job override of the agent's model setting.
+    """
 
     agent: str
     home: Path
     prompt: str
     caps: Caps = field(default_factory=Caps)
     resume_id: str | None = None
+    model: str | None = None
 
 
 @dataclass(frozen=True)
@@ -93,10 +98,15 @@ class Launcher(Protocol):
         ...
 
 
-Script = Callable[[StartRequest], Sequence[LauncherEvent]]
+@dataclass(frozen=True)
+class Hang:
+    """Fake only: the session stalls here until it is stopped or its time cap passes."""
 
 
-def echo_script(request: StartRequest) -> Sequence[LauncherEvent]:
+Script = Callable[[StartRequest], Sequence[LauncherEvent | Hang]]
+
+
+def echo_script(request: StartRequest) -> Sequence[LauncherEvent | Hang]:
     """Reply with the prompt, quoted."""
     return [TextDelta(f"You said: {request.prompt}")]
 
@@ -106,11 +116,14 @@ class FakeLauncher:
 
     A script returns the events of a turn. If it does not end in a `Result`, one is
     added: it resumes `request.resume_id`, or issues a new id (kept in `session_ids`).
+    A `Hang` in the script stalls the turn until `stop` or the request's `max_seconds`
+    cap, and the turn then ends in an error `Result`.
     """
 
     def __init__(self, script: Script = echo_script) -> None:
         """Play `script` for every turn."""
         self._script = script
+        self._stop_events: dict[str, asyncio.Event] = {}
         self.started: list[StartRequest] = []
         self.stopped: list[str] = []
         self.compacted: list[str] = []
@@ -119,20 +132,32 @@ class FakeLauncher:
     async def start(self, request: StartRequest) -> AsyncIterator[LauncherEvent]:
         """Yield the script's events for this turn, then its `Result`."""
         self.started.append(request)
+        session_id = request.resume_id
+        if session_id is None:
+            session_id = f"fake-{len(self.session_ids) + 1}"
+            self.session_ids.append(session_id)
         events = list(self._script(request))
         if not (events and isinstance(events[-1], Result)):
-            session_id = request.resume_id
-            if session_id is None:
-                session_id = f"fake-{len(self.session_ids) + 1}"
-                self.session_ids.append(session_id)
             events.append(Result(session_id))
-        for event in events:
-            await asyncio.sleep(0)
-            yield event
+        stopped = self._stop_events[session_id] = asyncio.Event()
+        try:
+            for event in events:
+                await asyncio.sleep(0)
+                if isinstance(event, Hang):
+                    with contextlib.suppress(TimeoutError):
+                        async with asyncio.timeout(request.caps.max_seconds):
+                            await stopped.wait()
+                    yield Result(session_id, is_error=True)
+                    return
+                yield event
+        finally:
+            self._stop_events.pop(session_id, None)
 
     async def stop(self, session_id: str) -> None:
-        """Record the stop."""
+        """Record the stop, and release a turn hanging on this session."""
         self.stopped.append(session_id)
+        if session_id in self._stop_events:
+            self._stop_events[session_id].set()
 
     async def compact(self, session_id: str) -> None:
         """Record the compaction."""

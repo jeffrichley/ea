@@ -22,6 +22,7 @@ from pydantic import BaseModel, StringConstraints
 
 from ea.home import DaemonState, EaHome
 from ea.launcher import FakeLauncher, Launcher
+from ea.sdk_launcher import SdkLauncher
 from ea.sessions import SessionManager, item_data
 from ea.store import Store, Thread, migrate
 
@@ -210,7 +211,9 @@ def create_app(store: Store, launcher: Launcher, agents_root: Path) -> FastAPI:
     return app
 
 
-def _make_launcher(name: str) -> Launcher:
+def _make_launcher(name: str, home: EaHome) -> Launcher:
+    if name == "sdk":
+        return SdkLauncher(models=home.models())
     if name == "fake":
         return FakeLauncher()
     raise SystemExit(f"unknown launcher: {name}")
@@ -226,7 +229,7 @@ def serve(
     migrate(home.db)
     # The one place the clock is wired in.
     store = Store(home.db, clock=lambda: datetime.now(UTC))  # noqa: TID251
-    app = create_app(store, _make_launcher(launcher_name), home.agents)
+    app = create_app(store, _make_launcher(launcher_name, home), home.agents)
     home.write_state(DaemonState(pid=os.getpid(), host=host, port=port))
     try:
         uvicorn.run(app, host=host, port=port, timeout_graceful_shutdown=2)
@@ -243,8 +246,8 @@ def main() -> None:  # pragma: no cover
     parser.add_argument("--home", type=Path, required=True)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, required=True)
-    # The Agent SDK launcher (#63) becomes the default; `fake` plays scripted replies.
-    parser.add_argument("--launcher", default="fake")
+    # `sdk` runs real Claude on the subscription; `fake` plays scripted replies.
+    parser.add_argument("--launcher", default="sdk")
     args = parser.parse_args()
     serve(EaHome(args.home), args.host, args.port, args.launcher)
 

@@ -53,7 +53,9 @@ def _healthy(state: DaemonState) -> bool:
 def start(
     port: int = typer.Option(DEFAULT_PORT, help="Port the daemon serves on."),
     host: str = typer.Option("127.0.0.1", help="Address the daemon binds."),
-    launcher: str = typer.Option("fake", help="Session launcher the daemon uses."),
+    launcher: str = typer.Option(
+        "sdk", help="Session launcher the daemon uses: sdk (real Claude) or fake."
+    ),
 ) -> None:
     """Start the daemon in the background, migrating the store."""
     home = EaHome.from_env()
