@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { startThread } from "./start";
 
 // Home, end to end on the fake launcher: an approval request filed in a thread shows
 // as a Needs-you card, is approved there, and the card goes without a reload.
@@ -12,11 +13,10 @@ test("approve from Home: the card appears live and leaves once answered", async 
 
   // Start the thread from another tab of the same app, so Home sees it by the stream.
   const other = await page.context().newPage();
-  await other.goto("/#/threads");
-  await other
-    .getByRole("textbox", { name: "Start a new thread" })
-    .fill(`ask approval home ${info.project.name} ${String(Date.now())}`);
-  await other.keyboard.press("Enter");
+  await startThread(
+    other,
+    `ask approval home ${info.project.name} ${String(Date.now())}`,
+  );
   await expect(other.getByRole("log", { name: "Messages" })).toContainText(
     "Email Dr. Okafor to move the meeting",
   );

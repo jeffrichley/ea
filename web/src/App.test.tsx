@@ -87,8 +87,11 @@ test("starting a thread sends the text and opens the new thread", async () => {
   window.location.hash = "#/threads";
   render(<App />);
 
+  await userEvent.click(
+    await screen.findByRole("button", { name: /New thread/ }),
+  );
   await userEvent.type(
-    await screen.findByRole("textbox", { name: "Start a new thread" }),
+    await screen.findByRole("textbox", { name: "Message" }),
     "Buy milk{Enter}",
   );
 
@@ -654,11 +657,11 @@ test("a new thread can start with files picked before it exists", async () => {
   new FakeStream().serve("new1");
   window.location.hash = "#/threads";
   render(<App />);
-  const start = await screen.findByRole("textbox", {
-    name: "Start a new thread",
-  });
+  await userEvent.click(
+    await screen.findByRole("button", { name: /New thread/ }),
+  );
+  const start = await screen.findByRole("textbox", { name: "Message" });
 
-  // No thread is open, so the new-thread box has the only picker.
   await userEvent.upload(screen.getByLabelText("Files to attach"), photo());
   await waitFor(() => {
     expect(screen.queryByText("Uploading…")).not.toBeInTheDocument();

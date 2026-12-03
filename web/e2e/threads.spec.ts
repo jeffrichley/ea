@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { startThread } from "./start";
 
 // The daemon is shared by every test, so each one names its thread by its own text.
 
@@ -6,10 +7,7 @@ test("chat over SSE: a new thread gets the Assistant's streamed-in reply", async
   page,
 }, info) => {
   const text = `hello from ${info.project.name}`;
-  await page.goto("/#/threads");
-
-  await page.getByRole("textbox", { name: "Start a new thread" }).fill(text);
-  await page.keyboard.press("Enter");
+  await startThread(page, text);
 
   const log = page.getByRole("log", { name: "Messages" });
   await expect(log.getByText(text, { exact: true })).toBeVisible();
@@ -27,9 +25,7 @@ test("the thread list shows the latest gist and reopens the thread", async ({
   page,
 }, info) => {
   const text = `list me ${info.project.name}`;
-  await page.goto("/#/threads");
-  await page.getByRole("textbox", { name: "Start a new thread" }).fill(text);
-  await page.keyboard.press("Enter");
+  await startThread(page, text);
   await expect(
     page.getByRole("log", { name: "Messages" }).getByText(`You said: ${text}`),
   ).toBeVisible();
@@ -68,42 +64,28 @@ test("on a phone an open thread replaces the list, and Back returns to it", asyn
   page,
 }, info) => {
   test.skip(info.project.name !== "phone", "a desktop shows both side by side");
-  await page.goto("/#/threads");
-  await page
-    .getByRole("textbox", { name: "Start a new thread" })
-    .fill("phone chat");
-  await page.keyboard.press("Enter");
+  await startThread(page, "phone chat");
   const log = page.getByRole("log", { name: "Messages" });
   await expect(log).toBeVisible();
-  await expect(
-    page.getByRole("textbox", { name: "Start a new thread" }),
-  ).toBeHidden();
+  await expect(page.getByRole("button", { name: /New thread/ })).toBeHidden();
 
   await page
     .getByRole("button", { name: /Threads/ })
     .first()
     .click();
 
-  await expect(
-    page.getByRole("textbox", { name: "Start a new thread" }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /New thread/ })).toBeVisible();
 });
 
 test("on a desktop an open thread sits beside the list and fills the rest of the screen", async ({
   page,
 }, info) => {
   test.skip(info.project.name === "phone", "a phone shows one at a time");
-  await page.goto("/#/threads");
-  await page
-    .getByRole("textbox", { name: "Start a new thread" })
-    .fill("desktop chat");
-  await page.keyboard.press("Enter");
+  await startThread(page, "desktop chat");
   const log = page.getByRole("log", { name: "Messages" });
   await expect(log).toBeVisible();
 
-  await expect(
-    page.getByRole("textbox", { name: "Start a new thread" }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /New thread/ })).toBeVisible();
   const box = await log.boundingBox();
   const viewport = page.viewportSize();
   if (box === null || viewport === null) throw new Error("not laid out");
@@ -133,11 +115,7 @@ test("the daemon serves an installable PWA: manifest and service worker", async 
 test("a file attached in a thread is saved by the daemon and listed on the message", async ({
   page,
 }, info) => {
-  await page.goto("/#/threads");
-  await page
-    .getByRole("textbox", { name: "Start a new thread" })
-    .fill(`attach ${info.project.name}`);
-  await page.keyboard.press("Enter");
+  await startThread(page, `attach ${info.project.name}`);
   const log = page.getByRole("log", { name: "Messages" });
   await expect(
     log.getByText("You said: attach", { exact: false }),
@@ -163,18 +141,18 @@ test("a file attached in a thread is saved by the daemon and listed on the messa
   expect(await saved.text()).toBe("remember the milk");
 });
 
-test("on a desktop, opening a thread puts the cursor in its message box", async ({
+test("on a desktop, a new or opened thread puts the cursor in its message box", async ({
   page,
 }, info) => {
   test.skip(info.project.name === "phone", "a phone keeps the keyboard down");
   await page.goto("/#/threads");
-  await expect(
-    page.getByRole("textbox", { name: "Start a new thread" }),
-  ).toBeFocused();
+  await page.getByRole("button", { name: /New thread/ }).click();
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
 
   await page.keyboard.type("focus me");
   await page.keyboard.press("Enter");
 
+  await expect(page).toHaveURL(/#\/threads\/(?!new)\w+/);
   await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
 });
 
@@ -182,32 +160,31 @@ test("on a phone, opening a thread leaves the keyboard down", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "phone", "a desktop focuses the box");
-  await page.goto("/#/threads");
-  const start = page.getByRole("textbox", { name: "Start a new thread" });
-  await expect(start).not.toBeFocused();
-  await start.fill("no keyboard");
-  await page.keyboard.press("Enter");
+  await startThread(page, "no keyboard");
 
+  await expect(page).toHaveURL(/#\/threads\/(?!new)\w+/);
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
   await expect(
     page.getByRole("textbox", { name: "Message" }),
   ).not.toBeFocused();
 });
 
-test("a new thread can start with a file attached in its box", async ({
+test("a new thread can start with a file attached before its first message", async ({
   page,
 }, info) => {
   await page.goto("/#/threads");
-  await page.getByLabel("Files to attach").setInputFiles({
+  await page.getByRole("button", { name: /New thread/ }).click();
+  const pane = page.getByRole("region", { name: "New thread" });
+  await pane.getByLabel("Files to attach").setInputFiles({
     name: "first.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("from the start"),
   });
-  await expect(page.getByRole("list", { name: "Attached" })).toContainText(
+  await expect(pane.getByRole("list", { name: "Attached" })).toContainText(
     "first.txt",
   );
-  await page
-    .getByRole("textbox", { name: "Start a new thread" })
+  await pane
+    .getByRole("textbox", { name: "Message" })
     .fill(`with a file ${info.project.name}`);
   await page.keyboard.press("Enter");
 

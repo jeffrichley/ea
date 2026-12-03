@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { startThread } from "./start";
 
 // The Ledger tab, end to end on the fake launcher: an approval request files a task
 // for the principal ("Waiting on you"); once it is approved the Assistant's carry-on
@@ -13,11 +14,10 @@ test("the Ledger shows the approval waiting on you, then the work it started don
   page,
   request,
 }, info) => {
-  await page.goto("/#/threads");
-  await page
-    .getByRole("textbox", { name: "Start a new thread" })
-    .fill(`ask approval ledger ${info.project.name} ${String(Date.now())}`);
-  await page.keyboard.press("Enter");
+  await startThread(
+    page,
+    `ask approval ledger ${info.project.name} ${String(Date.now())}`,
+  );
   const log = page.getByRole("log", { name: "Messages" });
   await expect(
     log.getByText("Email Dr. Okafor to move the meeting"),

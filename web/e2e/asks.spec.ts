@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { startThread } from "./start";
 
 // An approval request, end to end on the fake launcher: a session files it with
 // `ea ask approval`, the principal approves it in the thread, and a worker session
@@ -9,9 +10,7 @@ test("approve an approval request: it shows answered and the work carries on", a
   request,
 }, info) => {
   const text = `ask approval ${info.project.name} ${String(Date.now())}`;
-  await page.goto("/#/threads");
-  await page.getByRole("textbox", { name: "Start a new thread" }).fill(text);
-  await page.keyboard.press("Enter");
+  await startThread(page, text);
 
   const log = page.getByRole("log", { name: "Messages" });
   await expect(
@@ -44,11 +43,10 @@ test("approve an approval request: it shows answered and the work carries on", a
 });
 
 test("edit and approve, and answer a choice", async ({ page }, info) => {
-  await page.goto("/#/threads");
-  await page
-    .getByRole("textbox", { name: "Start a new thread" })
-    .fill(`ask approval edit ${info.project.name} ${String(Date.now())}`);
-  await page.keyboard.press("Enter");
+  await startThread(
+    page,
+    `ask approval edit ${info.project.name} ${String(Date.now())}`,
+  );
   const log = page.getByRole("log", { name: "Messages" });
   await log.getByRole("button", { name: "Edit" }).click();
   const box = log.getByRole("textbox", { name: "What it sends" });
@@ -56,11 +54,10 @@ test("edit and approve, and answer a choice", async ({ page }, info) => {
   await log.getByRole("button", { name: "Approve edited" }).click();
   await expect(log.getByText(/edited and approved/)).toBeVisible();
 
-  await page.goto("/#/threads");
-  await page
-    .getByRole("textbox", { name: "Start a new thread" })
-    .fill(`ask choice ${info.project.name} ${String(Date.now())}`);
-  await page.keyboard.press("Enter");
+  await startThread(
+    page,
+    `ask choice ${info.project.name} ${String(Date.now())}`,
+  );
   await log.getByRole("radio", { name: /Evening/ }).check();
   await log.getByRole("button", { name: "Choose" }).click();
   await expect(log.getByText(/You chose/)).toBeVisible();

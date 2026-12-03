@@ -1,20 +1,20 @@
-import { useState } from "react";
-import { createThread, stageAttachment } from "../api/client";
 import { AgentAvatar } from "../components/AgentAvatar/AgentAvatar";
-import { Composer } from "../components/Composer/Composer";
+import { Button } from "../components/Button/Button";
 import { EmptyState } from "../components/EmptyState/EmptyState";
 import { ListRow } from "../components/ListRow/ListRow";
 import { SectionHeader } from "../components/SectionHeader/SectionHeader";
 import { useAgent } from "../items/agents";
 import { clockTime } from "../items/time";
-import { onDesktop } from "../shell/screen";
+import { NewThreadPane } from "./NewThreadPane";
 import { ThreadPane } from "./ThreadPane";
-import { useAttachments } from "./useAttachments";
 import { useThreads } from "./useThreads";
 import styles from "./ThreadsView.module.css";
 
+/** The route's thread id for a thread not started yet. */
+export const NEW_THREAD = "new";
+
 export interface ThreadsViewProps {
-  /** The open thread, from the route. */
+  /** The open thread, from the route; `NEW_THREAD` for one not started yet. */
   threadId: string | null;
   onOpen: (threadId: string | null) => void;
 }
@@ -29,42 +29,18 @@ function HolderAvatar({ id }: { id: string }) {
  */
 export function ThreadsView({ threadId, onOpen }: ThreadsViewProps) {
   const { threads, unreachable, refresh } = useThreads();
-  const [startFailed, setStartFailed] = useState(false);
-  const files = useAttachments(stageAttachment);
-
-  const start = (text: string) => {
-    setStartFailed(false);
-    createThread(text, files.ids()).then(
-      (thread) => {
-        files.clear();
-        refresh();
-        onOpen(thread.id);
-      },
-      () => {
-        setStartFailed(true);
-      },
-    );
-  };
-
   const open = threads?.find((t) => t.id === threadId);
 
   return (
     <div className={styles.view} data-thread-open={threadId !== null}>
       <div className={styles.list}>
-        <Composer
-          label="Start a new thread"
-          placeholder="Start a new thread…"
-          autoFocus={threadId === null && onDesktop()}
-          onAttach={files.attach}
-          attachments={files.attached}
-          onDetach={files.detach}
-          onSend={start}
-        />
-        {startFailed && (
-          <p role="alert" className={styles.problem}>
-            That thread didn’t start. Try again.
-          </p>
-        )}
+        <Button
+          onClick={() => {
+            onOpen(NEW_THREAD);
+          }}
+        >
+          + New thread
+        </Button>
         <SectionHeader title="Threads" variant="label" />
         {unreachable && (
           <p role="alert" className={styles.problem}>
@@ -73,7 +49,7 @@ export function ThreadsView({ threadId, onOpen }: ThreadsViewProps) {
         )}
         {threads?.length === 0 && (
           <EmptyState title="No threads yet">
-            Start one above and the Assistant answers.
+            Start one with New thread, and the Assistant answers.
           </EmptyState>
         )}
         <ul className={styles.rows}>
@@ -96,8 +72,18 @@ export function ThreadsView({ threadId, onOpen }: ThreadsViewProps) {
       <div className={styles.thread}>
         {threadId === null ? (
           <EmptyState title="Pick a thread">
-            Or start a new one from the box above.
+            Or start a new one with New thread.
           </EmptyState>
+        ) : threadId === NEW_THREAD ? (
+          <NewThreadPane
+            onStarted={(thread) => {
+              refresh();
+              onOpen(thread.id);
+            }}
+            onBack={() => {
+              onOpen(null);
+            }}
+          />
         ) : (
           <ThreadPane
             key={threadId}
