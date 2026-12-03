@@ -53,7 +53,7 @@ A **Thread** opened from another to take the conversation in a new direction; li
 _Avoid_: Fork, branch
 
 **Item**:
-One typed entry in a **Thread**: a message, an approval request, a choice, progress, a handoff, a mention answer, a child result, or an event. Agents post items only of the types they're allowed to, never free-form UI, and every item carries a **Gist**.
+One typed entry in a **Thread**: a message, an approval request, a choice, a secret request, progress, a handoff, a mention answer, a child result, or an event. Agents post items only of the types they're allowed to, never free-form UI, and every item carries a **Gist**.
 _Avoid_: Card, post, block
 
 **Approval request**:
@@ -63,6 +63,10 @@ _Avoid_: Permission prompt, confirmation
 **Choice**:
 An **Item** asking the principal to pick between options an agent laid out; like an approval request, it is a task on the **Ledger** assigned to the principal.
 _Avoid_: Review item, poll, decision card
+
+**Secret request**:
+An **Item** asking the principal to supply a named **Secret**, typed into a masked box (or connected by sign-in) and stored by ea, never shown to the agent; like an approval request, it is a task on the **Ledger** assigned to the principal.
+_Avoid_: Credential prompt, password request
 
 **Event**:
 An **Item** only the daemon posts, recording what happened to a thread (holder changed, mention waiting or answered, thread linked, run failed).
