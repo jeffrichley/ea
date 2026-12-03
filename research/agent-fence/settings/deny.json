@@ -1,0 +1,1 @@
+{"permissions":{"deny":["Bash(curl:*)","WebFetch","WebSearch","Read(../other-agent/**)","Edit(../other-agent/**)","Write(../other-agent/**)"]}}

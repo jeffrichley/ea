@@ -1,0 +1,29 @@
+{
+ "permissions": {
+  "allow": [
+   "Bash",
+   "Read",
+   "Write",
+   "Edit"
+  ]
+ },
+ "sandbox": {
+  "enabled": true,
+  "autoAllowBashIfSandboxed": true,
+  "allowUnsandboxedCommands": true,
+  "network": {
+   "allowedDomains": []
+  },
+  "filesystem": {
+   "denyRead": [
+    "/private/tmp/claude-501/-Users-jeffrichley-workspaces-ai-ea/fc17964c-fb23-4401-861d-f175476741f4/scratchpad/perm-exp/other-agent"
+   ],
+   "allowWrite": [
+    "/private/tmp/claude-501/-Users-jeffrichley-workspaces-ai-ea/fc17964c-fb23-4401-861d-f175476741f4/scratchpad/perm-exp/home"
+   ],
+   "denyWrite": [
+    "/private/tmp/claude-501/-Users-jeffrichley-workspaces-ai-ea/fc17964c-fb23-4401-861d-f175476741f4/scratchpad/perm-exp/other-agent"
+   ]
+  }
+ }
+}

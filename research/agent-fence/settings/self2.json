@@ -1,0 +1,1 @@
+{"permissions": {"allow": ["Bash", "Read", "Write", "Edit"]}, "hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "/private/tmp/claude-501/-Users-jeffrichley-workspaces-ai-ea/fc17964c-fb23-4401-861d-f175476741f4/scratchpad/perm-exp/hooks/guard.py"}]}]}}
