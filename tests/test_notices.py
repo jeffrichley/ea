@@ -212,6 +212,7 @@ def test_opening_a_thread_ends_the_workers_task_and_session(make_daemon):
 
     wait_for(lambda: daemon.ledger.require(task.id).status == "done")
     wait_for(lambda: daemon.launcher.stopped)
+    wait_for(lambda: all(r.ended_at for r in daemon.ledger.list_runs(task.id)))
 
     [run] = daemon.ledger.list_runs(task.id)
     assert run.outcome == "done"
