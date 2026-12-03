@@ -13,3 +13,10 @@ Agents reach mail, calendars, files and GitHub only through `ea` verbs that the 
 - ea writes and maintains each provider adapter and covers less than the vendors' tools do; a new provider (e.g. for Doxie's principal) is an adapter behind the same verbs.
 - Google set-up needs the principal's own Personal-audience OAuth client, so `ea connect google` must be a very clear guided wizard.
 - New mail and calendar changes are found by polling (no push without webhooks in v1).
+
+## Amendment: GitHub through `gh` directly, files renamed drive
+
+Decided in [Optional features: how a principal turns features on and off](https://github.com/jeffrichley/ea/issues/48).
+
+- **GitHub**: agents run `gh` directly, logged in on the box with a fine-grained PAT; there is no `ea github` wrapper in v1. With full Bash and no fence ([ADR 0008](0008-daemon-gates-actions-claude-code-runs-the-box.md)) the wrapper protected little. Accepted costs: the agent can read the token (`gh auth token`), so GitHub is an exception to [ADR 0005](0005-agents-never-hold-secrets.md); issue and PR text reaches the model unmarked; `gh` writes don't appear in ea's action log and can't be gated. `ea setup` and `ea doctor` check `gh auth status`. Marking GitHub text and a wrapper for gating are deferred to [Later security](https://github.com/jeffrichley/ea/issues/41).
+- **`ea files` is renamed `ea drive`**, still provider-neutral, Google Drive first.

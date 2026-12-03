@@ -119,3 +119,7 @@ _Avoid_: Probe, guard, condition
 **Reminder**:
 A **Routine** that, when it fires, puts a task for the principal on the **Ledger** and notifies them; no agent runs.
 _Avoid_: Alarm, nudge
+
+**Feature**:
+An optional part of ea that the principal turns on or off for their install (mail, calendar, drive, off-box backups); one that needs setting up starts off. Everything else is core and always on.
+_Avoid_: Plugin, module, add-on, integration
