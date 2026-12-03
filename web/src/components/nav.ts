@@ -5,8 +5,15 @@ export interface Tab<Id extends string> {
   id: Id;
   label: string;
   icon: IconName;
-  /** Things waiting on you there; shown as an amber count. */
+  /** How many things are there. */
   count?: number;
+  /**
+   * `waiting` (amber, the default): they wait on you. `quiet` (violet): only a tally,
+   * such as open jobs on the Ledger.
+   */
+  countTone?: "waiting" | "quiet";
+  /** Shown but not yet reachable, such as a part of the app still to come. */
+  disabled?: boolean;
 }
 
 export interface NavProps<Id extends string> {
@@ -17,6 +24,11 @@ export interface NavProps<Id extends string> {
   onSelect: (id: Id) => void;
 }
 
-export function waiting(tab: Tab<string>): boolean {
+export function hasCount(tab: Tab<string>): boolean {
   return tab.count !== undefined && tab.count > 0;
+}
+
+/** What a screen reader hears after the tab's name. */
+export function countWords(tab: Tab<string>): string {
+  return `${String(tab.count)} ${tab.countTone === "quiet" ? "open" : "waiting"}`;
 }

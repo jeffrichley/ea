@@ -20,7 +20,7 @@
   transition: background var(--duration-fast) var(--ease-standard);
 }
 
-.item:hover {
+.item:hover:not(:disabled) {
   background: var(--color-surface-hover);
 }
 
@@ -39,4 +39,14 @@
   font-size: var(--text-2xs);
   font-weight: var(--weight-bold);
   line-height: var(--count-height);
+}
+
+.quiet {
+  background: var(--color-accent-surface);
+  color: var(--color-accent-soft);
+}
+
+.item:disabled {
+  cursor: default;
+  opacity: 0.45;
 }

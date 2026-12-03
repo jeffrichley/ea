@@ -20,7 +20,7 @@ const meta = preview.meta({
     onSelect: fn(),
     tabs: [
       { id: "home", label: "Home", icon: "home", count: 4 },
-      { id: "threads", label: "Threads", icon: "chat" },
+      { id: "threads", label: "Threads", icon: "chat", count: 5 },
       { id: "ledger", label: "Ledger", icon: "ledger" },
     ],
   },
@@ -33,7 +33,7 @@ export const HomeCurrent = meta.story({
       "page",
     );
     await expect(
-      canvas.getByRole("button", { name: "Threads" }),
+      canvas.getByRole("button", { name: /Threads/ }),
     ).not.toHaveAttribute("aria-current");
   },
 });
@@ -52,7 +52,7 @@ export const NoCounts = meta.story({
   args: {
     tabs: [
       { id: "home", label: "Home", icon: "home" },
-      { id: "threads", label: "Threads", icon: "chat" },
+      { id: "threads", label: "Threads", icon: "chat", count: 5 },
       { id: "ledger", label: "Ledger", icon: "ledger" },
     ],
   },

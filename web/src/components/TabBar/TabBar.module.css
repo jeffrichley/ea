@@ -40,3 +40,20 @@
   font-weight: var(--weight-bold);
   line-height: var(--count-height);
 }
+
+.quiet {
+  background: var(--color-accent-surface);
+  color: var(--color-accent-soft);
+}
+
+.tab:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* The current tab sits in the sidebar's highlight (prototype round 4). */
+.tab[aria-current="page"] {
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-selected);
+  box-shadow: var(--shadow-selected);
+}

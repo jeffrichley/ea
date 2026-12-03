@@ -19,9 +19,22 @@ const meta = preview.meta({
     current: "home",
     onSelect: fn(),
     tabs: [
-      { id: "home", label: "Home", icon: "home", count: 4 },
-      { id: "threads", label: "Threads", icon: "chat" },
-      { id: "ledger", label: "Ledger", icon: "ledger" },
+      { id: "home", label: "Home", icon: "home", count: 5 },
+      {
+        id: "threads",
+        label: "Threads",
+        icon: "chat",
+        count: 5,
+        countTone: "quiet",
+      },
+      {
+        id: "ledger",
+        label: "Ledger",
+        icon: "ledger",
+        count: 9,
+        countTone: "quiet",
+      },
+      { id: "memory", label: "Memory", icon: "memory", disabled: true },
     ],
   },
 });
@@ -36,8 +49,25 @@ export const HomeCurrent = meta.story({
       "page",
     );
     await expect(
-      canvas.getByRole("button", { name: /Home.*4 waiting/ }),
+      canvas.getByRole("button", { name: /Home.*5 waiting/ }),
     ).toBeVisible();
+  },
+});
+
+export const QuietCount = meta.story({
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("button", { name: /Ledger.*9 open/ }),
+    ).toBeVisible();
+  },
+});
+
+export const DisabledItem = meta.story({
+  play: async ({ args, canvas, userEvent }) => {
+    const memory = canvas.getByRole("button", { name: "Memory" });
+    await expect(memory).toBeDisabled();
+    await userEvent.click(memory);
+    await expect(args.onSelect).not.toHaveBeenCalled();
   },
 });
 
@@ -55,7 +85,7 @@ export const NoCounts = meta.story({
 
 export const Selects = meta.story({
   play: async ({ args, canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Ledger" }));
+    await userEvent.click(canvas.getByRole("button", { name: /Ledger/ }));
     await expect(args.onSelect).toHaveBeenCalledWith("ledger");
   },
 });

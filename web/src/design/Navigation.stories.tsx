@@ -6,20 +6,42 @@ import { TabBar } from "../components/TabBar/TabBar";
 import type { Tab } from "../components/nav";
 import styles from "./Navigation.stories.module.css";
 
-const tabs: readonly Tab<"home" | "threads" | "ledger">[] = [
-  { id: "home", label: "Home", icon: "home", count: 4 },
-  { id: "threads", label: "Threads", icon: "chat" },
+type Place = "home" | "threads" | "ledger" | "memory";
+
+// As the prototype: the sidebar shows every place with tallies; the phone bar
+// keeps the three you use and only the counts that wait on you.
+const sideTabs: readonly Tab<Place>[] = [
+  { id: "home", label: "Home", icon: "home", count: 5 },
+  {
+    id: "threads",
+    label: "Threads",
+    icon: "chat",
+    count: 5,
+    countTone: "quiet",
+  },
+  {
+    id: "ledger",
+    label: "Ledger",
+    icon: "ledger",
+    count: 9,
+    countTone: "quiet",
+  },
+  { id: "memory", label: "Memory", icon: "memory", disabled: true },
+];
+const bottomTabs: readonly Tab<Place>[] = [
+  { id: "home", label: "Home", icon: "home", count: 5 },
+  { id: "threads", label: "Threads", icon: "chat", count: 5 },
   { id: "ledger", label: "Ledger", icon: "ledger" },
 ];
 
 function Navigation() {
-  const [current, setCurrent] = useState<(typeof tabs)[number]["id"]>("home");
+  const [current, setCurrent] = useState<Place>("home");
   return (
     <>
       <div className={styles.side}>
         <SideNav
           label="Main"
-          tabs={tabs}
+          tabs={sideTabs}
           current={current}
           onSelect={setCurrent}
         />
@@ -27,7 +49,7 @@ function Navigation() {
       <div className={styles.bottom}>
         <TabBar
           label="Main"
-          tabs={tabs}
+          tabs={bottomTabs}
           current={current}
           onSelect={setCurrent}
         />
