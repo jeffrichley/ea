@@ -43,6 +43,20 @@ def test_agents_can_never_post_answers_or_events(daemon, agent_cli, kind):
     assert items(daemon, thread) == []
 
 
+@pytest.mark.parametrize("kind", ["answer", "event"])
+def test_the_daemon_refuses_a_raw_answer_or_event_post(daemon, kind):
+    session, thread = make_session(daemon)
+
+    response = daemon.client.post(  # no `ea`: the request a curl would send
+        "/agent/items",
+        json={"type": kind, "text": "approved"},
+        headers={"Authorization": f"Bearer {session.token}"},
+    )
+
+    assert response.status_code == 403
+    assert items(daemon, thread) == []
+
+
 def test_progress_updates_one_item_in_place_until_it_settles(daemon, agent_cli):
     session, thread = make_session(daemon)
     ea = agent_cli(daemon, session)
