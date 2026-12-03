@@ -1,4 +1,4 @@
-"""`ea setup`'s work: check Claude Code, lay out the install's homes.
+"""`ea setup`'s work: check Claude Code and the PDF reader, lay out the install's homes.
 
 Every step is safe to repeat: a file that exists is left as the principal edited it.
 """
@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from importlib import resources
 from pathlib import Path
 from typing import cast
@@ -71,6 +72,24 @@ def require_claude() -> str:
             "claude is not logged in: run `claude auth login`, then `ea setup` again"
         )
     return version
+
+
+def pdf_reader_warning() -> str | None:
+    """Say how to install poppler if `pdftoppm` is missing: agents read PDFs with it.
+
+    `EA_PDFTOPPM` names the one to check, else the one on the PATH.
+    """
+    named = os.environ.get("EA_PDFTOPPM")
+    found = Path(named).is_file() if named else shutil.which("pdftoppm") is not None
+    if found:
+        return None
+    install = (
+        "brew install poppler" if sys.platform == "darwin" else "install poppler-utils"
+    )
+    return (
+        "warning: agents can't read PDFs until poppler is installed (pdftoppm): "
+        f"`{install}`"
+    )
 
 
 def assistant_settings() -> dict[str, object]:

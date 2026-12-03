@@ -87,6 +87,26 @@ def fake_claude(tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def pdf_reader(tmp_path, monkeypatch):
+    """A `pdftoppm` stand-in for `ea setup`, named by EA_PDFTOPPM.
+
+    `pdf_reader(present=False)` makes it absent.
+    """
+    script = tmp_path / "fake-pdftoppm"
+
+    def configure(present: bool = True) -> None:
+        if present:
+            script.write_text("#!/bin/sh\nexit 0\n")
+            script.chmod(0o755)
+            monkeypatch.setenv("EA_PDFTOPPM", str(script))
+        else:
+            monkeypatch.setenv("EA_PDFTOPPM", str(tmp_path / "no-such-pdftoppm"))
+
+    configure()
+    return configure
+
+
+@pytest.fixture
 def cli(ea_home):
     """Run `ea <args>` as a user would, and return typer's result."""
     runner = CliRunner()

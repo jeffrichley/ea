@@ -15,7 +15,7 @@ EXIT_FAILED = 1
 
 
 @pytest.fixture
-def setup(cli, fake_claude):
+def setup(cli, fake_claude, pdf_reader):
     """Run `ea setup` on a free port with the fake launcher."""
 
     def run(*extra: str):
@@ -192,3 +192,19 @@ def test_the_data_dir_defaults_to_the_native_disk_and_files_to_ea(
     assert home.files == tmp_path / "ea"
     assert home.root.is_relative_to(tmp_path)
     assert home.root != home.files
+
+
+def test_setup_warns_but_goes_on_when_pdfs_cannot_be_read(setup, pdf_reader):
+    pdf_reader(present=False)
+
+    result = setup()
+
+    assert result.exit_code == 0, result.output
+    assert "poppler" in result.output
+
+
+def test_setup_says_nothing_of_poppler_when_pdfs_can_be_read(setup):
+    result = setup()
+
+    assert result.exit_code == 0, result.output
+    assert "poppler" not in result.output

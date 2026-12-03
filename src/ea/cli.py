@@ -18,7 +18,13 @@ import typer
 from ea.agent_cli import hook_app, post_app, thread_app, whoami
 from ea.ask_cli import ask_app
 from ea.home import DaemonState, EaHome
-from ea.setup import ASSISTANT, SetupError, create_homes, require_claude
+from ea.setup import (
+    ASSISTANT,
+    SetupError,
+    create_homes,
+    pdf_reader_warning,
+    require_claude,
+)
 from ea.store import schema_state
 from ea.task_cli import task_app
 
@@ -141,6 +147,8 @@ def setup(
     try:
         version = require_claude()
         typer.echo(f"ok: claude {version} is installed and logged in")
+        if (warning := pdf_reader_warning()) is not None:
+            typer.echo(warning, err=True)
         made = create_homes(home.files)
     except SetupError as error:
         typer.echo(str(error), err=True)
