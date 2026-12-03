@@ -32,6 +32,7 @@ from claude_agent_sdk import (
     ToolUseBlock,
 )
 
+from ea.attachments import KEEP_DAYS
 from ea.launcher import (
     Attachment,
     LauncherEvent,
@@ -316,6 +317,10 @@ def _blocks(prompt: str, attachments: Sequence[Attachment]) -> list[dict[str, An
         else:
             shown = ""
         notes.append(f"- {attachment.name} ({shown}saved at {attachment.path})")
+    notes.append(
+        f"These files are deleted after {KEEP_DAYS} days: "
+        "copy any worth keeping somewhere lasting."
+    )
     blocks.append({"type": "text", "text": "\n".join(notes)})
     return blocks
 

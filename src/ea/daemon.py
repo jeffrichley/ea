@@ -204,9 +204,12 @@ async def event_stream(  # noqa: PLR0913 -- a stream is these, two of them optio
 
 
 async def _keep_house(
-    sessions: SessionManager, asks: AskService
+    sessions: SessionManager,
+    asks: AskService,
+    files: AttachmentStore,
+    clock: Callable[[], datetime],
 ) -> None:  # pragma: no cover
-    """Warm the spare Assistant, then sweep idle sessions and overdue asks on a timer."""
+    """Warm the spare Assistant, then sweep idle sessions, overdue asks and old files."""
     with contextlib.suppress(Exception):  # no spare only costs the first thread time
         await sessions.warm_spare()
     while True:
@@ -217,6 +220,8 @@ async def _keep_house(
             await sessions.resume()
         with contextlib.suppress(Exception):
             asks.sweep_overdue()
+        with contextlib.suppress(Exception):
+            await asyncio.to_thread(files.sweep, clock().timestamp())
 
 
 def _on_task_change(sessions: SessionManager) -> Callable[[Task], None]:
@@ -297,13 +302,14 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     limits = UsageLimits(store)
     presence = Presence()
     push = PushService(store, push_sender or WebPushSender(store), presence)
+    now = clock or (lambda: datetime.now(UTC))  # noqa: TID251 - the real clock, unless a test injects one
     sessions = SessionManager(
         store,
         launcher,
         broker.publish,
         agents_root,
         tokens,
-        clock or (lambda: datetime.now(UTC)),  # noqa: TID251 - the real clock, unless a test injects one
+        now,
         settings,
         limits,
         push.item,
@@ -318,7 +324,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     @contextlib.asynccontextmanager
     async def lifespan(app_: FastAPI) -> AsyncIterator[None]:
         housekeeping = asyncio.get_running_loop().create_task(
-            _keep_house(sessions, asks)
+            _keep_house(sessions, asks, files, now)
         )
         try:
             async with dispatching(app_):

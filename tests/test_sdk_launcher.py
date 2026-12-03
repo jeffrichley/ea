@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from conftest import CASSETTES
+from ea.attachments import KEEP_DAYS
 from ea.home import EaHome
 from ea.launcher import Attachment, Caps, RateLimit, Result, StartRequest, TextDelta
 from ea.sdk_launcher import SdkLauncher
@@ -274,3 +275,14 @@ async def test_a_tool_result_bigger_than_a_megabyte_does_not_break_the_turn(
     assert isinstance(events[-1], Result)
     assert not events[-1].is_error
     assert TextDelta("pong") in events
+
+
+async def test_the_session_is_told_when_attached_files_are_deleted(
+    replay, monkeypatch, tmp_path
+):
+    replay.play(monkeypatch, "reply")
+    notes = attached(tmp_path, "notes.txt", "text/plain", b"remember")
+    request = request_to(tmp_path, attachments=[notes])
+    await collect(SdkLauncher(cli_path=replay.cli_path), request)
+
+    assert f"{KEEP_DAYS} days" in prompt_blocks(replay)[-1]["text"]

@@ -3,8 +3,11 @@
 Each upload is saved under `<root>/<thread id>/<attachment id>/<name>` (its media
 type beside it, as `<attachment id>.type`), so a file is
 reachable by id within its thread only, and the agent can be handed its path.
+Files are not kept for ever: `sweep` deletes a sent one `KEEP_DAYS` after it was
+sent, and a staged one never sent after `STAGED_DAYS`.
 """
 
+import os
 import shutil
 import uuid
 from dataclasses import dataclass
@@ -13,6 +16,9 @@ from pathlib import Path
 MAX_BYTES = 20 * 1024 * 1024
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # the model's API refuses an image above this
 STAGED = "_staged"  # where a file picked before its thread exists waits for it
+KEEP_DAYS = 30  # a sent file is deleted this long after it was sent
+STAGED_DAYS = 1  # a file picked for a thread never started is deleted after this
+_DAY = 24 * 60 * 60
 
 
 @dataclass(frozen=True)
@@ -86,7 +92,26 @@ class AttachmentStore:
             self._type_file(STAGED, attachment_id),
             self._type_file(thread_id, attachment_id),
         )
-        return self.find(thread_id, attachment_id)
+        adopted = self.find(thread_id, attachment_id)
+        if adopted is not None:
+            os.utime(adopted.path)  # its days are counted from now, when it is sent
+        return adopted
+
+    def sweep(self, now: float) -> None:
+        """Delete every attachment past its days at `now` (epoch seconds).
+
+        Its days count from when its file was saved, or sent if it was staged.
+        """
+        if not self._root.is_dir():
+            return
+        for thread in self._root.iterdir():
+            days = STAGED_DAYS if thread.name == STAGED else KEEP_DAYS
+            for folder in [f for f in thread.iterdir() if f.is_dir()]:
+                files = list(folder.glob("*"))
+                if files and now - files[0].stat().st_mtime < days * _DAY:
+                    continue
+                shutil.rmtree(folder)
+                (thread / f"{folder.name}.type").unlink(missing_ok=True)
 
     def _type_file(self, thread_id: str, attachment_id: str) -> Path:
         return self._root / thread_id / f"{attachment_id}.type"

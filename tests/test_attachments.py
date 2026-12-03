@@ -1,7 +1,11 @@
 """Attachments: the daemon saves what the principal attaches and the agent gets it."""
 
+import os
+import time
+
 import pytest
 
+from ea.attachments import KEEP_DAYS, STAGED, AttachmentStore
 from ea.launcher import FakeLauncher
 from test_daemon import items_of, wait_for_item
 
@@ -212,3 +216,48 @@ def test_a_staged_file_starts_one_thread_only(daemon):
 
 def test_a_new_thread_with_neither_text_nor_files_is_refused(daemon):
     assert daemon.client.post("/threads", json={"text": "  "}).status_code == 422
+
+
+DAY = 24 * 60 * 60
+
+
+def age(path, seconds):
+    """Make the file at `path` look saved `seconds` ago."""
+    then = time.time() - seconds
+    os.utime(path, (then, then))
+
+
+def test_a_staged_file_never_sent_is_swept_after_a_day(tmp_path):
+    files = AttachmentStore(tmp_path)
+    old = files.save(STAGED, "old.txt", "text/plain", b"x")
+    new = files.save(STAGED, "new.txt", "text/plain", b"x")
+    age(old.path, DAY + 60)
+
+    files.sweep(time.time())
+
+    assert files.find(STAGED, old.id) is None
+    assert files.find(STAGED, new.id) is not None
+
+
+def test_a_sent_file_is_kept_its_days_then_swept(tmp_path):
+    files = AttachmentStore(tmp_path)
+    old = files.save("t1", "old.txt", "text/plain", b"x")
+    recent = files.save("t1", "recent.txt", "text/plain", b"x")
+    age(old.path, KEEP_DAYS * DAY + 60)
+    age(recent.path, 2 * DAY)
+
+    files.sweep(time.time())
+
+    assert files.find("t1", old.id) is None
+    assert files.find("t1", recent.id) is not None
+
+
+def test_a_staged_file_keeps_its_days_from_when_it_is_sent(tmp_path):
+    files = AttachmentStore(tmp_path)
+    staged = files.save(STAGED, "picked.txt", "text/plain", b"x")
+    age(staged.path, DAY - 60)
+
+    files.adopt("t1", staged.id)
+    files.sweep(time.time() + 2 * DAY)
+
+    assert files.find("t1", staged.id) is not None
