@@ -15,9 +15,11 @@ from ea.launcher import (
     Hang,
     RateLimit,
     Result,
+    SessionStarted,
     StartRequest,
     TextDelta,
     ToolUse,
+    WarmRequest,
 )
 from ea.sdk_launcher import SdkLauncher
 
@@ -73,6 +75,42 @@ async def test_a_reply_streams_its_text_and_ends_in_a_result(backend, tmp_path):
     assert isinstance(events[-1], Result)
     assert not events[-1].is_error
     assert events[-1].session_id
+
+
+async def test_a_new_session_announces_its_id_before_its_result(backend, tmp_path):
+    events = await collect(backend.launcher("reply"), request_to(tmp_path))
+    started = [e for e in events if isinstance(e, SessionStarted)]
+    assert [e.session_id for e in started] == [events[-1].session_id]
+    assert events.index(started[0]) < events.index(events[-1])
+
+
+async def test_a_resumed_session_does_not_announce_an_id(backend, tmp_path):
+    request = request_to(tmp_path, resume_id="sess-1")
+    events = await collect(backend.launcher("reply"), request)
+    assert not any(isinstance(e, SessionStarted) for e in events)
+
+
+async def test_a_warmed_spare_serves_the_next_new_session(backend, tmp_path):
+    launcher = backend.launcher("reply")
+    env = {"EA_TOKEN": "spare"}
+    await launcher.warm(WarmRequest("assistant", tmp_path / "home", env))
+    events = await collect(launcher, request_to(tmp_path, env=env))
+    text = "".join(e.text for e in events if isinstance(e, TextDelta))
+    assert text == "pong"
+    assert isinstance(events[-1], Result)
+    if backend.kind == "sdk":
+        assert len(backend.replay.calls()) == 2  # one launch (argv), one prompt
+
+
+async def test_a_session_closes_without_losing_its_id(backend, tmp_path):
+    launcher = backend.launcher("reply")
+    events = await collect(launcher, request_to(tmp_path))
+    await launcher.close(events[-1].session_id)
+    again = await collect(
+        launcher, request_to(tmp_path, resume_id=events[-1].session_id)
+    )
+    assert isinstance(again[-1], Result)
+    assert not again[-1].is_error
 
 
 async def test_a_tool_use_is_reported_by_name(backend, tmp_path):

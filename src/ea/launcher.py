@@ -81,7 +81,27 @@ class Result:
     cost_usd: float | None = None
 
 
-LauncherEvent = TextDelta | ToolUse | RateLimit | Result
+@dataclass(frozen=True)
+class SessionStarted:
+    """A new session's id, as soon as it is known, before any text or the `Result`.
+
+    Only a turn that starts a new session yields it (a resumed turn already has its
+    id), so the daemon can save the id at once and `stop` a first turn by it.
+    """
+
+    session_id: str
+
+
+@dataclass(frozen=True)
+class WarmRequest:
+    """A spare process to keep ready: the agent, its home and the session environment."""
+
+    agent: str
+    home: Path
+    env: Mapping[str, str] = field(default_factory=dict)
+
+
+LauncherEvent = TextDelta | ToolUse | RateLimit | Result | SessionStarted
 
 
 class Launcher(Protocol):
@@ -97,6 +117,17 @@ class Launcher(Protocol):
 
     async def compact(self, session_id: str) -> None:
         """Compact the session's context."""
+        ...
+
+    async def close(self, session_id: str) -> None:
+        """Let go of the session's process while idle; its id still resumes."""
+        ...
+
+    async def warm(self, request: WarmRequest) -> None:
+        """Start a spare process for an agent's next new session.
+
+        The next `start` with no resume id, the same agent, home and env takes it.
+        """
         ...
 
 
@@ -129,6 +160,9 @@ class FakeLauncher:
         self.started: list[StartRequest] = []
         self.stopped: list[str] = []
         self.compacted: list[str] = []
+        self.closed: list[str] = []
+        self.warmed: list[WarmRequest] = []
+        self.spares_taken: list[WarmRequest] = []
         self.session_ids: list[str] = []
 
     async def start(self, request: StartRequest) -> AsyncIterator[LauncherEvent]:
@@ -138,12 +172,15 @@ class FakeLauncher:
         if session_id is None:
             session_id = f"fake-{len(self.session_ids) + 1}"
             self.session_ids.append(session_id)
+            self._take_spare(request)
         # In a thread: a script may shell out to `ea`, which calls this very daemon.
         events = list(await asyncio.to_thread(self._script, request))
         if not (events and isinstance(events[-1], Result)):
             events.append(Result(session_id))
         stopped = self._stop_events[session_id] = asyncio.Event()
         try:
+            if request.resume_id is None:
+                yield SessionStarted(session_id)
             for event in events:
                 await asyncio.sleep(0)
                 if isinstance(event, Hang):
@@ -165,3 +202,18 @@ class FakeLauncher:
     async def compact(self, session_id: str) -> None:
         """Record the compaction."""
         self.compacted.append(session_id)
+
+    async def close(self, session_id: str) -> None:
+        """Record the close."""
+        self.closed.append(session_id)
+
+    async def warm(self, request: WarmRequest) -> None:
+        """Record a spare, kept until a new session takes it."""
+        self.warmed.append(request)
+
+    def _take_spare(self, request: StartRequest) -> None:
+        wanted = WarmRequest(request.agent, request.home, dict(request.env))
+        for spare in self.warmed:
+            if spare not in self.spares_taken and spare == wanted:
+                self.spares_taken.append(spare)
+                return

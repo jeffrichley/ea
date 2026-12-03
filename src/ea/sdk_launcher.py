@@ -13,6 +13,7 @@ hand-accepted prompt.
 import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -34,15 +35,34 @@ from ea.launcher import (
     LauncherEvent,
     RateLimit,
     Result,
+    SessionStarted,
     StartRequest,
     TextDelta,
     ToolUse,
     Usage,
+    WarmRequest,
 )
 
 # How long a stop or a cap waits for the session to wind down before giving up on it.
 WIND_DOWN_SECONDS = 5
 COMPACT_COMMAND = "/compact"
+
+
+@dataclass
+class _Spare:
+    """A connected `claude` process waiting for its first turn."""
+
+    request: WarmRequest
+    claim: "asyncio.Future[tuple[StartRequest, asyncio.Queue[LauncherEvent | None]]]"
+    task: "asyncio.Task[None]"
+
+
+@dataclass
+class _Turn:
+    """What one turn has learned about its session so far."""
+
+    session_id: str
+    known: set[str] = field(default_factory=set)
 
 
 class SdkLauncher:
@@ -66,6 +86,7 @@ class SdkLauncher:
         self._cli_path = cli_path
         self._active: dict[str, ClaudeSDKClient] = {}
         self._homes: dict[str, Path] = {}
+        self._spares: dict[str, _Spare] = {}
 
     def model_for(self, request: StartRequest) -> str | None:
         """The model this turn runs on: the job's, else the agent's, else the default."""
@@ -74,7 +95,12 @@ class SdkLauncher:
     async def start(self, request: StartRequest) -> AsyncIterator[LauncherEvent]:
         """Run one turn and yield its events, the last being a `Result`."""
         queue: asyncio.Queue[LauncherEvent | None] = asyncio.Queue()
-        task = asyncio.get_running_loop().create_task(self._run(request, queue))
+        spare = self._take_spare(request)
+        if spare is not None:
+            spare.claim.set_result((request, queue))
+            task = spare.task
+        else:
+            task = asyncio.get_running_loop().create_task(self._run(request, queue))
         try:
             while (event := await queue.get()) is not None:
                 yield event
@@ -99,6 +125,63 @@ class SdkLauncher:
         async for _ in self.start(request):
             pass
 
+    async def close(self, session_id: str) -> None:
+        """Nothing to let go of: a turn's `claude` process ends with the turn."""
+
+    async def warm(self, request: WarmRequest) -> None:
+        """Connect a spare `claude` process; the next new session of the agent takes it.
+
+        The process is owned by its own task, which waits to be handed its turn. A
+        spare the agent already had is dropped.
+        """
+        old = self._spares.pop(request.agent, None)
+        if old is not None:
+            old.task.cancel()
+            await asyncio.gather(old.task, return_exceptions=True)
+        loop = asyncio.get_running_loop()
+        ready: asyncio.Future[None] = loop.create_future()
+        claim: asyncio.Future[
+            tuple[StartRequest, asyncio.Queue[LauncherEvent | None]]
+        ] = loop.create_future()
+        task = loop.create_task(self._hold(request, claim, ready))
+        self._spares[request.agent] = _Spare(request, claim, task)
+        try:
+            await ready
+        except Exception:
+            self._spares.pop(request.agent, None)
+            raise
+
+    def _take_spare(self, request: StartRequest) -> _Spare | None:
+        spare = self._spares.get(request.agent)
+        if (
+            spare is None
+            or request.resume_id is not None
+            or spare.task.done()
+            or spare.request.home != request.home
+            or dict(spare.request.env) != dict(request.env)
+        ):
+            return None
+        return self._spares.pop(request.agent)
+
+    async def _hold(
+        self,
+        warm: WarmRequest,
+        claim: "asyncio.Future[tuple[StartRequest, asyncio.Queue[LauncherEvent | None]]]",
+        ready: "asyncio.Future[None]",
+    ) -> None:
+        warm.home.mkdir(parents=True, exist_ok=True)
+        options = self._options(
+            StartRequest(agent=warm.agent, home=warm.home, prompt="", env=warm.env)
+        )
+        try:
+            async with ClaudeSDKClient(options) as client:
+                ready.set_result(None)
+                request, queue = await claim
+                await self._run(request, queue, client)
+        except Exception as error:
+            if not ready.done():
+                ready.set_exception(error)
+
     def _options(self, request: StartRequest) -> ClaudeAgentOptions:
         caps = request.caps
         return ClaudeAgentOptions(
@@ -115,34 +198,52 @@ class SdkLauncher:
         )
 
     async def _run(
-        self, request: StartRequest, queue: asyncio.Queue[LauncherEvent | None]
+        self,
+        request: StartRequest,
+        queue: asyncio.Queue[LauncherEvent | None],
+        client: ClaudeSDKClient | None = None,
     ) -> None:
+        """Run the turn on `client`, or on a process of its own when there is none."""
         request.home.mkdir(parents=True, exist_ok=True)
-        session_id = request.resume_id or ""
-        known: set[str] = set()
+        turn = _Turn(request.resume_id or "")
         try:
-            async with ClaudeSDKClient(self._options(request)) as client:
-                if request.resume_id:
-                    self._track(request.resume_id, client, request.home, known)
-                await client.query(request.prompt)
-                try:
-                    async with asyncio.timeout(request.caps.max_seconds):
-                        mapper = _Mapper()
-                        async for message in client.receive_response():
-                            session_id = _session_id(message) or session_id
-                            self._track(session_id, client, request.home, known)
-                            for event in mapper.map(message):
-                                queue.put_nowait(event)
-                except TimeoutError:
-                    await self._wind_down(client)
-                    queue.put_nowait(Result(session_id, is_error=True))
+            if client is None:
+                async with ClaudeSDKClient(self._options(request)) as owned:
+                    await self._converse(owned, request, queue, turn)
+            else:
+                await self._converse(client, request, queue, turn)
         except Exception:
             # Whatever went wrong with the session, the turn still ends in a `Result`.
-            queue.put_nowait(Result(session_id, is_error=True))
+            queue.put_nowait(Result(turn.session_id, is_error=True))
         finally:
-            for key in known:
+            for key in turn.known:
                 self._active.pop(key, None)
             queue.put_nowait(None)
+
+    async def _converse(
+        self,
+        client: ClaudeSDKClient,
+        request: StartRequest,
+        queue: asyncio.Queue[LauncherEvent | None],
+        turn: _Turn,
+    ) -> None:
+        if request.resume_id:
+            self._track(request.resume_id, client, request.home, turn.known)
+        await client.query(request.prompt)
+        try:
+            async with asyncio.timeout(request.caps.max_seconds):
+                mapper = _Mapper()
+                async for message in client.receive_response():
+                    seen = _session_id(message)
+                    if seen and not turn.session_id:
+                        queue.put_nowait(SessionStarted(seen))
+                    turn.session_id = seen or turn.session_id
+                    self._track(turn.session_id, client, request.home, turn.known)
+                    for event in mapper.map(message):
+                        queue.put_nowait(event)
+        except TimeoutError:
+            await self._wind_down(client)
+            queue.put_nowait(Result(turn.session_id, is_error=True))
 
     def _track(
         self, session_id: str, client: ClaudeSDKClient, home: Path, known: set[str]
