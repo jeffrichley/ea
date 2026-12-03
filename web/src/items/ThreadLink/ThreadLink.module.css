@@ -1,0 +1,9 @@
+.link {
+  color: var(--color-accent-ink);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}

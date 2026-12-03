@@ -1,0 +1,17 @@
+.gist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-hair);
+  max-width: var(--width-message);
+  margin: 0;
+  padding: var(--space-2h) var(--space-3h);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-ml);
+  color: var(--color-text-soft);
+  font-size: var(--text-md);
+}
+
+.why {
+  color: var(--color-text-dim);
+  font-size: var(--text-xs);
+}

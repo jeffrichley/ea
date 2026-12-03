@@ -1,0 +1,35 @@
+.payload {
+  margin: 0;
+  padding: var(--space-2h) var(--space-3);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+}
+
+.payloadLabel {
+  margin-bottom: var(--space-1);
+  color: var(--color-text-mute);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.payloadText {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-md);
+  white-space: pre-wrap;
+}
+
+/* Sits at the far end of the action row, and wraps under it on a phone. */
+.onItsOwn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-hair);
+  margin-left: auto;
+}
+
+.scope {
+  padding-left: calc(var(--space-4) + var(--space-2));
+  color: var(--color-text-dim);
+  font-size: var(--text-2xs);
+}

@@ -1,0 +1,15 @@
+.spawn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-mute);
+  font-size: var(--text-sm);
+  animation: rise var(--duration-message) var(--ease-standard) both;
+}
+
+@media (width >= 701px) {
+  .spawn {
+    margin-left: calc(var(--avatar-sm) + var(--space-3));
+  }
+}
