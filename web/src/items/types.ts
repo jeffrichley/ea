@@ -57,6 +57,14 @@ export interface MessageItem extends ItemBase {
   refs: readonly Ref[];
 }
 
+/** Where an approval or choice stands (#31, 16, 18). Overdue is still answerable. */
+export type AskState = "open" | "answered" | "withdrawn" | "overdue";
+
+/** Whether the ask still waits on the principal. */
+export function isOpen(state: AskState): boolean {
+  return state === "open" || state === "overdue";
+}
+
 // ---- approval request ----
 
 /** Why the daemon held the action for the principal, computed by the daemon (#31, 7). */
@@ -104,7 +112,7 @@ export interface ApprovalRequestItem extends ItemBase {
   /** The scope "On its own next time" would save; the principal may only narrow it. */
   proposed_rule_scope: string | null;
   needed_by: string | null;
-  state: "open" | "answered" | "withdrawn" | "overdue";
+  state: AskState;
   answer: ApprovalAnswer | null;
 }
 
@@ -128,7 +136,7 @@ export interface ChoiceItem extends ItemBase {
   recommended_option_id: string;
   /** Whether the principal may type an answer of their own instead. */
   allow_something_else: boolean;
-  state: "open" | "answered" | "withdrawn" | "overdue";
+  state: AskState;
   answer: ChoiceAnswer | null;
 }
 

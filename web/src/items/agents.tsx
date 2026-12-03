@@ -14,6 +14,11 @@ export function AgentsProvider({
   return <AgentsContext value={agents}>{children}</AgentsContext>;
 }
 
+/** An agent's name, by its id. */
+export function AgentName({ id }: { id: string }) {
+  return <>{useAgent(id).name}</>;
+}
+
 /**
  * The agent with this id. One the PWA hasn't heard of (removed, or newer than its
  * team list) still draws, under its id, rather than breaking the thread.

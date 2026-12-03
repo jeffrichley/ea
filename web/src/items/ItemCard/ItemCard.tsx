@@ -79,6 +79,11 @@ export function CardActions({ children }: { children: ReactNode }) {
   return <div className={styles.actions}>{children}</div>;
 }
 
+/** The outcome line of an ask its agent took back. */
+export function CardWithdrawn({ by }: { by: string }) {
+  return <CardOutcome tone="neutral">Withdrawn by {by}</CardOutcome>;
+}
+
 /** How a settled ask ended: "You approved · 3:12 PM". */
 export function CardOutcome({
   tone,

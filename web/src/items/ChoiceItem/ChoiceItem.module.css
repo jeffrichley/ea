@@ -5,3 +5,7 @@
   color: var(--color-text-mute);
   font-size: var(--text-md);
 }
+
+.chosen {
+  color: var(--color-text);
+}

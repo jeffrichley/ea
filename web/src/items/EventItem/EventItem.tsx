@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cx } from "../../components/cx";
-import { useAgent } from "../agents";
+import { AgentName as Name } from "../agents";
 import { ThreadLink } from "../ThreadLink/ThreadLink";
 import type { Author, EventDetail, EventItem as EventItemData } from "../types";
 import styles from "./EventItem.module.css";
@@ -10,10 +10,6 @@ export interface EventItemProps {
 }
 
 type Tone = "neutral" | "waiting" | "warning" | "danger";
-
-function Name({ id }: { id: string }) {
-  return <>{useAgent(id).name}</>;
-}
 
 function by(author: Author): ReactNode {
   return author.kind === "principal" ? "you" : <Name id={author.agent_id} />;

@@ -14,6 +14,8 @@ const meta = preview.meta({
   args: {
     onApprovalAnswer: fn(),
     onChoiceAnswer: fn(),
+    onSecretSupply: fn(),
+    onSecretDecline: fn(),
   },
 });
 
@@ -73,6 +75,71 @@ export const RoutesAnAnswerWithItsItem = meta.story({
     await expect(args.onChoiceAnswer).toHaveBeenCalledWith("c7", {
       option_id: "a",
     });
+  },
+});
+
+export const RoutesAnApprovalWithItsItem = meta.story({
+  tags: ["!dev"],
+  args: {
+    item: {
+      id: "a3",
+      type: "approval_request",
+      schema_version: 1,
+      gist: "Juno: refund?",
+      posted_at,
+      agent_id: "juno",
+      action: {
+        kind: "shop.refund",
+        summary: "Refund order #4417",
+        target: "order #4417",
+        acts_as: "agent",
+        payload: null,
+        payload_editable: false,
+      },
+      why: "Shipping damage.",
+      waited_because: { kind: "no_rule" },
+      proposed_rule_scope: null,
+      needed_by: null,
+      state: "open",
+      answer: null,
+    },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Decline" }));
+    await expect(args.onApprovalAnswer).toHaveBeenCalledWith("a3", {
+      decision: "declined",
+    });
+  },
+});
+
+export const RoutesASecretWithItsItem = meta.story({
+  tags: ["!dev"],
+  args: {
+    item: {
+      id: "s4",
+      type: "secret_request",
+      schema_version: 1,
+      gist: "Pepper needs a key",
+      posted_at,
+      agent_id: "pepper",
+      name: "agentmail_api_key",
+      why: "My mailbox moved to the vault.",
+      unlocks: "reading the mailbox",
+      help_url: null,
+      act: false,
+      method: { kind: "paste" },
+      state: "open",
+      answer: null,
+    },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.type(canvas.getByLabelText("agentmail_api_key"), "k1");
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Save to vault" }),
+    );
+    await expect(args.onSecretSupply).toHaveBeenCalledWith("s4", "k1");
+    await userEvent.click(canvas.getByRole("button", { name: "Decline" }));
+    await expect(args.onSecretDecline).toHaveBeenCalledWith("s4");
   },
 });
 

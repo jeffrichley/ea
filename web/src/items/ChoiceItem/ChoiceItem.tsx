@@ -4,9 +4,18 @@ import { Button } from "../../components/Button/Button";
 import { ChoiceGroup } from "../../components/ChoiceGroup/ChoiceGroup";
 import { TextArea } from "../../components/TextField/TextArea";
 import { useAgent } from "../agents";
-import { CardActions, CardOutcome, ItemCard } from "../ItemCard/ItemCard";
+import {
+  CardActions,
+  CardOutcome,
+  CardWithdrawn,
+  ItemCard,
+} from "../ItemCard/ItemCard";
 import { clockTime } from "../time";
-import type { ChoiceItem as ChoiceItemData, ChoiceOption } from "../types";
+import {
+  isOpen,
+  type ChoiceItem as ChoiceItemData,
+  type ChoiceOption,
+} from "../types";
 import styles from "./ChoiceItem.module.css";
 
 /** The principal's pick, before the daemon stamps who, when and from where. */
@@ -37,7 +46,9 @@ export function ChoiceItem({ item, onAnswer }: ChoiceItemProps) {
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
   const { answer } = item;
-  const open = item.state === "open" || item.state === "overdue";
+  const open = isOpen(item.state);
+  const chosen =
+    answer !== null && "option_id" in answer ? answer.option_id : null;
   const options = item.options.map((option) => {
     const line = detail(option, option.id === item.recommended_option_id);
     return {
@@ -80,7 +91,18 @@ export function ChoiceItem({ item, onAnswer }: ChoiceItemProps) {
       {!open && (
         <ul className={styles.settled}>
           {item.options.map((option) => (
-            <li key={option.id}>{option.label}</li>
+            <li
+              key={option.id}
+              className={option.id === chosen ? styles.chosen : undefined}
+            >
+              {option.label}
+              {option.id === chosen && (
+                <>
+                  {" "}
+                  <Badge tone="success">Chosen</Badge>
+                </>
+              )}
+            </li>
           ))}
         </ul>
       )}
@@ -136,9 +158,7 @@ export function ChoiceItem({ item, onAnswer }: ChoiceItemProps) {
           · {clockTime(answer.at)}
         </CardOutcome>
       )}
-      {item.state === "withdrawn" && (
-        <CardOutcome tone="neutral">Withdrawn by {agent.name}</CardOutcome>
-      )}
+      {item.state === "withdrawn" && <CardWithdrawn by={agent.name} />}
     </ItemCard>
   );
 }

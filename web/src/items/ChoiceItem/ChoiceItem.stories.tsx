@@ -72,6 +72,9 @@ export const Answered = meta.story({
     await expect(canvas.getByText(/You chose/)).toHaveTextContent(
       "Summit Exteriors",
     );
+    await expect(canvas.getByText("Chosen").closest("li")).toHaveTextContent(
+      "Summit Exteriors",
+    );
     await expect(canvas.queryByRole("button")).toBeNull();
   },
 });

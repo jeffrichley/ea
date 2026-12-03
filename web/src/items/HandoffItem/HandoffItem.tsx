@@ -1,16 +1,12 @@
 import { AgentAvatar } from "../../components/AgentAvatar/AgentAvatar";
 import { Badge } from "../../components/Badge/Badge";
-import { useAgent } from "../agents";
+import { AgentName, useAgent } from "../agents";
 import { Refs } from "../Refs/Refs";
 import type { HandoffItem as HandoffItemData } from "../types";
 import styles from "./HandoffItem.module.css";
 
 export interface HandoffItemProps {
   item: HandoffItemData;
-}
-
-function From({ agentId }: { agentId: string }) {
-  return <>{useAgent(agentId).name}</>;
 }
 
 /** The thread changing hands, with the brief the new holder reads first. */
@@ -24,7 +20,7 @@ export function HandoffItem({ item }: HandoffItemProps) {
           {item.from.kind === "principal" ? (
             "You"
           ) : (
-            <From agentId={item.from.agent_id} />
+            <AgentName id={item.from.agent_id} />
           )}{" "}
           handed this thread to <AgentAvatar {...to} size="xs" status="none" />
           <b>{to.name}</b>

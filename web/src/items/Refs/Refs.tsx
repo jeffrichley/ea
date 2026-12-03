@@ -2,20 +2,12 @@ import { Icon, type IconName } from "../../components/Icon/Icon";
 import type { Attachment, Ref } from "../types";
 import styles from "./Refs.module.css";
 
-const refIcon: Record<Ref["kind"], IconName> = {
-  task: "ledger",
-  thread: "chat",
-  memory: "memory",
-  file: "clip",
-  url: "arrow",
-};
-
-const refKind: Record<Ref["kind"], string> = {
-  task: "Task",
-  thread: "Thread",
-  memory: "Memory",
-  file: "File",
-  url: "Link",
+const refKinds: Record<Ref["kind"], { icon: IconName; label: string }> = {
+  task: { icon: "ledger", label: "Task" },
+  thread: { icon: "chat", label: "Thread" },
+  memory: { icon: "memory", label: "Memory" },
+  file: { icon: "clip", label: "File" },
+  url: { icon: "arrow", label: "Link" },
 };
 
 /** What an item points at, as a row of chips. Nothing when there is nothing. */
@@ -25,7 +17,10 @@ export function Refs({ refs }: { refs: readonly Ref[] }) {
     <ul className={styles.row} aria-label="Refs">
       {refs.map((ref) => (
         <li key={`${ref.kind}:${ref.id}`} className={styles.chip}>
-          <Icon name={refIcon[ref.kind]} label={refKind[ref.kind]} />
+          <Icon
+            name={refKinds[ref.kind].icon}
+            label={refKinds[ref.kind].label}
+          />
           {ref.label}
         </li>
       ))}

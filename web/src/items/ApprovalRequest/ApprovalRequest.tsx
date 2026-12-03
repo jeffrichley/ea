@@ -8,11 +8,17 @@ import {
   CardActions,
   CardNote,
   CardOutcome,
+  CardWithdrawn,
   CardQuote,
   ItemCard,
 } from "../ItemCard/ItemCard";
 import { clockTime, dayTime } from "../time";
-import type { ApprovalAnswer, ApprovalRequestItem, WaitReason } from "../types";
+import {
+  isOpen,
+  type ApprovalAnswer,
+  type ApprovalRequestItem,
+  type WaitReason,
+} from "../types";
 import styles from "./ApprovalRequest.module.css";
 
 /** The principal's answer, before the daemon stamps who, when and from where. */
@@ -98,7 +104,7 @@ export function ApprovalRequest({ item, onAnswer }: ApprovalRequestProps) {
   const [draft, setDraft] = useState(item.action.payload ?? "");
   const [onItsOwn, setOnItsOwn] = useState(false);
   const { action, answer } = item;
-  const open = item.state === "open" || item.state === "overdue";
+  const open = isOpen(item.state);
   const sent = answer?.decision === "approved" ? answer.edited_payload : null;
   const payload = sent ?? action.payload;
   const scope = onItsOwn ? item.proposed_rule_scope : null;
@@ -158,6 +164,7 @@ export function ApprovalRequest({ item, onAnswer }: ApprovalRequestProps) {
           {editing ? (
             <>
               <Button
+                disabled={draft.trim() === ""}
                 onClick={() => {
                   approve(draft === action.payload ? null : draft);
                 }}
@@ -216,9 +223,7 @@ export function ApprovalRequest({ item, onAnswer }: ApprovalRequestProps) {
         </CardActions>
       )}
       {answer !== null && <Outcome answer={answer} agentName={agent.name} />}
-      {item.state === "withdrawn" && (
-        <CardOutcome tone="neutral">Withdrawn by {agent.name}</CardOutcome>
-      )}
+      {item.state === "withdrawn" && <CardWithdrawn by={agent.name} />}
     </ItemCard>
   );
 }

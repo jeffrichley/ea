@@ -230,6 +230,20 @@ export const EditUnchangedApprovesTheOriginal = meta.story({
   },
 });
 
+export const BlankEditCannotBeApproved = meta.story({
+  tags: ["!dev"],
+  args: { item: asYou },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Edit" }));
+    await userEvent.clear(
+      canvas.getByRole("textbox", { name: /What it sends/ }),
+    );
+    await expect(
+      canvas.getByRole("button", { name: "Approve edited" }),
+    ).toBeDisabled();
+  },
+});
+
 export const Declines = meta.story({
   tags: ["!dev"],
   play: async ({ args, canvas, userEvent }) => {
