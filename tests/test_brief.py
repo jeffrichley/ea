@@ -99,14 +99,28 @@ def test_an_overdue_approval_still_needs_the_principal(daemon, agent_cli):
     assert ask["body"]["state"] == "overdue"
 
 
-def test_an_ask_filed_without_a_thread_is_held_for_the_principal(daemon, agent_cli):
+def test_an_ask_filed_without_a_thread_is_a_needs_you_ask_on_home(daemon, agent_cli):
     session = daemon.tokens.issue("assistant", None)
     assert agent_cli(daemon, session)(*APPROVE).exit_code == 0
 
     brief_now = brief(daemon)
 
-    assert brief_now["asks"] == []
-    assert [t["kind"] for t in brief_now["held"]] == ["approval"]
+    [ask] = brief_now["asks"]
+    assert (ask["type"], ask["body"]["state"], ask["thread_id"]) == (
+        "approval_request",
+        "open",
+        "",
+    )
+    assert brief_now["held"] == []
+
+
+def test_an_ask_filed_without_a_needed_by_carries_none_for_home(daemon, agent_cli):
+    session = daemon.tokens.issue("assistant", None)
+    assert agent_cli(daemon, session)(*APPROVE).exit_code == 0
+
+    [ask] = brief(daemon)["asks"]
+
+    assert ask["body"]["needed_by"] is None
 
 
 def test_a_task_for_the_principal_is_held(daemon):

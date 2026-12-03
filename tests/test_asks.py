@@ -404,6 +404,88 @@ def _time(text):
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
+def held_answer(daemon, task_id, **body):
+    return daemon.client.post(f"/tasks/{task_id}/answer", json=body)
+
+
+def file_held(daemon, agent_cli, *args):
+    """File an ask from a session with no thread; return its task."""
+    session = daemon.tokens.issue("assistant", None)
+    result = agent_cli(daemon, session)(*(args or APPROVE))
+    assert result.exit_code == 0, result.output
+    [task] = daemon.ledger.tasks(assignee="principal")
+    return task
+
+
+def test_an_ask_with_no_thread_is_answered_by_its_task_and_work_carries_on(
+    daemon, agent_cli
+):
+    task = file_held(daemon, agent_cli)
+
+    response = held_answer(daemon, task.id, decision="approved")
+
+    assert response.status_code == 200
+    assert response.json()["body"]["state"] == "answered"
+    assert daemon.ledger.require(task.id).status == "done"
+    assert [t.name for t in daemon.ledger.tasks(assignee="assistant")] == [
+        f"Carry on: {task.name}"
+    ]
+
+
+def test_an_ask_with_no_thread_takes_one_answer_only(daemon, agent_cli):
+    task = file_held(daemon, agent_cli)
+    held_answer(daemon, task.id, decision="declined")
+
+    assert held_answer(daemon, task.id, decision="approved").status_code == 409
+
+
+def test_an_answer_for_a_task_with_no_held_ask_is_a_404(daemon):
+    assert held_answer(daemon, "nope", decision="approved").status_code == 404
+
+
+def test_a_choice_with_no_thread_is_answered_by_picking_an_option(daemon, agent_cli):
+    task = file_held(daemon, agent_cli, *CHOOSE)
+
+    response = held_answer(daemon, task.id, option_id="2")
+
+    assert response.status_code == 200
+    [carry] = daemon.ledger.tasks(assignee="assistant")
+    assert "Evening" in carry.brief
+
+
+def test_something_else_for_an_ask_with_no_thread_goes_to_the_requester(
+    daemon, agent_cli
+):
+    task = file_held(daemon, agent_cli, *CHOOSE)
+
+    response = held_answer(daemon, task.id, something_else="the train")
+
+    assert response.status_code == 200
+    [carry] = daemon.ledger.tasks(assignee="assistant")
+    assert "the train" in carry.brief
+
+
+def test_a_withdrawn_ask_with_no_thread_takes_no_answer(daemon, agent_cli):
+    session = daemon.tokens.issue("assistant", None)
+    run = agent_cli(daemon, session)
+    assert run(*APPROVE).exit_code == 0
+    [task] = daemon.ledger.tasks(assignee="principal")
+    assert run("ask", "withdraw", task.id).exit_code == 0
+
+    assert held_answer(daemon, task.id, decision="approved").status_code == 409
+
+
+def test_an_ask_with_no_thread_past_its_needed_by_is_overdue_and_still_answerable(
+    daemon, agent_cli
+):
+    task = file_held(daemon, agent_cli, *APPROVE, "--needed-by", "2026-01-01T12:00Z")
+
+    daemon.app.state.asks.sweep_overdue(now=_time("2026-01-02T00:00Z"))
+
+    assert daemon.store.get_held_ask(task.id).body["state"] == "overdue"
+    assert held_answer(daemon, task.id, decision="approved").status_code == 200
+
+
 def test_the_filing_session_is_told_to_end(daemon, agent_cli):
     session, _ = make_session(daemon)
 
