@@ -6,6 +6,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from ea.sessions import SessionSettings
+
 
 @dataclass(frozen=True)
 class DaemonState:
@@ -81,6 +83,26 @@ class EaHome:
         except FileNotFoundError:
             return {}
         return {str(agent): str(model) for agent, model in settings["models"].items()}
+
+    def session_settings(self) -> SessionSettings:
+        """The session lifecycle's settings, from `{"sessions": {...}}` in settings.
+
+        Keys: `idle_minutes`, `compact_tokens`, `max_sessions` (the install's cap),
+        `max_sessions_per_agent` ({agent: cap}) and `crash_resumes`. A missing key
+        keeps its default; the caps default to none.
+        """
+        try:
+            raw = json.loads(self.settings_file.read_text()).get("sessions", {})
+        except FileNotFoundError:
+            return SessionSettings()
+        defaults = SessionSettings()
+        return SessionSettings(
+            idle_seconds=int(raw.get("idle_minutes", defaults.idle_seconds / 60) * 60),
+            compact_tokens=int(raw.get("compact_tokens", defaults.compact_tokens)),
+            max_sessions=raw.get("max_sessions"),
+            max_sessions_per_agent=dict(raw.get("max_sessions_per_agent", {})),
+            crash_resumes=int(raw.get("crash_resumes", defaults.crash_resumes)),
+        )
 
     def write_state(self, state: DaemonState) -> None:
         """Record the running daemon."""

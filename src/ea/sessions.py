@@ -1,35 +1,104 @@
-"""The session manager: one chat session per thread and holder.
+"""The session manager: one chat session per thread and holder, and its lifecycle.
 
-A message from the principal runs one turn of its thread's chat session through the
-launcher, resuming the session id kept in the store. Turns of one thread run in the
-order they came. The turn's plain text output is streamed to the thread's subscribers
-as deltas and then saved as a message item by the holder. A turn that ends in error
-saves an event item instead.
+A message from the principal queues a turn on its thread's lane (one per thread and
+holder). A lane runs one turn at a time, the principal's turns before queued notices,
+each through the launcher, resuming the session id kept in the store; the id is saved
+the moment a new session announces it. The turn's plain text output is streamed to the
+thread's subscribers as deltas and then saved as a message item by the holder. A turn
+that crashes is resumed once by its id; one that still fails saves an event item.
+`stop` interrupts a lane's current turn.
+
+Around the turns: a spare Assistant process is kept warm for the next new thread; a
+quiet lane is compacted (when its context is large) and then closed after
+`idle_seconds`, keeping its id; and session caps (none by default) hold turns back
+until a slot is free. Time comes from the injected clock; `sweep` does the idle work and
+the daemon calls it on a timer.
 """
 
 import asyncio
+import heapq
+import itertools
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine, Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
+from enum import IntEnum
 from pathlib import Path
 from typing import Any
 
-from ea.launcher import Launcher, Result, StartRequest, TextDelta
+from ea.launcher import (
+    Launcher,
+    Result,
+    SessionStarted,
+    StartRequest,
+    TextDelta,
+    WarmRequest,
+)
 from ea.store import Item, Store, make_gist
 from ea.tokens import AgentSession, TokenRegistry
 
 Publish = Callable[[str, str, dict[str, Any], int | None], None]
+Clock = Callable[[], datetime]
+
+SPARE_AGENT = "assistant"
+
+
+class Priority(IntEnum):
+    """Who a queued turn is for; a lower value is handled first."""
+
+    PRINCIPAL = 0
+    NOTICE = 1
+
+
+@dataclass(frozen=True)
+class SessionSettings:
+    """The lifecycle's settings; the caps are None (no cap) by default."""
+
+    idle_seconds: int = 15 * 60
+    compact_tokens: int = 150_000
+    max_sessions: int | None = None
+    max_sessions_per_agent: Mapping[str, int] = field(default_factory=dict)
+    crash_resumes: int = 1
+
+
+@dataclass
+class _Lane:
+    """The state of one thread's session with one holder."""
+
+    thread_id: str
+    holder: str
+    queue: list[tuple[int, int, str]] = field(default_factory=list)
+    running: bool = False  # a task owns the lane: a turn, or the idle sweep
+    in_turn: bool = False
+    session_id: str | None = None
+    stop_requested: bool = False
+    stop_pending: bool = False
+    context_tokens: int = 0
+    last_active: datetime | None = None
+    closed: bool = False
+
+
+@dataclass
+class _Outcome:
+    """How one attempt at a turn ended."""
+
+    text: str
+    failure: str | None = None
+    result: Result | None = None
 
 
 class SessionManager:
     """Runs a thread's turns through the launcher and posts what comes out."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913, PLR0917 - wiring: the manager's collaborators
         self,
         store: Store,
         launcher: Launcher,
         publish: Publish,
         agents_root: Path,
         tokens: TokenRegistry,
+        clock: Clock,
+        settings: SessionSettings | None = None,
     ) -> None:
         """Wire the manager; `publish(thread_id, event, data, id)` feeds subscribers."""
         self._store = store
@@ -37,25 +106,98 @@ class SessionManager:
         self._publish = publish
         self._agents_root = agents_root
         self._tokens = tokens
-        self._locks: defaultdict[tuple[str, str], asyncio.Lock] = defaultdict(
-            asyncio.Lock
-        )
+        self._clock = clock
+        self._settings = settings or SessionSettings()
+        self._lanes: dict[tuple[str, str], _Lane] = {}
+        self._order = itertools.count()
         self._tasks: set[asyncio.Task[None]] = set()
+        self._spares: dict[str, AgentSession] = {}
+        self._slots: defaultdict[str, int] = defaultdict(int)
+        self._slot_freed = asyncio.Condition()
 
     def post(self, thread_id: str, author: str, text: str) -> Item:
-        """Save the principal's message to a thread and start the holder's turn."""
+        """Save the principal's message to a thread and queue the holder's turn."""
         thread = self._store.get_thread(thread_id)
         if thread is None:
             raise KeyError(thread_id)
         item = self.append(
             thread_id, "message", make_gist(text), {"text": text}, author
         )
-        task = asyncio.get_running_loop().create_task(
-            self._turn(thread.id, thread.holder, text)
-        )
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+        self.enqueue(thread.id, thread.holder, text, Priority.PRINCIPAL)
         return item
+
+    def enqueue(
+        self, thread_id: str, holder: str, prompt: str, priority: Priority
+    ) -> None:
+        """Queue a turn on the lane. Lower priorities run first, the rest in order."""
+        lane = self._lane(thread_id, holder)
+        heapq.heappush(lane.queue, (priority, next(self._order), prompt))
+        self._kick(lane)
+
+    async def stop(self, thread_id: str) -> bool:
+        """Interrupt the current turn of the thread's holder at once.
+
+        False when no turn is running. Queued turns are untouched and run next.
+        """
+        thread = self._store.get_thread(thread_id)
+        if thread is None:
+            raise KeyError(thread_id)
+        lane = self._lanes.get((thread.id, thread.holder))
+        if lane is None or not lane.in_turn:
+            return False
+        lane.stop_requested = True
+        lane.stop_pending = True
+        if lane.session_id:
+            await self._launcher.stop(lane.session_id)
+        return True
+
+    async def warm_spare(self, agent: str = SPARE_AGENT) -> None:
+        """Keep one spare process ready for the agent's next new thread."""
+        if agent in self._spares:
+            return
+        session = self._tokens.reserve(agent)
+        request = WarmRequest(
+            agent, self._agents_root / agent, self._tokens.env(session)
+        )
+        try:
+            await self._launcher.warm(request)
+        except Exception:
+            self._tokens.revoke(session.token)
+            raise
+        self._spares[agent] = session
+
+    async def sweep(self) -> None:
+        """Compact (if large) and close every lane that has been quiet long enough."""
+        now = self._clock()
+        for lane in list(self._lanes.values()):
+            quiet = lane.last_active is not None and (
+                (now - lane.last_active).total_seconds() >= self._settings.idle_seconds
+            )
+            session_id = self._store.get_session_id(lane.thread_id, lane.holder)
+            if lane.running or lane.closed or not quiet or session_id is None:
+                continue
+            lane.running = True  # new turns queue until the sweep is done with it
+            try:
+                await self._idle(lane, session_id)
+            finally:
+                lane.running = False
+                self._kick(lane)
+
+    async def _idle(self, lane: _Lane, session_id: str) -> None:
+        lane.closed = True
+        if lane.context_tokens >= self._settings.compact_tokens:
+            try:
+                await self._launcher.compact(session_id)
+            except Exception as error:
+                self.append(
+                    lane.thread_id,
+                    "event",
+                    "Compacting the session failed",
+                    {"kind": "compact_failed", "reason": f"{type(error).__name__}"},
+                    "daemon",
+                )
+            lane.context_tokens = 0
+        await self._launcher.close(session_id)
 
     def append(
         self, thread_id: str, type_: str, gist: str, body: dict[str, Any], author: str
@@ -83,44 +225,156 @@ class SessionManager:
         self._publish(thread_id, "item", item_data(item), None)
         return item
 
-    async def _turn(self, thread_id: str, holder: str, prompt: str) -> None:
-        async with self._locks[(thread_id, holder)]:
-            session = self._tokens.issue(holder, thread_id)
-            try:
-                await self._run(thread_id, holder, prompt, session)
-            finally:
-                self._tokens.revoke(session.token)
+    def _lane(self, thread_id: str, holder: str) -> _Lane:
+        return self._lanes.setdefault((thread_id, holder), _Lane(thread_id, holder))
 
-    async def _run(
-        self, thread_id: str, holder: str, prompt: str, session: AgentSession
-    ) -> None:
+    def _kick(self, lane: _Lane) -> None:
+        if lane.running or not lane.queue:
+            return
+        lane.running = True
+        self._spawn(self._drain_lane(lane))
+
+    def _spawn(self, work: Coroutine[Any, Any, None]) -> None:
+        task = asyncio.get_running_loop().create_task(work)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _drain_lane(self, lane: _Lane) -> None:
+        try:
+            while lane.queue:
+                _, _, prompt = heapq.heappop(lane.queue)
+                await self._turn(lane, prompt)
+        finally:
+            lane.running = False
+
+    async def _turn(self, lane: _Lane, prompt: str) -> None:
+        await self._acquire(lane.holder)
+        lane.in_turn = True
+        lane.closed = False
+        lane.stop_requested = lane.stop_pending = False
+        try:
+            outcome = await self._attempt(lane, prompt)
+            resumes = 0
+            while (
+                outcome.failure
+                and not lane.stop_requested
+                and resumes < self._settings.crash_resumes
+                and self._store.get_session_id(lane.thread_id, lane.holder)
+            ):
+                # A crash: pick the session up again by its id.
+                resumes += 1
+                outcome = await self._attempt(lane, prompt)
+            self._finish(lane, outcome)
+        finally:
+            lane.in_turn = False
+            lane.last_active = self._clock()
+            await self._release(lane.holder)
+
+    def _finish(self, lane: _Lane, outcome: _Outcome) -> None:
+        if outcome.text:
+            self.append(
+                lane.thread_id,
+                "message",
+                make_gist(outcome.text),
+                {"text": outcome.text},
+                lane.holder,
+            )
+        if lane.stop_requested:
+            self.append(
+                lane.thread_id,
+                "event",
+                "You stopped the run",
+                {"kind": "run_stopped"},
+                "daemon",
+            )
+        elif outcome.failure:
+            self._fail(lane.thread_id, outcome.failure)
+        elif outcome.result is not None:
+            lane.context_tokens = outcome.result.usage.input_tokens
+
+    async def _attempt(self, lane: _Lane, prompt: str) -> _Outcome:
+        thread_id, holder = lane.thread_id, lane.holder
+        resume_id = self._store.get_session_id(thread_id, holder)
+        spare = self._spares.pop(holder, None) if resume_id is None else None
+        if spare is not None:
+            session = self._tokens.bind(spare.token, thread_id)
+        else:
+            session = self._tokens.issue(holder, thread_id)
         request = StartRequest(
             agent=holder,
             home=self._agents_root / holder,
             prompt=prompt,
-            resume_id=self._store.get_session_id(thread_id, holder),
+            resume_id=resume_id,
             env=self._tokens.env(session),
         )
+        lane.session_id = resume_id
         parts: list[str] = []
         result: Result | None = None
+        failure: str | None = None
         try:
-            async for event in self._launcher.start(request):
-                if isinstance(event, TextDelta):
-                    parts.append(event.text)
-                    self._publish(thread_id, "delta", {"text": event.text}, None)
-                elif isinstance(event, Result):
-                    result = event
+            if spare is not None:
+                self._spawn(self._refill(holder))
+            result = await self._stream(lane, request, parts)
         except Exception as error:
             # A crashed run must reach the thread, not vanish in a task.
-            self._fail(thread_id, f"{type(error).__name__}: {error}")
+            failure = f"{type(error).__name__}: {error}"
+        finally:
+            self._tokens.revoke(session.token)
+            lane.session_id = None
+        if failure is None and (result is None or result.is_error):
+            failure = "the session ended in error"
+        if result is not None and not result.is_error and result.session_id:
+            self._store.set_session_id(thread_id, holder, result.session_id)
+        return _Outcome("".join(parts).strip(), failure, result)
+
+    async def _stream(
+        self, lane: _Lane, request: StartRequest, parts: list[str]
+    ) -> Result | None:
+        result: Result | None = None
+        async for event in self._launcher.start(request):
+            if isinstance(event, SessionStarted):
+                lane.session_id = event.session_id
+                self._store.set_session_id(
+                    lane.thread_id, lane.holder, event.session_id
+                )
+                if lane.stop_requested:
+                    await self._launcher.stop(event.session_id)
+            elif isinstance(event, TextDelta):
+                parts.append(event.text)
+                self._publish(lane.thread_id, "delta", {"text": event.text}, None)
+            elif isinstance(event, Result):
+                result = event
+            if lane.stop_pending and lane.session_id:
+                lane.stop_pending = False
+                await self._launcher.stop(lane.session_id)
+        return result
+
+    async def _refill(self, agent: str) -> None:
+        try:
+            await self.warm_spare(agent)
+        except Exception:
+            # A spare that will not start only costs the next thread its head start.
             return
-        if result is None or result.is_error:
-            self._fail(thread_id, "the session ended in error")
-            return
-        self._store.set_session_id(thread_id, holder, result.session_id)
-        text = "".join(parts).strip()
-        if text:
-            self.append(thread_id, "message", make_gist(text), {"text": text}, holder)
+
+    def _cap(self, agent: str) -> int | None:
+        return self._settings.max_sessions_per_agent.get(agent)
+
+    def _full(self, agent: str) -> bool:
+        install = self._settings.max_sessions
+        per_agent = self._cap(agent)
+        return (install is not None and sum(self._slots.values()) >= install) or (
+            per_agent is not None and self._slots[agent] >= per_agent
+        )
+
+    async def _acquire(self, agent: str) -> None:
+        async with self._slot_freed:
+            await self._slot_freed.wait_for(lambda: not self._full(agent))
+            self._slots[agent] += 1
+
+    async def _release(self, agent: str) -> None:
+        async with self._slot_freed:
+            self._slots[agent] -= 1
+            self._slot_freed.notify_all()
 
     def _fail(self, thread_id: str, reason: str) -> None:
         self.append(

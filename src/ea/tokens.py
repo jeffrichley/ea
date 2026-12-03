@@ -8,7 +8,7 @@ Tokens live in memory only: a daemon restart ends every session anyway.
 
 import secrets
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 
 @dataclass(frozen=True)
@@ -28,6 +28,7 @@ class TokenRegistry:
         """Start with no live sessions; `base_url` is where `ea` finds the daemon."""
         self._base_url = base_url
         self._live: dict[str, AgentSession] = {}
+        self._reserved: dict[str, AgentSession] = {}
 
     def issue(self, agent: str, thread_id: str) -> AgentSession:
         """Mint a token for a new session of `agent` working in `thread_id`."""
@@ -38,6 +39,26 @@ class TokenRegistry:
             thread_id=thread_id,
         )
         self._live[session.token] = session
+        return session
+
+    def reserve(self, agent: str) -> AgentSession:
+        """Mint a token for a spare process whose thread is not known yet.
+
+        It speaks for no one (`lookup` finds nothing) until `bind` gives it a thread.
+        """
+        session = AgentSession(
+            token=secrets.token_urlsafe(32),
+            session=uuid.uuid4().hex,
+            agent=agent,
+            thread_id="",
+        )
+        self._reserved[session.token] = session
+        return session
+
+    def bind(self, token: str, thread_id: str) -> AgentSession:
+        """Give a reserved token its thread, so the spare's session can act there."""
+        session = replace(self._reserved.pop(token), thread_id=thread_id)
+        self._live[token] = session
         return session
 
     def env(self, session: AgentSession) -> dict[str, str]:
@@ -51,3 +72,4 @@ class TokenRegistry:
     def revoke(self, token: str) -> None:
         """End the token; it is refused from now on."""
         self._live.pop(token, None)
+        self._reserved.pop(token, None)

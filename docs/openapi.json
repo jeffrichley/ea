@@ -139,6 +139,20 @@
         "title": "NewMessage",
         "type": "object"
       },
+      "Stopped": {
+        "description": "Whether a turn was running to stop.",
+        "properties": {
+          "stopped": {
+            "title": "Stopped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "stopped"
+        ],
+        "title": "Stopped",
+        "type": "object"
+      },
       "ThreadOut": {
         "description": "A thread.",
         "properties": {
@@ -606,6 +620,46 @@
           }
         },
         "summary": "Post Message"
+      }
+    },
+    "/threads/{thread_id}/stop": {
+      "post": {
+        "description": "Interrupt the thread's current turn at once.",
+        "operationId": "stop_thread_threads__thread_id__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thread_id",
+            "required": true,
+            "schema": {
+              "title": "Thread Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stopped"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop Thread"
       }
     },
     "/threads/{thread_id}/stream": {

@@ -7,10 +7,11 @@ migrate the store (the only place that does), record its pid, then serve.
 
 import argparse
 import asyncio
+import contextlib
 import json
 import os
 from collections import defaultdict
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
@@ -25,13 +26,14 @@ from ea.api_common import ItemOut, Text, require_thread
 from ea.home import DaemonState, EaHome
 from ea.launcher import FakeLauncher, Launcher
 from ea.sdk_launcher import SdkLauncher
-from ea.sessions import SessionManager, item_data
+from ea.sessions import SessionManager, SessionSettings, item_data
 from ea.store import Store, Thread, migrate
 from ea.tokens import TokenRegistry
 
 ASSISTANT = "assistant"
 PRINCIPAL = "principal"
 KEEPALIVE_SECONDS = 15
+SWEEP_SECONDS = 30
 
 
 class NewMessage(BaseModel):
@@ -48,6 +50,12 @@ class ThreadOut(BaseModel):
     holder: str
     created_at: str
     updated_at: str
+
+
+class Stopped(BaseModel):
+    """Whether a turn was running to stop."""
+
+    stopped: bool
 
 
 class Health(BaseModel):
@@ -128,18 +136,52 @@ async def event_stream(
         broker.unsubscribe(thread_id, queue)
 
 
-def create_app(
-    store: Store, launcher: Launcher, agents_root: Path, base_url: str = ""
+async def _keep_house(sessions: SessionManager) -> None:  # pragma: no cover
+    """Warm the spare Assistant, then sweep idle sessions on a timer, until cancelled."""
+    with contextlib.suppress(Exception):  # no spare only costs the first thread time
+        await sessions.warm_spare()
+    while True:
+        await asyncio.sleep(SWEEP_SECONDS)
+        with contextlib.suppress(Exception):  # one bad sweep must not end the timer
+            await sessions.sweep()
+
+
+def create_app(  # noqa: C901, PLR0913, PLR0917 - wiring: one route per endpoint
+    store: Store,
+    launcher: Launcher,
+    agents_root: Path,
+    base_url: str = "",
+    clock: Callable[[], datetime] | None = None,
+    settings: SessionSettings | None = None,
 ) -> FastAPI:
     """Build the daemon's app over `store`, running sessions through `launcher`.
 
     `base_url` is the address agents' `ea` reaches the daemon at; sessions get it
-    beside their token.
+    beside their token. `clock` and `settings` drive the session lifecycle; while the
+    app runs it keeps a spare Assistant warm and sweeps idle sessions.
     """
     broker = Broker()
     tokens = TokenRegistry(base_url)
-    sessions = SessionManager(store, launcher, broker.publish, agents_root, tokens)
-    app = FastAPI(title="ea daemon", version="0.1.0")
+    sessions = SessionManager(
+        store,
+        launcher,
+        broker.publish,
+        agents_root,
+        tokens,
+        clock or (lambda: datetime.now(UTC)),  # noqa: TID251 - the real clock, unless a test injects one
+        settings,
+    )
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        housekeeping = asyncio.get_running_loop().create_task(_keep_house(sessions))
+        try:
+            yield
+        finally:
+            housekeeping.cancel()
+            await asyncio.gather(housekeeping, return_exceptions=True)
+
+    app = FastAPI(title="ea daemon", version="0.1.0", lifespan=lifespan)
     app.state.tokens = tokens
     app.include_router(agent_router(store, sessions, tokens))
 
@@ -161,6 +203,14 @@ def create_app(
     async def post_message(thread_id: str, body: NewMessage) -> ItemOut:
         try:
             return ItemOut(**item_data(sessions.post(thread_id, PRINCIPAL, body.text)))
+        except KeyError:
+            raise HTTPException(status_code=404, detail="no such thread") from None
+
+    @app.post("/threads/{thread_id}/stop", response_model=Stopped)
+    async def stop_thread(thread_id: str) -> Stopped:
+        """Interrupt the thread's current turn at once."""
+        try:
+            return Stopped(stopped=await sessions.stop(thread_id))
         except KeyError:
             raise HTTPException(status_code=404, detail="no such thread") from None
 
@@ -222,6 +272,8 @@ def serve(
         _make_launcher(launcher_name, home),
         home.agents,
         base_url=f"http://{host}:{port}",
+        clock=lambda: datetime.now(UTC),  # noqa: TID251
+        settings=home.session_settings(),
     )
     home.write_state(DaemonState(pid=os.getpid(), host=host, port=port))
     try:
