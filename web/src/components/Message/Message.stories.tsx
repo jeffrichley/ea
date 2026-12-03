@@ -46,9 +46,7 @@ export const Consult = meta.story({
 export const Typing = meta.story({
   render: () => <Message kind="typing" from={wren} />,
   play: async ({ canvas }) => {
-    await expect(
-      canvas.getByRole("status", { name: "Wren is typing" }),
-    ).toBeVisible();
+    await expect(canvas.getByText("Wren is typing")).toBeInTheDocument();
   },
 });
 

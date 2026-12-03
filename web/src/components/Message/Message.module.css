@@ -1,12 +1,14 @@
 .message {
   display: flex;
   gap: var(--space-3);
-  max-width: 620px;
-  animation: rise 0.3s var(--ease-standard) both;
+  max-width: var(--width-message);
+  animation: rise var(--duration-message) var(--ease-standard) both;
 }
 
-.message > :first-child:not(div) {
-  margin-top: 22px;
+/* Clears the byline, so the avatar sits beside the bubble. */
+.avatar {
+  flex: none;
+  margin-top: calc(var(--text-xs) * var(--leading-normal) + var(--space-1));
 }
 
 .byline {
@@ -17,13 +19,14 @@
 }
 
 .bubble {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-2h) var(--space-3);
   border: 1px solid var(--color-line);
-  border-radius: 6px var(--radius-xl) var(--radius-xl) var(--radius-xl);
+  border-radius: var(--radius-tail) var(--radius-xl) var(--radius-xl)
+    var(--radius-xl);
   background: var(--color-surface-raised);
   color: var(--color-text);
-  font-size: var(--text-base);
-  line-height: 1.55;
+  font-size: var(--text-md);
+  line-height: var(--leading-relaxed);
 }
 
 .me {
@@ -33,16 +36,17 @@
 
 .me .bubble {
   border-color: transparent;
-  border-radius: var(--radius-xl) 6px var(--radius-xl) var(--radius-xl);
+  border-radius: var(--radius-xl) var(--radius-tail) var(--radius-xl)
+    var(--radius-xl);
   background: var(--gradient-primary);
-  box-shadow: 0 10px 24px -14px var(--color-accent-strong);
+  box-shadow: var(--shadow-mine);
   color: var(--color-text-on-accent);
 }
 
 .mention {
   padding: 0 var(--space-1);
-  border-radius: 5px;
-  background: rgb(255 255 255 / 0.18);
+  border-radius: var(--radius-2xs);
+  background: var(--color-mention);
   font-weight: var(--weight-semibold);
 }
 
@@ -56,23 +60,23 @@
 .dots {
   display: inline-flex;
   gap: var(--space-1);
-  padding: var(--space-4) 18px;
+  padding: var(--space-4);
 }
 
 .dots i {
-  width: 6px;
-  height: 6px;
+  width: var(--dot-size);
+  height: var(--dot-size);
   border-radius: 50%;
   background: var(--color-text-mute);
-  animation: blink 1.2s infinite;
+  animation: blink var(--duration-blink) infinite;
 }
 
-.dots i:nth-child(2) {
-  animation-delay: 0.15s;
+.dots i:nth-of-type(2) {
+  animation-delay: calc(var(--duration-blink) / 8);
 }
 
-.dots i:nth-child(3) {
-  animation-delay: 0.3s;
+.dots i:nth-of-type(3) {
+  animation-delay: calc(var(--duration-blink) / 4);
 }
 
 @keyframes blink {
@@ -84,5 +88,23 @@
 
   40% {
     opacity: 1;
+  }
+}
+
+/* Desktop (tokens.css, Breakpoints): roomier bubbles; a consult sits indented under
+   the agent who spoke before it, as an aside. */
+@media (width >= 701px) {
+  .bubble {
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--text-base);
+  }
+
+  .consult {
+    max-width: var(--width-consult);
+    margin-left: calc(var(--avatar-sm) + var(--space-3));
+  }
+
+  .consult .bubble {
+    font-size: var(--text-md);
   }
 }

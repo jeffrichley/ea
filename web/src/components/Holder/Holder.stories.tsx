@@ -65,6 +65,33 @@ export const HandsTo = meta.story({
   },
 });
 
+export const ArrowKeysMove = meta.story({
+  tags: ["!dev"],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /Hand to/ }));
+    await expect(
+      canvas.getByRole("menuitem", { name: /Pepper/ }),
+    ).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(canvas.getByRole("menuitem", { name: /Juno/ })).toHaveFocus();
+    await userEvent.keyboard("{End}");
+    await expect(canvas.getByRole("menuitem", { name: /Penny/ })).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(
+      canvas.getByRole("menuitem", { name: /Pepper/ }),
+    ).toHaveFocus();
+  },
+});
+
+export const TabCloses = meta.story({
+  tags: ["!dev"],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /Hand to/ }));
+    await userEvent.tab();
+    await expect(canvas.queryByRole("menu")).toBeNull();
+  },
+});
+
 export const EscapeCloses = meta.story({
   tags: ["!dev"],
   play: async ({ canvas, userEvent }) => {

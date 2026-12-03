@@ -1,7 +1,7 @@
 .holder {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1h);
   padding: var(--space-1);
 }
 
@@ -14,7 +14,7 @@
   color: var(--color-text-dim);
   font-size: var(--text-2xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
 }
 
@@ -35,11 +35,11 @@
 
 .menu {
   position: absolute;
-  top: 44px;
-  right: -4px;
+  top: calc(100% + var(--space-2h));
+  right: calc(-1 * var(--space-1));
   z-index: 20;
-  width: min(290px, calc(100vw - 24px));
-  padding: 10px;
+  width: min(var(--width-menu), calc(100vw - var(--space-6)));
+  padding: var(--space-2h);
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-lg);
   background: var(--color-surface-overlay);
@@ -57,7 +57,7 @@
 .item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2h);
   width: 100%;
   padding: var(--space-2);
   border: 0;
@@ -73,7 +73,7 @@
 }
 
 .fine {
-  margin: var(--space-2) var(--space-2) 2px;
+  margin: var(--space-2) var(--space-2) 0;
   color: var(--color-text-dim);
   font-size: var(--text-xs);
 }
@@ -82,10 +82,10 @@
    sizes to its content, so it can't be its own container. */
 @media (width >= 701px) {
   .holder {
-    gap: 10px;
-    padding: 6px 6px 6px var(--space-3);
+    gap: var(--space-2h);
+    padding: var(--space-1h) var(--space-1h) var(--space-1h) var(--space-3);
     border: 1px solid var(--color-line);
-    border-radius: 14px;
+    border-radius: var(--radius-ml);
     background: var(--color-surface-sunken);
   }
 

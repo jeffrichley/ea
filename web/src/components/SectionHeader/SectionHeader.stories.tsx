@@ -6,10 +6,11 @@ const meta = preview.meta({
   title: "Base/SectionHeader",
   component: SectionHeader,
   parameters: { layout: "padded" },
-  args: { title: "Needs you", count: 5 },
+  args: { title: "Needs you" },
 });
 
 export const Heading = meta.story({
+  args: { count: 5 },
   play: async ({ canvas }) => {
     await expect(
       canvas.getByRole("heading", { level: 2, name: /Needs you/ }),
@@ -18,7 +19,7 @@ export const Heading = meta.story({
 });
 
 export const HeadingWithNote = meta.story({
-  args: { title: "Done for you", count: undefined, note: "since this morning" },
+  args: { title: "Done for you", note: "since this morning" },
 });
 
 export const HeadingWithAction = meta.story({
@@ -39,5 +40,5 @@ export const Label = meta.story({
 });
 
 export const LabelNoCount = meta.story({
-  args: { variant: "label", title: "Workforce", count: undefined },
+  args: { variant: "label", title: "Workforce" },
 });

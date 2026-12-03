@@ -41,6 +41,7 @@
   --color-accent-tint: rgb(139 139 255 / 0.13);
   --color-accent-surface: #1c1c34;
   --color-neutral-tint: #1c1c28;
+  --color-mention: rgb(255 255 255 / 0.18);
   --color-warning: #f2b252;
   --color-warning-ink: #1a1205;
   --color-warning-tint: rgb(242 178 82 / 0.14);
@@ -102,15 +103,21 @@
   --leading-tight: 1.2;
   --leading-snug: 1.35;
   --leading-normal: 1.5;
+  --leading-relaxed: 1.55;
 
   --tracking-display: -0.025em;
   --tracking-tight: -0.01em;
   --tracking-caps: 0.06em;
+  --tracking-label: 0.04em;
 
   /* ---- spacing (4px steps) ---- */
+  --space-hair: 3px;
   --space-1: 4px;
+  --space-1h: 6px;
   --space-2: 8px;
+  --space-2h: 10px;
   --space-3: 12px;
+  --space-3h: 14px;
   --space-4: 16px;
   --space-5: 20px;
   --space-6: 24px;
@@ -135,11 +142,20 @@
   --switch-knob: 18px;
   --progress-height: 4px;
   --count-height: 16px;
+  --width-message: 620px;
+  --width-consult: 560px;
+  --width-menu: 290px;
+  --dot-size: 6px;
+  --opacity-disabled: 0.5;
+  --opacity-off: 0.45;
 
   /* ---- radii ---- */
+  --radius-2xs: 5px;
+  --radius-tail: 6px;
   --radius-xs: 7px;
   --radius-sm: 10px;
   --radius-md: 12px;
+  --radius-ml: 14px;
   --radius-lg: 16px;
   --radius-xl: 18px;
   --radius-full: 999px;
@@ -152,6 +168,7 @@
   --shadow-pop: 0 24px 50px -16px rgb(0 0 0 / 0.8);
   --shadow-toast: 0 16px 40px -12px rgb(0 0 0 / 0.7);
   --shadow-selected: inset 0 0 0 1px #26264a;
+  --shadow-mine: 0 10px 24px -14px var(--color-accent-strong);
   --shadow-orb:
     inset 0 -6px 12px rgb(0 0 0 / 0.25), inset 0 2px 3px rgb(255 255 255 / 0.35);
   --blur-bar: blur(16px);
@@ -161,6 +178,8 @@
   --duration-fast: 0.2s;
   --duration-base: 0.25s;
   --duration-slow: 0.35s;
+  --duration-message: 0.3s;
+  --duration-blink: 1.2s;
   --duration-progress: 0.6s;
   --duration-pulse: 1.6s;
   --ease-standard: ease;

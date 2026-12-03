@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
 import styles from "./SectionHeader.module.css";
 
-export interface SectionHeaderProps {
-  title: string;
+type Aside =
   /** How many things the section holds. */
-  count?: number | undefined;
+  | { count?: number | undefined; note?: never }
   /** A muted aside after the title, in place of a count: "since this morning". */
-  note?: string | undefined;
+  | { note?: string | undefined; count?: never };
+
+export type SectionHeaderProps = Aside & {
+  title: string;
   /** One link or button at the far end: "Open Ledger". */
   action?: ReactNode;
   /**
@@ -14,7 +16,7 @@ export interface SectionHeaderProps {
    * groups a list, such as "Waiting on you" over threads (h3).
    */
   variant?: "heading" | "label";
-}
+};
 
 export function SectionHeader({
   title,

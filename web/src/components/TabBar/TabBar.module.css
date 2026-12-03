@@ -48,7 +48,7 @@
 
 .tab:disabled {
   cursor: default;
-  opacity: 0.45;
+  opacity: var(--opacity-off);
 }
 
 /* The current tab sits in the sidebar's highlight (prototype round 4). */

@@ -18,8 +18,14 @@
   border-color: var(--color-line-accent);
 }
 
+/* The bar, not the bare input, shows keyboard focus. */
+.bar:has(.input:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
 .to {
-  padding: 7px var(--space-2);
+  padding: var(--space-1h) var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--color-accent-surface);
   color: var(--color-accent-ink);

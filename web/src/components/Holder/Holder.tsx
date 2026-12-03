@@ -40,13 +40,7 @@ export function Holder({ holder, agents, onHandTo }: HolderProps) {
   return (
     <div ref={root} className={styles.holder}>
       <span className={styles.heading}>Held by</span>
-      <AgentAvatar
-        name={holder.name}
-        icon={holder.icon}
-        palette={holder.palette}
-        status={holder.status ?? "none"}
-        size="sm"
-      />
+      <AgentAvatar {...holder} size="sm" />
       <div className={styles.who}>
         <b className={styles.name}>{holder.name}</b>
         <small className={styles.area}>{holder.area}</small>
@@ -60,7 +54,7 @@ export function Holder({ holder, agents, onHandTo }: HolderProps) {
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
           onClick={() => {
-            setOpen(!open);
+            setOpen((wasOpen) => !wasOpen);
           }}
         >
           Hand to… <span aria-hidden="true">▾</span>
@@ -72,13 +66,6 @@ export function Holder({ holder, agents, onHandTo }: HolderProps) {
             aria-label="Who should hold this thread?"
             className={styles.menu}
             onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                close();
-                return;
-              }
-              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-              event.preventDefault();
               const items = [
                 ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
                   "[role=menuitem]",
@@ -87,8 +74,31 @@ export function Holder({ holder, agents, onHandTo }: HolderProps) {
               const at = items.indexOf(
                 document.activeElement as HTMLButtonElement,
               );
-              const step = event.key === "ArrowDown" ? 1 : -1;
-              items[(at + step + items.length) % items.length]?.focus();
+              const focusAt = (index: number) => {
+                event.preventDefault();
+                items[(index + items.length) % items.length]?.focus();
+              };
+              switch (event.key) {
+                case "Escape":
+                  event.preventDefault();
+                  close();
+                  break;
+                case "Tab":
+                  setOpen(false);
+                  break;
+                case "ArrowDown":
+                  focusAt(at + 1);
+                  break;
+                case "ArrowUp":
+                  focusAt(at - 1);
+                  break;
+                case "Home":
+                  focusAt(0);
+                  break;
+                case "End":
+                  focusAt(items.length - 1);
+                  break;
+              }
             }}
           >
             <p className={styles.menuTitle} aria-hidden="true">
@@ -99,18 +109,14 @@ export function Holder({ holder, agents, onHandTo }: HolderProps) {
                 key={agent.id}
                 type="button"
                 role="menuitem"
+                tabIndex={-1}
                 className={styles.item}
                 onClick={() => {
                   onHandTo(agent.id);
                   close();
                 }}
               >
-                <AgentAvatar
-                  name={agent.name}
-                  icon={agent.icon}
-                  palette={agent.palette}
-                  size="sm"
-                />
+                <AgentAvatar {...agent} status="none" size="sm" />
                 <span>
                   <b className={styles.name}>{agent.name}</b>
                   <small className={styles.area}>{agent.area}</small>
