@@ -97,6 +97,31 @@ def test_setup_is_safe_to_re_run_and_keeps_the_principals_edits(setup, files):
     assert git_log.returncode == 0
 
 
+def test_setup_adds_a_new_catalogue_hook_to_an_existing_home_and_keeps_its_edits(
+    setup, files
+):
+    setup()
+    path = files / "agents" / "assistant" / ".claude" / "settings.json"
+    mine = {
+        "model": "opus",
+        "hooks": {
+            "Stop": [{"hooks": [{"type": "command", "command": "my-stop-hook"}]}]
+        },
+    }
+    path.write_text(json.dumps(mine))
+
+    setup()
+    setup()
+
+    merged = json.loads(path.read_text())
+    assert merged["model"] == "opus"
+    assert merged["hooks"]["Stop"] == mine["hooks"]["Stop"]
+    commands = [
+        h["command"] for e in merged["hooks"]["UserPromptSubmit"] for h in e["hooks"]
+    ]
+    assert commands == ["ea hook notices"]  # added once, not on every run
+
+
 def test_setup_refuses_when_claude_is_not_installed(setup, fake_claude, files):
     fake_claude(version=None)
 

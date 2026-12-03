@@ -10,6 +10,7 @@ import shutil
 import subprocess
 from importlib import resources
 from pathlib import Path
+from typing import cast
 
 from ea.hooks import settings_hooks
 
@@ -90,6 +91,33 @@ def _write_if_missing(path: Path, text: str) -> bool:
     return True
 
 
+def _merge_hooks(path: Path) -> bool:
+    """Add the catalogue's hooks that an existing settings file lacks; True if it did.
+
+    Everything the principal wrote stays: only a hook command not yet named under its
+    event is appended.
+    """
+    try:
+        settings = json.loads(path.read_text())
+    except ValueError as error:
+        raise SetupError(
+            f"{path} is not valid JSON: fix or delete it, then run `ea setup` again"
+        ) from error
+    hooks = settings.setdefault("hooks", {})
+    changed = False
+    for event, wanted in settings_hooks(["notices"]).items():
+        entries = hooks.setdefault(event, [])
+        have = {h.get("command") for e in entries for h in e.get("hooks", [])}
+        for entry in wanted:
+            commands = cast("list[dict[str, str]]", entry["hooks"])
+            if any(h["command"] not in have for h in commands):
+                entries.append(entry)
+                changed = True
+    if changed:
+        path.write_text(json.dumps(settings, indent=2) + "\n")
+    return changed
+
+
 def _template(name: str) -> str:
     return (resources.files("ea") / "templates" / name).read_text()
 
@@ -111,6 +139,8 @@ def create_homes(files: Path) -> list[str]:
     ):
         if _write_if_missing(path, text):
             made.append(str(path))
+        elif path.name == "settings.json" and _merge_hooks(path):
+            made.append(f"{path} (hooks)")
     if not (home / ".git").exists():
         subprocess.run(
             ["git", "init", "--quiet", str(home)],
