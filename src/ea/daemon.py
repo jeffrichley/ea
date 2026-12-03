@@ -246,7 +246,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoin
     app.state.workers = workers
     app.state.asks = asks
     for router in (
-        agent_router(store, sessions, tokens),
+        agent_router(store, sessions, tokens, ledger, workers),
         attachments_router(store, files),
         task_router(ledger, workers, session_dependency(tokens)),
         principal_router(ledger),

@@ -566,19 +566,42 @@
         "title": "NewTaskBody",
         "type": "object"
       },
-      "NewThread": {
-        "description": "The first message of a new thread.",
+      "NoticeOut": {
+        "description": "A notice for a chat session's next turn.",
         "properties": {
-          "text": {
-            "minLength": 1,
-            "title": "Text",
+          "gist": {
+            "title": "Gist",
+            "type": "string"
+          },
+          "urgent": {
+            "title": "Urgent",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "gist",
+          "urgent"
+        ],
+        "title": "NoticeOut",
+        "type": "object"
+      },
+      "OpenedThread": {
+        "description": "The thread an agent opened.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
             "type": "string"
           }
         },
         "required": [
-          "text"
+          "id",
+          "title"
         ],
-        "title": "NewThread",
+        "title": "OpenedThread",
         "type": "object"
       },
       "OptionBody": {
@@ -1239,6 +1262,48 @@
         ],
         "title": "WhoAmI",
         "type": "object"
+      },
+      "ea__agent_api__NewThread": {
+        "description": "A thread an agent opens to reach the principal.",
+        "properties": {
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "NewThread",
+        "type": "object"
+      },
+      "ea__daemon__NewThread": {
+        "description": "The first message of a new thread.",
+        "properties": {
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "NewThread",
+        "type": "object"
       }
     }
   },
@@ -1469,6 +1534,57 @@
           }
         },
         "summary": "Post Item"
+      }
+    },
+    "/agent/notices/take": {
+      "post": {
+        "description": "Hand a chat session its thread's pending notices, once each.\n\nA worker session, or one whose agent does not hold the thread, gets none.",
+        "operationId": "take_notices_agent_notices_take_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NoticeOut"
+                  },
+                  "title": "Response Take Notices Agent Notices Take Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Take Notices"
       }
     },
     "/agent/tasks": {
@@ -1993,6 +2109,62 @@
         "summary": "Done"
       }
     },
+    "/agent/threads": {
+      "post": {
+        "operationId": "open_thread_agent_threads_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ea__agent_api__NewThread"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenedThread"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Thread"
+      }
+    },
     "/agent/threads/{thread_id}/items": {
       "get": {
         "operationId": "read_thread_agent_threads__thread_id__items_get",
@@ -2280,7 +2452,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NewThread"
+                "$ref": "#/components/schemas/ea__daemon__NewThread"
               }
             }
           },

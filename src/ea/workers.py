@@ -16,7 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ea.launcher import Caps, Launcher, Result, StartRequest
+from ea.launcher import Caps, Launcher, Result, SessionStarted, StartRequest
 from ea.ledger import (
     ASSISTANT,
     BLOCKED,
@@ -76,6 +76,7 @@ class WorkerManager:
         self._agents_root = agents_root
         self._append = append
         self._lock = asyncio.Lock()
+        self._ending: set[str] = set()
         self._tasks: set[asyncio.Task[None]] = set()
 
     def kick(self) -> None:
@@ -112,6 +113,10 @@ class WorkerManager:
         if task_id is not None:
             self._ledger.reopen_after_lost_run(task_id)
 
+    def end_session(self, token: str) -> None:
+        """Ask for the worker session holding `token` to be ended: it is finished."""
+        self._ending.add(token)
+
     async def drain(self) -> None:
         """Wait for every running worker session and dispatch to finish."""
         while self._tasks:
@@ -132,11 +137,19 @@ class WorkerManager:
         )
         result: Result | None = None
         failure: str | None = None
+        session_id: str | None = None
+        ended = False
         try:
             async with asyncio.timeout((caps.max_seconds or 0) + CAP_GRACE_SECONDS):
                 async for event in self._launcher.start(request):
-                    if isinstance(event, Result):
+                    if isinstance(event, SessionStarted):
+                        session_id = event.session_id
+                    elif isinstance(event, Result):
                         result = event
+                    if session.token in self._ending and session_id:
+                        self._ending.discard(session.token)
+                        await self._launcher.stop(session_id)
+                        ended = True
         except TimeoutError:
             failure = "cap_time"
         except Exception as error:
@@ -147,7 +160,12 @@ class WorkerManager:
             return
         finally:
             self._tokens.revoke(session.token)
-        self._finish(task, run_id, failure or self._outcome(task, result), result, None)
+            self._ending.discard(session.token)
+        # A session ended on purpose (it opened a thread) left its task settled.
+        outcome = failure or (
+            self._settled(task.id) if ended else self._outcome(task, result)
+        )
+        self._finish(task, run_id, outcome, result, None)
         self.kick()
 
     def _outcome(self, task: Task, result: Result | None) -> str:
