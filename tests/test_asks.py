@@ -379,6 +379,15 @@ def test_past_its_needed_by_an_ask_shows_overdue_and_the_agent_gets_a_notice(
     assert answer(daemon, thread, item, decision="approved").status_code == 200
 
 
+def test_an_ask_with_no_needed_by_never_shows_overdue(daemon, agent_cli):
+    _, thread, item = file_approval(daemon, agent_cli)
+
+    daemon.app.state.asks.sweep_overdue(now=_time("2030-01-01T00:00Z"))
+
+    assert current(daemon, thread, item).body["state"] == "open"
+    assert daemon.ledger.list_notices("assistant") == []
+
+
 def test_an_ask_not_yet_due_stays_open(daemon, agent_cli):
     _, thread, item = file_approval(
         daemon, agent_cli, ("--needed-by", "2026-01-01T12:00Z")
