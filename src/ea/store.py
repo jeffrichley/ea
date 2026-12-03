@@ -4,8 +4,8 @@ Only the daemon migrates the store (`migrate`, run when it starts). Everything e
 that opens it, the CLI included, asks `schema_state` first and refuses one that is not
 `current`.
 
-Items are append-only: triggers in the first migration refuse UPDATE and DELETE on
-them. A later ticket that updates an item in place (progress) replaces that trigger.
+Items are append-only: triggers refuse DELETE on them, and UPDATE except of a progress
+item that is still running (`update_progress`), whose gist and body may change.
 """
 
 import sqlite3
@@ -241,6 +241,41 @@ class Store:
         )
         with self._engine.connect() as conn:
             return [Item(**r._mapping) for r in conn.execute(stmt)]
+
+    def find_live_progress(self, thread_id: str, task: str) -> Item | None:
+        """Return the thread's still-running progress item for `task`, if any."""
+        stmt = sa.select(items_table).where(
+            items_table.c.thread_id == thread_id,
+            items_table.c.type == "progress",
+            sa.func.json_extract(items_table.c.body, "$.task") == task,
+            sa.func.json_extract(items_table.c.body, "$.state") == "running",
+        )
+        with self._engine.connect() as conn:
+            row = conn.execute(stmt).first()
+        return Item(**row._mapping) if row else None
+
+    def update_progress(self, item: Item, gist: str, body: dict[str, Any]) -> Item:
+        """Rewrite a running progress item's gist and body, keeping its place."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.update(items_table)
+                .where(items_table.c.id == item.id)
+                .values(gist=gist, body=body)
+            )
+            conn.execute(
+                sa.update(threads_table)
+                .where(threads_table.c.id == item.thread_id)
+                .values(updated_at=self._now())
+            )
+        return Item(**{**item.__dict__, "gist": gist, "body": body})
+
+    def item_seq(self, thread_id: str, item_id: str) -> int | None:
+        """Return the seq of the thread's item with this id, or None."""
+        stmt = sa.select(items_table.c.seq).where(
+            items_table.c.thread_id == thread_id, items_table.c.id == item_id
+        )
+        with self._engine.connect() as conn:
+            return conn.execute(stmt).scalar()
 
     def get_session_id(self, thread_id: str, holder: str) -> str | None:
         """Return the chat session id kept for this thread and holder, if any."""

@@ -18,19 +18,20 @@ from typing import Annotated, Any
 import uvicorn
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel
 
+from ea.agent_api import agent_router
+from ea.api_common import ItemOut, Text, require_thread
 from ea.home import DaemonState, EaHome
 from ea.launcher import FakeLauncher, Launcher
 from ea.sdk_launcher import SdkLauncher
 from ea.sessions import SessionManager, item_data
 from ea.store import Store, Thread, migrate
+from ea.tokens import TokenRegistry
 
 ASSISTANT = "assistant"
 PRINCIPAL = "principal"
 KEEPALIVE_SECONDS = 15
-
-Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class NewMessage(BaseModel):
@@ -47,20 +48,6 @@ class ThreadOut(BaseModel):
     holder: str
     created_at: str
     updated_at: str
-
-
-class ItemOut(BaseModel):
-    """One item of a thread."""
-
-    seq: int
-    id: str
-    thread_id: str
-    type: str
-    schema_version: int
-    gist: str
-    author: str
-    body: dict[str, Any]
-    created_at: str
 
 
 class Health(BaseModel):
@@ -141,19 +128,20 @@ async def event_stream(
         broker.unsubscribe(thread_id, queue)
 
 
-def require_thread(store: Store, thread_id: str) -> Thread:
-    """Return the thread, or answer 404."""
-    thread = store.get_thread(thread_id)
-    if thread is None:
-        raise HTTPException(status_code=404, detail="no such thread")
-    return thread
+def create_app(
+    store: Store, launcher: Launcher, agents_root: Path, base_url: str = ""
+) -> FastAPI:
+    """Build the daemon's app over `store`, running sessions through `launcher`.
 
-
-def create_app(store: Store, launcher: Launcher, agents_root: Path) -> FastAPI:
-    """Build the daemon's app over `store`, running sessions through `launcher`."""
+    `base_url` is the address agents' `ea` reaches the daemon at; sessions get it
+    beside their token.
+    """
     broker = Broker()
-    sessions = SessionManager(store, launcher, broker.publish, agents_root)
+    tokens = TokenRegistry(base_url)
+    sessions = SessionManager(store, launcher, broker.publish, agents_root, tokens)
     app = FastAPI(title="ea daemon", version="0.1.0")
+    app.state.tokens = tokens
+    app.include_router(agent_router(store, sessions, tokens))
 
     @app.get("/health", response_model=Health)
     def health() -> Health:
@@ -229,7 +217,12 @@ def serve(
     migrate(home.db)
     # The one place the clock is wired in.
     store = Store(home.db, clock=lambda: datetime.now(UTC))  # noqa: TID251
-    app = create_app(store, _make_launcher(launcher_name, home), home.agents)
+    app = create_app(
+        store,
+        _make_launcher(launcher_name, home),
+        home.agents,
+        base_url=f"http://{host}:{port}",
+    )
     home.write_state(DaemonState(pid=os.getpid(), host=host, port=port))
     try:
         uvicorn.run(app, host=host, port=port, timeout_graceful_shutdown=2)

@@ -14,6 +14,7 @@ import time
 import httpx
 import typer
 
+from ea.agent_cli import post_app, thread_app, whoami
 from ea.home import DaemonState, EaHome
 from ea.store import schema_state
 
@@ -25,6 +26,11 @@ STOP_TIMEOUT = 10.0
 HTTP_OK = 200
 
 app = typer.Typer(no_args_is_help=True, rich_markup_mode="rich")
+
+
+app.command()(whoami)
+app.add_typer(post_app, name="post")
+app.add_typer(thread_app, name="thread")
 
 
 @app.callback()

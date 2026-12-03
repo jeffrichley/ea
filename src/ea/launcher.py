@@ -9,7 +9,7 @@ protocol, and one contract suite runs over both.
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -27,7 +27,8 @@ class Caps:
 class StartRequest:
     """One turn: which agent, from which home, saying what, resuming which session.
 
-    `model` is a per-job override of the agent's model setting.
+    `model` is a per-job override of the agent's model setting. `env` is added to the
+    session's environment: the daemon's token and URL for `ea`.
     """
 
     agent: str
@@ -36,6 +37,7 @@ class StartRequest:
     caps: Caps = field(default_factory=Caps)
     resume_id: str | None = None
     model: str | None = None
+    env: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -136,7 +138,8 @@ class FakeLauncher:
         if session_id is None:
             session_id = f"fake-{len(self.session_ids) + 1}"
             self.session_ids.append(session_id)
-        events = list(self._script(request))
+        # In a thread: a script may shell out to `ea`, which calls this very daemon.
+        events = list(await asyncio.to_thread(self._script, request))
         if not (events and isinstance(events[-1], Result)):
             events.append(Result(session_id))
         stopped = self._stop_events[session_id] = asyncio.Event()
