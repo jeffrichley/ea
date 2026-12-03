@@ -1,0 +1,346 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { beforeEach, expect, test } from "vitest";
+import { App } from "../App";
+import { server } from "../test/server";
+import { brief, briefIs, FakeBriefStream, item, task } from "../test/daemon";
+
+const approval = item(1, {
+  id: "ask1",
+  type: "approval_request",
+  author: "assistant",
+  gist: "Email Dr. Okafor to move the meeting",
+  body: {
+    task_id: "k9",
+    state: "open",
+    action: {
+      kind: "mail.send",
+      summary: "Email Dr. Okafor to move the meeting",
+      target: "Dr. Okafor's office",
+      acts_as: "you",
+      payload: "Hello, can we move to Friday?",
+      payload_editable: true,
+    },
+    why: "Tuesday clashes with the board call",
+    needed_by: null,
+    answer: null,
+  },
+});
+
+const choice = item(2, {
+  id: "ask2",
+  type: "choice",
+  author: "assistant",
+  gist: "Which flight?",
+  body: {
+    task_id: "k10",
+    state: "open",
+    question: "Which flight?",
+    options: [
+      { id: "1", label: "Morning", detail: "07:10, direct" },
+      { id: "2", label: "Evening", detail: "19:40, one stop" },
+    ],
+    recommended_option_id: "1",
+    allow_something_else: false,
+    answer: null,
+  },
+});
+
+beforeEach(() => {
+  window.location.hash = "";
+  new FakeBriefStream().serve();
+});
+
+function needsYou(): HTMLElement {
+  return screen.getByRole("region", { name: "Needs you" });
+}
+
+test("with nothing waiting the headline says all clear", async () => {
+  briefIs(brief());
+
+  render(<App />);
+
+  expect(
+    await screen.findByRole("heading", { level: 1, name: /All clear/ }),
+  ).toBeVisible();
+});
+
+test("the headline counts what needs you and what the team handled", async () => {
+  briefIs(
+    brief({
+      asks: [approval, choice],
+      done: [task({ id: "d1" }), task({ id: "d2", name: "File the taxes" })],
+    }),
+  );
+
+  render(<App />);
+
+  const headline = await screen.findByRole("heading", { level: 1 });
+  expect(headline).toHaveTextContent("Two things need you.");
+  expect(headline).toHaveTextContent("The team handled 2");
+});
+
+test("an open approval request is a card answered from Home", async () => {
+  briefIs(brief({ asks: [approval] }));
+  const sent: unknown[] = [];
+  server.use(
+    http.post("*/threads/t1/items/ask1/answer", async ({ request }) => {
+      sent.push(await request.json());
+      return HttpResponse.json({
+        ...approval,
+        body: {
+          ...approval.body,
+          state: "answered",
+          answer: {
+            decision: "approved",
+            by: "principal",
+            at: "2026-01-01T09:00:00+00:00",
+            via: "pwa",
+          },
+        },
+      });
+    }),
+  );
+  render(<App />);
+
+  await userEvent.click(
+    await within(
+      await screen.findByRole("region", { name: "Needs you" }),
+    ).findByRole("button", { name: /^Approve$/ }),
+  );
+
+  await waitFor(() => {
+    expect(sent).toEqual([
+      { decision: "approved", edited_payload: null, via: "pwa" },
+    ]);
+  });
+});
+
+test("a choice is answered from Home too", async () => {
+  briefIs(brief({ asks: [choice] }));
+  const sent: unknown[] = [];
+  server.use(
+    http.post("*/threads/t1/items/ask2/answer", async ({ request }) => {
+      sent.push(await request.json());
+      return HttpResponse.json(choice);
+    }),
+  );
+  render(<App />);
+  await screen.findByRole("region", { name: "Needs you" });
+
+  await userEvent.click(
+    within(needsYou()).getByRole("radio", { name: /Evening/ }),
+  );
+  await userEvent.click(
+    within(needsYou()).getByRole("button", { name: "Choose" }),
+  );
+
+  await waitFor(() => {
+    expect(sent).toEqual([{ option_id: "2", via: "pwa" }]);
+  });
+});
+
+test("a refused answer says so", async () => {
+  briefIs(brief({ asks: [approval] }));
+  server.use(
+    http.post("*/threads/t1/items/ask1/answer", () =>
+      HttpResponse.json({ detail: "already answered" }, { status: 409 }),
+    ),
+  );
+  render(<App />);
+
+  await userEvent.click(
+    await within(
+      await screen.findByRole("region", { name: "Needs you" }),
+    ).findByRole("button", { name: /^Approve$/ }),
+  );
+
+  expect(await screen.findByText(/didn’t go through/)).toBeVisible();
+});
+
+test("a failed run is a card naming what failed, with a way to its thread", async () => {
+  briefIs(
+    brief({
+      failures: [
+        {
+          task: task({
+            id: "f1",
+            name: "Read the papers",
+            assignee: "wren",
+            status: "blocked",
+            thread_id: "t7",
+          }),
+          outcome: "cap_turns",
+          what: "the run hit its turn cap",
+          at: "2026-01-01T09:30:00+00:00",
+        },
+      ],
+    }),
+  );
+  render(<App />);
+
+  const card = await within(
+    await screen.findByRole("region", { name: "Needs you" }),
+  ).findByRole("article", { name: /Read the papers/ });
+
+  expect(within(card).getByText("Hit its cap")).toBeVisible();
+  expect(within(card).getByText(/turn cap/)).toBeVisible();
+  await userEvent.click(
+    within(card).getByRole("button", { name: "Open thread" }),
+  );
+  expect(window.location.hash).toBe("#/threads/t7");
+});
+
+test("a failure with no thread offers only the ledger", async () => {
+  briefIs(
+    brief({
+      failures: [
+        {
+          task: task({ id: "f1", status: "blocked", thread_id: null }),
+          outcome: "error",
+          what: "the run ended in error",
+          at: "2026-01-01T09:30:00+00:00",
+        },
+      ],
+    }),
+  );
+  render(<App />);
+
+  const card = await within(
+    await screen.findByRole("region", { name: "Needs you" }),
+  ).findByRole("article");
+
+  expect(within(card).getByText("Failed")).toBeVisible();
+  expect(
+    within(card).queryByRole("button", { name: "Open thread" }),
+  ).toBeNull();
+  expect(
+    within(card).getByRole("button", { name: "Open Ledger" }),
+  ).toBeVisible();
+});
+
+test("an unthreaded notice is a card that goes once seen", async () => {
+  briefIs(
+    brief({
+      notices: [
+        {
+          id: "n1",
+          gist: "The lease expired",
+          urgent: true,
+          created_at: "2026-01-01T09:00:00+00:00",
+        },
+      ],
+    }),
+  );
+  const seen: string[] = [];
+  server.use(
+    http.post("*/brief/notices/n1/seen", () => {
+      seen.push("n1");
+      briefIs(brief());
+      return HttpResponse.json({ id: "n1" });
+    }),
+  );
+  render(<App />);
+  await within(
+    await screen.findByRole("region", { name: "Needs you" }),
+  ).findByText("The lease expired");
+
+  await userEvent.click(screen.getByRole("button", { name: "Got it" }));
+
+  await waitFor(() => {
+    expect(screen.queryByText("The lease expired")).toBeNull();
+  });
+  expect(seen).toEqual(["n1"]);
+});
+
+test("a task held for the principal is a card", async () => {
+  briefIs(
+    brief({
+      held: [
+        task({
+          id: "h1",
+          name: "Sign the lease",
+          assignee: "principal",
+          status: "open",
+          brief: "Page three needs initials",
+        }),
+      ],
+    }),
+  );
+  render(<App />);
+
+  const card = await within(
+    await screen.findByRole("region", { name: "Needs you" }),
+  ).findByRole("article", { name: /Sign the lease/ });
+
+  expect(within(card).getByText("Page three needs initials")).toBeVisible();
+});
+
+test("what the team is moving shows each task with its status", async () => {
+  briefIs(
+    brief({
+      moving: [
+        task({ id: "m1", name: "Read the papers", status: "running" }),
+        task({
+          id: "m2",
+          name: "Write it up",
+          status: "open",
+          blocked_by: ["m1"],
+        }),
+      ],
+    }),
+  );
+  render(<App />);
+
+  const moving = await screen.findByRole("region", {
+    name: "What the team is moving",
+  });
+
+  expect(within(moving).getByText("Read the papers")).toBeVisible();
+  expect(within(moving).getByText("Working on it")).toBeVisible();
+  expect(within(moving).getByText("Write it up")).toBeVisible();
+  expect(within(moving).getByText("Waits for another task")).toBeVisible();
+});
+
+test("finished work is listed with its result", async () => {
+  briefIs(
+    brief({
+      done: [
+        task({ id: "d1", name: "Read the papers", result_gist: "Six read" }),
+      ],
+    }),
+  );
+  render(<App />);
+
+  const done = await screen.findByRole("region", { name: "Done for you" });
+
+  expect(within(done).getByText("Read the papers")).toBeVisible();
+  expect(within(done).getByText("Six read")).toBeVisible();
+});
+
+test("Home asks again when the daemon says something changed", async () => {
+  const stream = new FakeBriefStream();
+  stream.serve();
+  briefIs(brief());
+  render(<App />);
+  await screen.findByRole("heading", { level: 1, name: /All clear/ });
+
+  briefIs(brief({ asks: [approval] }));
+  stream.send("changed", {});
+
+  expect(
+    await screen.findByRole("heading", {
+      level: 1,
+      name: /One thing needs you/,
+    }),
+  ).toBeVisible();
+});
+
+test("a daemon that can't be reached is said so", async () => {
+  server.use(http.get("*/brief", () => HttpResponse.error()));
+
+  render(<App />);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(/daemon/);
+});

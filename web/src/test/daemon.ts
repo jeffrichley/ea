@@ -1,5 +1,11 @@
 import { http, HttpResponse } from "msw";
-import type { ItemOut, RunOut, TaskOut, ThreadOut } from "../api/client";
+import type {
+  BriefOut,
+  ItemOut,
+  RunOut,
+  TaskOut,
+  ThreadOut,
+} from "../api/client";
 import { server } from "./server";
 
 export function thread(overrides: Partial<ThreadOut> = {}): ThreadOut {
@@ -98,7 +104,8 @@ export function ledgerHas(
 
 /** A thread's stream the test drives: send frames, then end it. */
 export class FakeStream {
-  private controller: ReadableStreamDefaultController<Uint8Array> | null = null;
+  protected controller: ReadableStreamDefaultController<Uint8Array> | null =
+    null;
   private readonly encoder = new TextEncoder();
   /** The `after` of each time the PWA opened the stream. */
   readonly opened: string[] = [];
@@ -106,6 +113,12 @@ export class FakeStream {
   send(event: string, data: unknown, id?: number): void {
     const head = id === undefined ? "" : `id: ${String(id)}\n`;
     this.write(`${head}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  }
+
+  protected attach(
+    controller: ReadableStreamDefaultController<Uint8Array>,
+  ): void {
+    this.controller = controller;
   }
 
   write(text: string): void {
@@ -126,6 +139,43 @@ export class FakeStream {
           start: (controller) => {
             this.controller = controller;
             this.write(": subscribed\n\n");
+          },
+        });
+        return new HttpResponse(body, {
+          headers: { "Content-Type": "text/event-stream" },
+        });
+      }),
+    );
+  }
+}
+
+/** The Home brief as `GET /brief` answers: empty unless a test fills a part. */
+export function brief(parts: Partial<BriefOut> = {}): BriefOut {
+  return {
+    asks: [],
+    held: [],
+    failures: [],
+    notices: [],
+    moving: [],
+    done: [],
+    ...parts,
+  };
+}
+
+/** `GET /brief` answers with `answer` until the test calls this again. */
+export function briefIs(answer: BriefOut): void {
+  server.use(http.get("*/brief", () => HttpResponse.json(answer)));
+}
+
+/** The brief's change stream, driven like a thread's: `send("changed", {})`. */
+export class FakeBriefStream extends FakeStream {
+  override serve(): void {
+    server.use(
+      http.get("*/brief/stream", () => {
+        const body = new ReadableStream<Uint8Array>({
+          start: (controller) => {
+            this.attach(controller);
+            this.send("hello", {});
           },
         });
         return new HttpResponse(body, {

@@ -5,6 +5,7 @@ import { EmptyState } from "./components/EmptyState/EmptyState";
 import { AgentsProvider } from "./items/agents";
 import { useRoute, type TabId } from "./shell/route";
 import { team } from "./threads/assistant";
+import { HomeView } from "./home/HomeView";
 import { LedgerView } from "./ledger/LedgerView";
 import { ThreadsView } from "./threads/ThreadsView";
 import styles from "./App.module.css";
@@ -15,11 +16,6 @@ const tabs: readonly Tab<TabId>[] = [
   { id: "ledger", label: "Ledger", icon: "ledger" },
   { id: "settings", label: "Settings", icon: "settings" },
 ];
-
-const placeholders: Record<Exclude<TabId, "threads" | "ledger">, string> = {
-  home: "Home",
-  settings: "Settings",
-};
 
 /** The shell: a sidebar on a desktop, a bottom tab bar on a phone, the tab between. */
 export function App() {
@@ -50,9 +46,11 @@ export function App() {
             />
           ) : route.tab === "ledger" ? (
             <LedgerView />
+          ) : route.tab === "home" ? (
+            <HomeView go={go} />
           ) : (
             <div className={styles.placeholder}>
-              <EmptyState title={placeholders[route.tab]}>
+              <EmptyState title="Settings">
                 Coming soon. Threads is where the Assistant is today.
               </EmptyState>
             </div>

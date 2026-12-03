@@ -30,7 +30,7 @@ test("the shell offers Home, Threads, Ledger and Settings", () => {
   expect(places).toEqual(["Home", "Threads", "Ledger", "Settings"]);
 });
 
-test("Home and Settings are placeholders for now", async () => {
+test("Settings is a placeholder for now", async () => {
   render(<App />);
 
   await userEvent.click(within(mainNav()).getByText("Settings"));
