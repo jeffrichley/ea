@@ -80,6 +80,22 @@ _Avoid_: Main session, live session
 A short-lived session started for one job (a timer, a task) that ends when the job is done. It is the agent itself, with the agent's full identity and memory.
 _Avoid_: Worker, job runner, background agent
 
+**Warm spare**:
+A **Chat session** of the **Assistant** started ahead of need and kept idle, so the principal's next new **Thread** gets an answer without waiting for a session to start.
+_Avoid_: Pre-warmed instance, standby
+
+**Attachment**:
+A file the principal sends with a message (a photo, a document); it is stored by ea and handed to the **Holder** for that turn.
+_Avoid_: Upload, media
+
+**Device**:
+A phone or browser the principal uses ea from, identified to the daemon by its **Push subscription** once it opts in.
+_Avoid_: Client, endpoint
+
+**Push subscription**:
+A **Device**'s opt-in to be reached by Web Push when something needs the principal (an approval, a choice, a failure, a thread an agent opened); the principal can turn it off per device in Settings.
+_Avoid_: Notification setting, token
+
 **Eval**:
 A check of how an agent behaves, run on the real model: the agent is given a situation and judged by what it did (tasks made, items posted, what it saved, nothing sent out), never by its wording. Run on purpose by the principal, unlike a test.
 _Avoid_: Test, benchmark, scenario test
