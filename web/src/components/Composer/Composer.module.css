@@ -4,6 +4,7 @@
 
 .bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
@@ -91,11 +92,13 @@
   cursor: default;
 }
 
+/* Inside the bar, on a row of its own above the text. */
 .pending {
   display: flex;
+  flex-basis: 100%;
   flex-wrap: wrap;
   gap: var(--space-1h);
-  margin: 0 0 var(--space-2);
+  margin: var(--space-1) 0 0;
   padding: 0;
   list-style: none;
 }

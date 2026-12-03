@@ -74,32 +74,38 @@ export function Composer({
         setText("");
       }}
     >
-      {attachments.length > 0 && (
-        <ul className={styles.pending} aria-label="Attached">
-          {attachments.map((file) => (
-            <li key={file.key} className={styles.file} data-state={file.state}>
-              <span className={styles.fileName}>{file.name}</span>
-              {file.state !== "ready" && (
-                <small>
-                  {file.state === "uploading" ? "Uploading…" : "Didn’t upload"}
-                </small>
-              )}
-              {onDetach !== undefined && (
-                <button
-                  type="button"
-                  className={styles.detach}
-                  onClick={() => {
-                    onDetach(file.key);
-                  }}
-                >
-                  <Icon name="close" label={`Remove ${file.name}`} />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
       <div className={styles.bar}>
+        {attachments.length > 0 && (
+          <ul className={styles.pending} aria-label="Attached">
+            {attachments.map((file) => (
+              <li
+                key={file.key}
+                className={styles.file}
+                data-state={file.state}
+              >
+                <span className={styles.fileName}>{file.name}</span>
+                {file.state !== "ready" && (
+                  <small>
+                    {file.state === "uploading"
+                      ? "Uploading…"
+                      : "Didn’t upload"}
+                  </small>
+                )}
+                {onDetach !== undefined && (
+                  <button
+                    type="button"
+                    className={styles.detach}
+                    onClick={() => {
+                      onDetach(file.key);
+                    }}
+                  >
+                    <Icon name="close" label={`Remove ${file.name}`} />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
         {to !== undefined && <span className={styles.to}>@{to}</span>}
         <textarea
           ref={box}
