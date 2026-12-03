@@ -82,8 +82,8 @@ def approval(  # noqa: PLR0913, PLR0917 -- one option per field of the request
 def choice(
     question: str = typer.Argument(..., help="What you need decided."),
     option: list[str] = OPTIONS,
-    recommend: int | None = typer.Option(
-        None, "--recommend", help="The number of the option you recommend, from 1."
+    recommend: int = typer.Option(
+        ..., "--recommend", help="The number of the option you recommend, from 1."
     ),
     something_else: bool = typer.Option(
         False, "--something-else", help="Let the principal type another answer."
@@ -91,11 +91,6 @@ def choice(
     as_json: bool = typer.Option(False, "--json", help="Print JSON."),
 ) -> None:
     """Ask the principal to pick one of 2 to 6 options."""
-    if recommend is None:
-        refuse_exit(
-            "a choice recommends one option: pass `--recommend <number>`",
-            exitcodes.USAGE,
-        )
     options = []
     for text in option:
         label, _, detail = text.partition(OPTION_SPLIT)
