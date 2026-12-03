@@ -27,6 +27,7 @@ const drawn: Record<ItemType, number> = {
 };
 
 function isDrawn(item: Item | UnknownItem): item is Item {
+  if ("unreadable" in item) return false;
   const newest = (drawn as Record<string, number | undefined>)[item.type];
   return newest !== undefined && item.schema_version <= newest;
 }

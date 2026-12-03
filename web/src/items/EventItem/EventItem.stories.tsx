@@ -157,3 +157,10 @@ export const CapHit = meta.story({
     await expect(canvas.getByText(/Juno hit its cap/)).toBeVisible();
   },
 });
+
+export const Note = meta.story({
+  args: { item: event({ kind: "note", text: "You stopped the run" }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("You stopped the run")).toBeVisible();
+  },
+});

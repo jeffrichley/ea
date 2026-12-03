@@ -73,18 +73,26 @@ export function toItem(out: ItemOut, holder: string): Item | UnknownItem {
     if (ask !== null) return ask;
   }
   if (out.type === "event") {
-    const event = toEvent(out.body, holder);
+    const event = toEvent(out.body, out.gist, holder);
     if (event !== null) return { ...base, type: "event", event };
   }
-  return { ...base, type: out.type };
+  // A known type whose body this PWA can't read is drawn as its gist, like an unknown one.
+  return { ...base, type: out.type, unreadable: true };
 }
+
+/** The daemon's notes that need nothing but their gist to read. */
+const NOTES = ["run_stopped", "limit_hit", "compact_failed"];
 
 function toEvent(
   body: Record<string, unknown>,
+  gist: string,
   holder: string,
 ): EventDetail | null {
   if (body.kind === "run_failed" && typeof body.reason === "string") {
     return { kind: "run_failed", agent_id: holder, reason: body.reason };
+  }
+  if (typeof body.kind === "string" && NOTES.includes(body.kind)) {
+    return { kind: "note", text: gist };
   }
   return null;
 }

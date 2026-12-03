@@ -235,7 +235,9 @@ export type EventDetail =
       thread: ThreadLink;
     }
   | { kind: "run_failed"; agent_id: string; reason: string }
-  | { kind: "cap_hit"; agent_id: string; cap: string };
+  | { kind: "cap_hit"; agent_id: string; cap: string }
+  /** A note the daemon's gist says in full: a stopped run, a usage limit. */
+  | { kind: "note"; text: string };
 
 export interface EventItem extends ItemBase {
   type: "event";
@@ -259,4 +261,6 @@ export type ItemType = Item["type"];
 /** An item from a newer daemon, or of a type this PWA predates: drawn as its gist. */
 export interface UnknownItem extends ItemBase {
   type: string;
+  /** Set when the type is one this PWA knows but the body isn't one it can read. */
+  unreadable?: true;
 }

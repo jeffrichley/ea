@@ -221,3 +221,28 @@ test("a progress item settled by its task reads cancelled or blocked", () => {
   expect(settled("cancelled")).toMatchObject({ status: "cancelled" });
   expect(settled("blocked")).toMatchObject({ status: "blocked" });
 });
+
+test("the daemon's own notes become plain events carrying their gist", () => {
+  const note = (kind: string, gist: string) =>
+    toItem(
+      out({ type: "event", author: "daemon", gist, body: { kind } }),
+      "assistant",
+    );
+
+  expect(note("run_stopped", "You stopped the run")).toMatchObject({
+    type: "event",
+    event: { kind: "note", text: "You stopped the run" },
+  });
+  expect(note("limit_hit", "Usage limit reached")).toMatchObject({
+    event: { kind: "note", text: "Usage limit reached" },
+  });
+});
+
+test("an item of a known type the PWA can't read is marked unreadable", () => {
+  const odd = toItem(
+    out({ type: "event", gist: "a new kind", body: { kind: "teleported" } }),
+    "assistant",
+  );
+
+  expect(odd).toMatchObject({ unreadable: true, gist: "a new kind" });
+});

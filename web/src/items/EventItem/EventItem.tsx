@@ -87,6 +87,8 @@ function describe(event: EventDetail): { tone: Tone; text: ReactNode } {
           </>
         ),
       };
+    case "note":
+      return { tone: "neutral", text: event.text };
   }
 }
 

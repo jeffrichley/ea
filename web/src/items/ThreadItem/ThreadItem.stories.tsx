@@ -34,6 +34,22 @@ export const UnknownTypeShowsItsGist = meta.story({
   },
 });
 
+export const UnreadableKnownTypeShowsItsGist = meta.story({
+  args: {
+    item: {
+      id: "e9",
+      type: "event",
+      schema_version: 1,
+      gist: "Something the daemon noted",
+      posted_at,
+      unreadable: true,
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/Something the daemon noted/)).toBeVisible();
+  },
+});
+
 export const NewerSchemaShowsItsGist = meta.story({
   args: {
     item: {
