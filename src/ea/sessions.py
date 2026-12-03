@@ -30,12 +30,14 @@ from ea.attachments import StoredAttachment
 from ea.launcher import (
     Attachment,
     Launcher,
+    RateLimit,
     Result,
     SessionStarted,
     StartRequest,
     TextDelta,
     WarmRequest,
 )
+from ea.limits import REJECTED, UsageLimits
 from ea.store import Item, Store, make_gist
 from ea.tokens import AgentSession, TokenRegistry
 
@@ -80,6 +82,7 @@ class _Lane:
     context_tokens: int = 0
     last_active: datetime | None = None
     closed: bool = False
+    hit_limit: bool = False
 
 
 @dataclass
@@ -89,6 +92,7 @@ class _Outcome:
     text: str
     failure: str | None = None
     result: Result | None = None
+    limited: bool = False
 
 
 class SessionManager:
@@ -103,6 +107,7 @@ class SessionManager:
         tokens: TokenRegistry,
         clock: Clock,
         settings: SessionSettings | None = None,
+        limits: UsageLimits | None = None,
     ) -> None:
         """Wire the manager; `publish(thread_id, event, data, id)` feeds subscribers."""
         self._store = store
@@ -112,6 +117,7 @@ class SessionManager:
         self._tokens = tokens
         self._clock = clock
         self._settings = settings or SessionSettings()
+        self._limits = limits or UsageLimits(store)
         self._lanes: dict[tuple[str, str], _Lane] = {}
         self._order = itertools.count()
         self._tasks: set[asyncio.Task[None]] = set()
@@ -138,6 +144,7 @@ class SessionManager:
             body["attachments"] = [a.described() for a in attachments]
         gist = make_gist(text) if text else _attachments_gist(attachments)
         item = self.append(thread_id, "message", gist, body, author)
+        self._tell_limit(thread.id)
         files = tuple(Attachment(a.name, a.media_type, a.path) for a in attachments)
         self.enqueue(thread.id, thread.holder, text, Priority.PRINCIPAL, files)
         return item
@@ -260,20 +267,45 @@ class SessionManager:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
+    async def resume(self) -> None:
+        """Start the turns held back by a usage limit that has since lifted."""
+        if self._limits.waiting_until() is not None:
+            return
+        for lane in list(self._lanes.values()):
+            self._kick(lane)
+
+    def _tell_limit(self, thread_id: str) -> None:
+        """Tell a thread the usage limit is hit and when it resets, if it is."""
+        until = self._limits.waiting_until()
+        if until is None:
+            return
+        self.append(
+            thread_id,
+            "event",
+            make_gist(f"Usage limit reached; work resumes at {until.isoformat()}"),
+            {"kind": "limit_hit", "resets_at": until.isoformat()},
+            "daemon",
+        )
+
     async def _drain_lane(self, lane: _Lane) -> None:
         try:
-            while lane.queue:
-                _, _, prompt, attachments = heapq.heappop(lane.queue)
-                await self._turn(lane, prompt, attachments)
+            while lane.queue and self._limits.waiting_until() is None:
+                entry = heapq.heappop(lane.queue)
+                _, _, prompt, attachments = entry
+                if await self._turn(lane, prompt, attachments):
+                    heapq.heappush(lane.queue, entry)  # held until the limit resets
+                    break
         finally:
             lane.running = False
 
     async def _turn(
         self, lane: _Lane, prompt: str, attachments: Sequence[Attachment]
-    ) -> None:
+    ) -> bool:
+        """Run one turn; True if a usage limit stopped it and it must be run again."""
         await self._acquire(lane.holder)
         lane.in_turn = True
         lane.closed = False
+        lane.hit_limit = False
         lane.stop_requested = lane.stop_pending = False
         try:
             outcome = await self._attempt(lane, prompt, attachments)
@@ -281,6 +313,7 @@ class SessionManager:
             while (
                 outcome.failure
                 and not lane.stop_requested
+                and not lane.hit_limit
                 and resumes < self._settings.crash_resumes
                 and self._store.get_session_id(lane.thread_id, lane.holder)
             ):
@@ -288,12 +321,16 @@ class SessionManager:
                 resumes += 1
                 outcome = await self._attempt(lane, prompt, attachments)
             self._finish(lane, outcome)
+            return outcome.limited
         finally:
             lane.in_turn = False
             lane.last_active = self._clock()
             await self._release(lane.holder)
 
     def _finish(self, lane: _Lane, outcome: _Outcome) -> None:
+        if outcome.limited and not lane.stop_requested:
+            self._tell_limit(lane.thread_id)  # the turn runs again after the reset
+            return
         if outcome.text:
             self.append(
                 lane.thread_id,
@@ -351,7 +388,8 @@ class SessionManager:
             failure = "the session ended in error"
         if result is not None and not result.is_error and result.session_id:
             self._store.set_session_id(thread_id, holder, result.session_id)
-        return _Outcome("".join(parts).strip(), failure, result)
+        limited = failure is not None and lane.hit_limit
+        return _Outcome("".join(parts).strip(), failure, result, limited)
 
     async def _stream(
         self, lane: _Lane, request: StartRequest, parts: list[str]
@@ -368,6 +406,9 @@ class SessionManager:
             elif isinstance(event, TextDelta):
                 parts.append(event.text)
                 self._publish(lane.thread_id, "delta", {"text": event.text}, None)
+            elif isinstance(event, RateLimit):
+                self._limits.record(event)
+                lane.hit_limit = lane.hit_limit or event.status == REJECTED
             elif isinstance(event, Result):
                 result = event
             if lane.stop_pending and lane.session_id:

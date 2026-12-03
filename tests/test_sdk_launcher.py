@@ -61,6 +61,7 @@ async def test_a_rate_limit_event_carries_when_the_limit_resets(
     events = await run(SdkLauncher(cli_path=replay.cli_path), request_to(tmp_path))
     (limit,) = [e for e in events if isinstance(e, RateLimit)]
     assert limit.resets_at.startswith("2026-")
+    assert limit.window == "seven_day"
 
 
 async def test_a_reply_with_no_streamed_deltas_is_taken_from_the_whole_message(

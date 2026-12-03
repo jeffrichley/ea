@@ -16,6 +16,7 @@ from ea.cli import app
 from ea.daemon import create_app
 from ea.launcher import FakeLauncher
 from ea.ledger import Ledger
+from ea.limits import UsageLimits
 from ea.sessions import SessionManager
 from ea.store import Store, migrate
 from ea.tokens import TokenRegistry
@@ -215,6 +216,7 @@ class Managed:
     clock: ManualClock
     tokens: TokenRegistry
     published: list
+    limits: UsageLimits
 
 
 @pytest.fixture
@@ -231,6 +233,7 @@ def make_manager(tmp_path):
         stores.append(store)
         published = []
         tokens = TokenRegistry("http://daemon")
+        limits = UsageLimits(store)
         sessions = SessionManager(
             store,
             launcher,
@@ -241,8 +244,9 @@ def make_manager(tmp_path):
             tokens,
             clock,
             settings,
+            limits,
         )
-        return Managed(sessions, launcher, store, clock, tokens, published)
+        return Managed(sessions, launcher, store, clock, tokens, published, limits)
 
     yield make
     for store in stores:
@@ -260,6 +264,7 @@ class Bench:
     clock: ManualClock
     tokens: TokenRegistry
     thread_events: list
+    limits: UsageLimits
 
 
 @pytest.fixture
@@ -282,8 +287,11 @@ def make_bench(tmp_path):
             events.append((type_, body))
             return store.add_item(thread_id, type_, gist, body, author)
 
-        workers = WorkerManager(ledger, launcher, tokens, tmp_path / "agents", append)
-        return Bench(store, ledger, workers, launcher, clock, tokens, events)
+        limits = UsageLimits(store)
+        workers = WorkerManager(
+            ledger, launcher, tokens, tmp_path / "agents", append, limits
+        )
+        return Bench(store, ledger, workers, launcher, clock, tokens, events, limits)
 
     yield make
     for store in stores:

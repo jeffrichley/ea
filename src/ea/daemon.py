@@ -29,6 +29,7 @@ from ea.attachments_api import attachments_router, resolve_attachments
 from ea.home import DaemonState, EaHome
 from ea.launcher import FakeLauncher, Launcher
 from ea.ledger import ASSISTANT, PRINCIPAL, Ledger
+from ea.limits import UsageLimits
 from ea.sdk_launcher import SdkLauncher
 from ea.sessions import SessionManager, SessionSettings, item_data
 from ea.store import Store, Thread, migrate
@@ -163,6 +164,8 @@ async def _keep_house(sessions: SessionManager) -> None:  # pragma: no cover
         await asyncio.sleep(SWEEP_SECONDS)
         with contextlib.suppress(Exception):  # one bad sweep must not end the timer
             await sessions.sweep()
+        with contextlib.suppress(Exception):
+            await sessions.resume()
 
 
 def _dispatching(workers: WorkerManager, every: float | None) -> Any:  # noqa: ANN401 -- FastAPI's lifespan type
@@ -207,6 +210,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoin
     """
     broker = Broker()
     tokens = TokenRegistry(base_url)
+    limits = UsageLimits(store)
     sessions = SessionManager(
         store,
         launcher,
@@ -215,9 +219,12 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 -- wiring: one route per endpoin
         tokens,
         clock or (lambda: datetime.now(UTC)),  # noqa: TID251 - the real clock, unless a test injects one
         settings,
+        limits,
     )
     ledger = Ledger(store)
-    workers = WorkerManager(ledger, launcher, tokens, agents_root, sessions.append)
+    workers = WorkerManager(
+        ledger, launcher, tokens, agents_root, sessions.append, limits
+    )
     dispatching = _dispatching(workers, dispatch_every)
 
     @contextlib.asynccontextmanager
