@@ -58,3 +58,22 @@ test("a type or body the PWA can't read is kept as its gist", () => {
   expect(empty.type).toBe("message");
   expect(empty).not.toHaveProperty("markdown");
 });
+
+test("a progress item carries its task, state and latest line", () => {
+  const item = toItem(
+    out({
+      type: "progress",
+      author: "assistant",
+      body: { task: "Draft the plan", state: "running", text: "Half way" },
+    }),
+    "assistant",
+  );
+
+  expect(item).toMatchObject({
+    type: "progress",
+    agent_id: "assistant",
+    step: "Draft the plan",
+    latest: "Half way",
+    status: "running",
+  });
+});

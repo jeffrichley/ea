@@ -1,0 +1,154 @@
+"""The commands an agent runs inside its session: `whoami`, `post`, `thread read`.
+
+They are a thin client over the daemon's `/agent` API. The daemon puts `EA_TOKEN` and
+`EA_URL` in each session's environment; every call sends the token, and the daemon
+decides what it allows. Exit codes are in `ea.exitcodes`; every refusal prints one
+line on stderr naming the next command.
+"""
+
+import json
+import os
+from typing import Any, NoReturn
+
+import httpx
+import typer
+
+from ea import exitcodes
+from ea.home import EaHome
+
+STATUS_EXIT = {
+    401: exitcodes.NOT_ALLOWED,
+    403: exitcodes.NOT_ALLOWED,
+    404: exitcodes.FAILED,
+    409: exitcodes.NEEDS_DECISION,
+    422: exitcodes.USAGE,
+    429: exitcodes.CAP_HIT,
+}
+TIMEOUT = 30.0
+
+post_app = typer.Typer(
+    help="Post an item to this session's thread.", no_args_is_help=True
+)
+thread_app = typer.Typer(help="Read threads.", no_args_is_help=True)
+
+
+def _refuse(message: str, code: int) -> NoReturn:
+    typer.echo(message, err=True)
+    raise typer.Exit(code)
+
+
+def _base_url() -> str:
+    url = os.environ.get("EA_URL")
+    if url:
+        return url
+    state = EaHome.from_env().running()
+    if state is None:
+        _refuse("the daemon is not running: run `ea start`", exitcodes.FAILED)
+    return state.url
+
+
+def _call(
+    method: str,
+    path: str,
+    body: dict[str, object] | None = None,
+    params: dict[str, str] | None = None,
+) -> Any:  # noqa: ANN401 -- the daemon's JSON: an object or a list, by route
+    """Call the daemon with this session's token; refuse, with its exit code, on error."""
+    token = os.environ.get("EA_TOKEN")
+    if not token:
+        _refuse(
+            "no session token: `ea` acts only inside a session, where EA_TOKEN is set",
+            exitcodes.NOT_ALLOWED,
+        )
+    try:
+        response = httpx.request(
+            method,
+            f"{_base_url().rstrip('/')}{path}",
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=TIMEOUT,
+            json=body,
+            params=params,
+        )
+    except httpx.HTTPError:
+        _refuse("the daemon did not answer: run `ea status`", exitcodes.FAILED)
+    if response.is_success:
+        return response.json()
+    detail = response.json().get("detail") if response.content else None
+    message = detail if isinstance(detail, str) else "the request was not valid"
+    _refuse(message, STATUS_EXIT.get(response.status_code, exitcodes.FAILED))
+
+
+def _item_line(item: dict[str, Any]) -> str:
+    return f"{item['seq']} {item['id']} {item['author']} {item['type']}: {item['gist']}"
+
+
+def whoami(as_json: bool = typer.Option(False, "--json", help="Print JSON.")) -> None:
+    """Show which agent, session and thread this is, and what it may do."""
+    info = _call("GET", "/agent/whoami")
+    if as_json:
+        typer.echo(json.dumps(info))
+        return
+    typer.echo(
+        f"agent {info['agent']}, session {info['session']}, thread {info['thread']}"
+    )
+    typer.echo("may: " + ", ".join(info["may"]))
+
+
+def _post(
+    item_type: str, text: str, task: str | None = None, state: str = "running"
+) -> None:
+    item = _call(
+        "POST",
+        "/agent/items",
+        body={"type": item_type, "text": text, "task": task, "state": state},
+    )
+    typer.echo(item["id"])
+
+
+@post_app.command("message")
+def post_message(text: str = typer.Argument(..., help="The message.")) -> None:
+    """Post a message as the thread's holder."""
+    _post("message", text)
+
+
+@post_app.command("progress")
+def post_progress(
+    text: str = typer.Argument(..., help="What is happening."),
+    task: str = typer.Option(..., "--task", help="The task this progress is for."),
+    state: str = typer.Option("running", "--state", help="running, done or failed."),
+) -> None:
+    """Post or update progress for a task; done or failed settles it."""
+    _post("progress", text, task=task, state=state)
+
+
+@post_app.command("answer", hidden=True)
+def post_answer(text: str = typer.Argument(...)) -> None:
+    """Refused: only the principal answers."""
+    _post("answer", text)
+
+
+@post_app.command("event", hidden=True)
+def post_event(text: str = typer.Argument(...)) -> None:
+    """Refused: only the daemon records events."""
+    _post("event", text)
+
+
+@thread_app.command("read")
+def thread_read(
+    thread: str = typer.Argument(..., help="The thread's id."),
+    since: str | None = typer.Option(
+        None, "--since", help="Only items after this item id."
+    ),
+    as_json: bool = typer.Option(False, "--json", help="Print JSON."),
+) -> None:
+    """Print a thread's items, oldest first."""
+    items = _call(
+        "GET",
+        f"/agent/threads/{thread}/items",
+        params={"since": since} if since else None,
+    )
+    if as_json:
+        typer.echo(json.dumps(items))
+        return
+    for item in items:
+        typer.echo(_item_line(item))

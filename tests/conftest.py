@@ -13,6 +13,7 @@ from ea.cli import app
 from ea.daemon import create_app
 from ea.launcher import FakeLauncher
 from ea.store import Store, migrate
+from ea.tokens import TokenRegistry
 from helpers import fixed_clock
 
 # Output reads the same on a laptop and in CI. Typer forces colour when any of these is
@@ -51,6 +52,8 @@ class RunningDaemon:
     url: str
     client: httpx.Client
     launcher: FakeLauncher
+    tokens: TokenRegistry
+    store: Store
 
 
 @pytest.fixture
@@ -63,12 +66,16 @@ def make_daemon(tmp_path):
         db = tmp_path / "ea.db"
         migrate(db)
         store = Store(db, clock=fixed_clock())
-        app = create_app(
-            store, launcher, agents_root=tmp_path / "agents", web_root=web_root
-        )
         sock = socket.socket()
         sock.bind(("127.0.0.1", 0))
         url = f"http://127.0.0.1:{sock.getsockname()[1]}"
+        app = create_app(
+            store,
+            launcher,
+            agents_root=tmp_path / "agents",
+            base_url=url,
+            web_root=web_root,
+        )
         server = uvicorn.Server(
             uvicorn.Config(app, log_level="warning", timeout_graceful_shutdown=1)
         )
@@ -79,7 +86,13 @@ def make_daemon(tmp_path):
             time.sleep(0.01)
         client = httpx.Client(base_url=url, timeout=10)
         servers.append((server, thread, client, store))
-        return RunningDaemon(url=url, client=client, launcher=launcher)
+        return RunningDaemon(
+            url=url,
+            client=client,
+            launcher=launcher,
+            tokens=app.state.tokens,
+            store=store,
+        )
 
     yield make
     for server, thread, client, store in servers:
@@ -93,3 +106,24 @@ def make_daemon(tmp_path):
 def daemon(make_daemon):
     """A running daemon whose Assistant is a default `FakeLauncher`."""
     return make_daemon()
+
+
+@pytest.fixture
+def agent_cli(ea_home):
+    """Run `ea <args>` as an agent session does: with a token and the daemon's URL.
+
+    `agent_cli(daemon, session)(*args)`; a session of None runs with no token.
+    """
+    runner = CliRunner()
+
+    def bind(daemon, session=None):
+        env = {"EA_URL": daemon.url}
+        if session is not None:
+            env["EA_TOKEN"] = session.token
+
+        def run(*args: str):
+            return runner.invoke(app, list(args), prog_name="ea", env=env)
+
+        return run
+
+    return bind

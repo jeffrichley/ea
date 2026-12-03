@@ -28,6 +28,25 @@ export function toItem(out: ItemOut, holder: string): Item | UnknownItem {
       refs: [],
     };
   }
+  if (out.type === "progress") {
+    const { task, state, text } = out.body;
+    if (
+      typeof task === "string" &&
+      typeof text === "string" &&
+      (state === "running" || state === "done" || state === "failed")
+    ) {
+      return {
+        ...base,
+        type: "progress",
+        agent_id: out.author,
+        task_id: task,
+        step: task,
+        percent: null,
+        latest: text,
+        status: state,
+      };
+    }
+  }
   if (out.type === "event") {
     const event = toEvent(out.body, holder);
     if (event !== null) return { ...base, type: "event", event };

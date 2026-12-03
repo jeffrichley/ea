@@ -8,7 +8,7 @@ protocol, and one contract suite runs over both.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -24,13 +24,17 @@ class Caps:
 
 @dataclass(frozen=True)
 class StartRequest:
-    """One turn: which agent, from which home, saying what, resuming which session."""
+    """One turn: which agent, from which home, saying what, resuming which session.
+
+    `env` is added to the session's environment: the daemon's token and URL for `ea`.
+    """
 
     agent: str
     home: Path
     prompt: str
     caps: Caps = field(default_factory=Caps)
     resume_id: str | None = None
+    env: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -119,7 +123,8 @@ class FakeLauncher:
     async def start(self, request: StartRequest) -> AsyncIterator[LauncherEvent]:
         """Yield the script's events for this turn, then its `Result`."""
         self.started.append(request)
-        events = list(self._script(request))
+        # In a thread: a script may shell out to `ea`, which calls this very daemon.
+        events = list(await asyncio.to_thread(self._script, request))
         if not (events and isinstance(events[-1], Result)):
             session_id = request.resume_id
             if session_id is None:
