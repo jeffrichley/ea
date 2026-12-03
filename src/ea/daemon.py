@@ -19,6 +19,7 @@ from typing import Annotated, Any
 import uvicorn
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from ea.agent_api import agent_router
@@ -50,6 +51,7 @@ class ThreadOut(BaseModel):
     holder: str
     created_at: str
     updated_at: str
+    latest_gist: str | None = None
 
 
 class Stopped(BaseModel):
@@ -64,8 +66,8 @@ class Health(BaseModel):
     status: str
 
 
-def _thread_out(thread: Thread) -> ThreadOut:
-    return ThreadOut(**thread.__dict__)
+def _thread_out(thread: Thread, latest_gist: str | None = None) -> ThreadOut:
+    return ThreadOut(**thread.__dict__, latest_gist=latest_gist)
 
 
 class Broker:
@@ -153,12 +155,14 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 - wiring: one route per endpoint
     base_url: str = "",
     clock: Callable[[], datetime] | None = None,
     settings: SessionSettings | None = None,
+    web_root: Path | None = None,
 ) -> FastAPI:
     """Build the daemon's app over `store`, running sessions through `launcher`.
 
     `base_url` is the address agents' `ea` reaches the daemon at; sessions get it
     beside their token. `clock` and `settings` drive the session lifecycle; while the
-    app runs it keeps a spare Assistant warm and sweeps idle sessions.
+    app runs it keeps a spare Assistant warm and sweeps idle sessions. With
+    `web_root`, the PWA's build there is served at `/`, behind the API's routes.
     """
     broker = Broker()
     tokens = TokenRegistry(base_url)
@@ -191,7 +195,8 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 - wiring: one route per endpoint
 
     @app.get("/threads", response_model=list[ThreadOut])
     def list_threads() -> list[ThreadOut]:
-        return [_thread_out(t) for t in store.list_threads()]
+        gists = store.latest_gists()
+        return [_thread_out(t, gists.get(t.id)) for t in store.list_threads()]
 
     @app.post("/threads", response_model=ThreadOut, status_code=201)
     async def create_thread(body: NewMessage) -> ThreadOut:
@@ -246,7 +251,16 @@ def create_app(  # noqa: C901, PLR0913, PLR0917 - wiring: one route per endpoint
             headers={"Cache-Control": "no-cache"},
         )
 
+    if web_root is not None:
+        # Last, so every route above wins; the PWA keeps its place in its own state.
+        app.mount("/", StaticFiles(directory=web_root, html=True), name="pwa")
     return app
+
+
+def default_web_root() -> Path | None:
+    """The PWA build beside the source tree (`web/dist`), if it has been built."""
+    built = Path(__file__).resolve().parents[2] / "web" / "dist"
+    return built if (built / "index.html").is_file() else None
 
 
 def _make_launcher(name: str, home: EaHome) -> Launcher:
@@ -258,7 +272,7 @@ def _make_launcher(name: str, home: EaHome) -> Launcher:
 
 
 def serve(
-    home: EaHome, host: str, port: int, launcher_name: str
+    home: EaHome, host: str, port: int, launcher_name: str, web_root: Path | None
 ) -> None:  # pragma: no cover
     """Migrate the store, record this process, and serve until told to stop.
 
@@ -274,6 +288,7 @@ def serve(
         base_url=f"http://{host}:{port}",
         clock=lambda: datetime.now(UTC),  # noqa: TID251
         settings=home.session_settings(),
+        web_root=web_root,
     )
     home.write_state(DaemonState(pid=os.getpid(), host=host, port=port))
     try:
@@ -294,8 +309,15 @@ def main() -> None:  # pragma: no cover
     parser.add_argument("--port", type=int, required=True)
     # `sdk` runs real Claude on the subscription; `fake` plays scripted replies.
     parser.add_argument("--launcher", default="sdk")
+    parser.add_argument("--web", type=Path, help="The PWA build to serve.")
     args = parser.parse_args()
-    serve(EaHome(args.home, args.files), args.host, args.port, args.launcher)
+    serve(
+        EaHome(args.home, args.files),
+        args.host,
+        args.port,
+        args.launcher,
+        args.web or default_web_root(),
+    )
 
 
 if __name__ == "__main__":

@@ -168,6 +168,17 @@
             "title": "Id",
             "type": "string"
           },
+          "latest_gist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Gist"
+          },
           "title": {
             "title": "Title",
             "type": "string"

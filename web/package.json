@@ -13,7 +13,10 @@
     "lint": "eslint --max-warnings 0 .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "api": "openapi-typescript ../docs/openapi.json -o src/api/schema.ts",
+    "api:check": "openapi-typescript ../docs/openapi.json -o node_modules/.tmp/schema.ts && git diff --no-index --exit-code src/api/schema.ts node_modules/.tmp/schema.ts",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource/instrument-serif": "^5.3.0",
@@ -26,6 +29,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.65.2",
     "@storybook/addon-a11y": "^11.0.1",
     "@storybook/addon-vitest": "^11.0.1",
     "@storybook/react-vite": "^11.0.1",
@@ -46,6 +50,7 @@
     "globals": "^17.15.0",
     "jsdom": "^31.0.1",
     "msw": "^3.0.8",
+    "openapi-typescript": "7.13.0",
     "playwright": "^1.65.2",
     "prettier": "^3.10.1",
     "storybook": "^11.0.1",
@@ -53,5 +58,10 @@
     "typescript-eslint": "^8.74.0",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
   }
 }
