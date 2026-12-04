@@ -19,6 +19,7 @@ from ea.routines import (
     CommandJob,
     Job,
     NewRoutine,
+    RemindJob,
     Routine,
     Routines,
     RunJob,
@@ -47,21 +48,23 @@ class RoutineOut(BaseModel):
 
 
 class NewRoutineBody(BaseModel):
-    """What `ea routine add` sends: a one-shot, with an inline prompt or a command."""
+    """What `ea routine add` sends: a one-shot: an inline prompt, a reminder or a command."""
 
     at: str
     prompt: str | None = None
+    remind: str | None = None
     command: str | None = None
     timeout: float | None = None
     name: str | None = None
 
 
 def _job(body: NewRoutineBody) -> Job:
-    if (body.prompt is None) == (body.command is None):
+    given = [x for x in (body.prompt, body.remind, body.command) if x is not None]
+    if len(given) != 1:
         raise refuse(
             422,
-            "a routine does one thing: pass `--prompt <what to do>` "
-            "or `--command <script>`, not both",
+            "pass one of `--prompt <what to do>`, `--remind <title>` "
+            "or `--command <script>`",
         )
     if body.command is not None:
         if body.timeout is None:
@@ -69,8 +72,9 @@ def _job(body: NewRoutineBody) -> Job:
         if body.timeout <= 0:
             raise refuse(422, "--timeout must be above zero")
         return CommandJob(script=body.command, timeout=body.timeout)
-    assert body.prompt is not None  # one of the two is set
-    return RunJob(prompt=body.prompt)
+    if body.remind is not None:
+        return RemindJob(title=body.remind)
+    return RunJob(prompt=body.prompt or "")
 
 
 def routine_out(routine: Routine) -> RoutineOut:
@@ -106,11 +110,12 @@ def routine_router(
     async def add(body: NewRoutineBody, session: acting) -> RoutineOut:
         when = parse_time(body.at, "--at")
         assert when is not None  # `at` is required
+        job = _job(body)
         routine = routines.create(
             NewRoutine(
                 owner=session.agent,
                 trigger=AtTrigger(at=when),
-                job=_job(body),
+                job=job,
                 thread_id=session.thread_id,
                 name=body.name,
             )

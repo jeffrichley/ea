@@ -30,23 +30,29 @@ def add(  # noqa: PLR0913, PLR0917 -- one option per thing a routine is
     command: str | None = typer.Option(
         None,
         "--command",
-        help="A script in your home to run with no model, instead of --prompt.",
+        help="Instead of --prompt: a script in your home to run with no model.",
     ),
     timeout: float | None = typer.Option(
         None, "--timeout", help="Seconds a --command may run; default 60."
+    ),
+    remind: str | None = typer.Option(
+        None,
+        "--remind",
+        help="Instead of --prompt: a task with this title for the principal, and a push.",
     ),
     name: str | None = typer.Option(
         None, "--name", help="Default: the prompt's start."
     ),
     as_json: bool = JSON,
 ) -> None:
-    """Add a one-shot routine for you: at that time a worker session does the prompt, or the script runs."""
+    """Add a one-shot routine for you: a worker session does the prompt, a reminder fires, or a script runs."""
     routine = call(
         "POST",
         "/agent/routines",
         body={
             "at": at,
             "prompt": prompt,
+            "remind": remind,
             "command": command,
             "timeout": timeout,
             "name": name,

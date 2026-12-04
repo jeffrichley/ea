@@ -323,7 +323,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     )
     asks = AskService(store, ledger, sessions, workers, push)
     routines = Routines(store, agents_root)
-    routine_loop = RoutineLoop(routines, ledger, workers.kick)
+    routine_loop = RoutineLoop(routines, ledger, workers.kick, push=push)
     dispatching = _dispatching(workers, dispatch_every)
 
     @contextlib.asynccontextmanager

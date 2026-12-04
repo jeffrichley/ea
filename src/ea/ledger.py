@@ -580,6 +580,28 @@ class Ledger:
             )
         return self.require_run(run_id)
 
+    def record_reminder(self, task: Task, agent: str) -> Run:
+        """Record a reminder's fire as a finished run of kind `reminder`: no model ran."""
+        now = self._now()
+        run_id = uuid.uuid4().hex
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.insert(runs_table).values(
+                    id=run_id,
+                    task_id=task.id,
+                    agent=agent,
+                    kind="reminder",
+                    trigger="routine",
+                    started_at=now,
+                    ended_at=now,
+                    turns=0,
+                    input_tokens=0,
+                    output_tokens=0,
+                    outcome="ok",
+                )
+            )
+        return self.require_run(run_id)
+
     def get_run(self, run_id: str) -> Run | None:
         """Return the run, or None."""
         with self._engine.connect() as conn:

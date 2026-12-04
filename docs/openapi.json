@@ -629,7 +629,7 @@
         "type": "object"
       },
       "NewRoutineBody": {
-        "description": "What `ea routine add` sends: a one-shot, with an inline prompt or a command.",
+        "description": "What `ea routine add` sends: a one-shot: an inline prompt, a reminder or a command.",
         "properties": {
           "at": {
             "title": "At",
@@ -667,6 +667,17 @@
               }
             ],
             "title": "Prompt"
+          },
+          "remind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remind"
           },
           "timeout": {
             "anyOf": [

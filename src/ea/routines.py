@@ -21,14 +21,15 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import sqlalchemy as sa
 from pydantic import BaseModel
 from sqlalchemy.engine import Row
 
 from ea.api_common import refuse
-from ea.ledger import Ledger, NewTask
+from ea.ledger import PRINCIPAL, Ledger, NewTask
+from ea.push import PushService
 from ea.scripts import DEFAULT_TIMEOUT_SECONDS, OK, run_script, script_in_home
 from ea.store import Store, make_gist, routines_table
 
@@ -76,14 +77,12 @@ def _inline(work: Callable[[], None]) -> None:
 
 @dataclass(frozen=True)
 class FireContext:
-    """What a job may touch when it fires: the ledger, the clock, a nudge to workers.
-
-    `background` runs slow work (a script) off the loop; `agents_root` holds the homes.
-    """
+    """What a job may touch when it fires: the ledger, the clock, a nudge to workers."""
 
     ledger: Ledger
     now: datetime
     kick: Callable[[], None]
+    push: PushService | None = None
     agents_root: Path | None = None
     background: Callable[[Callable[[], None]], None] = _inline
 
@@ -113,6 +112,41 @@ class RunJob(BaseModel):
         ctx.kick()
 
 
+class RemindJob(BaseModel):
+    """Puts a task for the principal on the ledger, due at the fire, and pushes. No model.
+
+    A lost reminder is worse than a doubled one, so the loop fires this job before
+    claiming the fire (`claim_after_fire`), and `fire` does nothing for a fire it has
+    already made: a crash in between reminds once, not never and not twice.
+    """
+
+    type: Literal["remind"] = "remind"
+    title: str
+    claim_after_fire: ClassVar[bool] = True
+
+    def fire(self, routine: "Routine", ctx: FireContext) -> None:
+        """Make the task, record the run, push; skip all three if this fire was made."""
+        slot = datetime.fromisoformat(routine.next_fire_at or _iso(ctx.now))
+        if any(
+            t.routine_id == routine.id and t.due == slot.isoformat()
+            for t in ctx.ledger.tasks(assignee=PRINCIPAL)
+        ):
+            return
+        task = ctx.ledger.create(
+            NewTask(
+                name=self.title,
+                assignee=PRINCIPAL,
+                requester=routine.owner,
+                due=slot,
+                thread_id=routine.thread_id,
+                routine_id=routine.id,
+            )
+        )
+        ctx.ledger.record_reminder(task, routine.owner)
+        if ctx.push is not None:
+            ctx.push.heads_up("Reminder", self.title, urgent=True, url="#/home")
+
+
 class CommandJob(BaseModel):
     """Runs a script from the owner's home with no model; a failure reaches the principal."""
 
@@ -125,7 +159,7 @@ class CommandJob(BaseModel):
         ctx.background(lambda: self._run(routine, ctx))
 
     def _run(self, routine: "Routine", ctx: FireContext) -> None:
-        assert ctx.agents_root is not None  # the daemon wires it with the loop
+        assert ctx.agents_root is not None  # the loop wires it from `Routines`
         started = ctx.now
         result = run_script(
             ctx.agents_root / routine.owner, routine.owner, self.script, self.timeout
@@ -142,9 +176,10 @@ class CommandJob(BaseModel):
             )
 
 
-Job = RunJob | CommandJob
-JOBS: dict[str, type[RunJob] | type[CommandJob]] = {
+Job = RunJob | RemindJob | CommandJob
+JOBS: dict[str, type[RunJob] | type[RemindJob] | type[CommandJob]] = {
     "run": RunJob,
+    "remind": RemindJob,
     "command": CommandJob,
 }
 
@@ -238,13 +273,19 @@ class Routines:
         """Add a routine, or refuse one that breaks the rules."""
         if isinstance(new.job, RunJob):
             self._check_prompt(new.job.prompt)
-        else:
+        elif isinstance(new.job, RemindJob) and not new.job.title.strip():
+            raise refuse(422, "a reminder needs a title: pass `--remind <what>`")
+        elif isinstance(new.job, CommandJob):
             script_in_home(self.agents_root / new.owner, new.job.script)
         now = self._store.now()
         first = new.trigger.first_fire(now)
         routine_id = uuid.uuid4().hex
         name = (new.name or "").strip() or make_gist(
-            new.job.prompt if isinstance(new.job, RunJob) else new.job.script
+            new.job.prompt
+            if isinstance(new.job, RunJob)
+            else new.job.script
+            if isinstance(new.job, CommandJob)
+            else new.job.title
         )[:NAME_MAX]
         stamp = _iso(now)
         with self._engine.begin() as conn:

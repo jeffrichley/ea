@@ -18,7 +18,8 @@ import threading
 from collections.abc import Callable
 
 from ea.ledger import Ledger
-from ea.routines import FireContext, Routines
+from ea.push import PushService
+from ea.routines import FireContext, Routine, Routines
 
 log = logging.getLogger(__name__)
 
@@ -34,12 +35,14 @@ class RoutineLoop:
         ledger: Ledger,
         kick: Callable[[], None],
         max_sleep: float = MAX_SLEEP_SECONDS,
+        push: PushService | None = None,
     ) -> None:
         """Fire `routines`' jobs against `ledger`; `kick` nudges the worker manager."""
         self._routines = routines
         self._ledger = ledger
         self._kick = kick
         self._max_sleep = max_sleep
+        self._push = push
         self._wake = asyncio.Event()
         self._running: asyncio.AbstractEventLoop | None = None
         self._threads: list[threading.Thread] = []
@@ -77,22 +80,32 @@ class RoutineLoop:
         """Fire every routine whose time has come; return how many fired."""
         fired = 0
         for routine in self._routines.due():
+            # A job that must not lose a fire runs first and claims after, so a crash
+            # in between repeats it (the job skips a fire it already made).
+            after = getattr(routine.job, "claim_after_fire", False)
+            if after:
+                self._run_job(routine)
             if not self._routines.claim_fire(routine):
                 continue
             fired += 1
-            ctx = FireContext(
-                self._ledger,
-                self._routines.now(),
-                self._kick,
-                self._routines.agents_root,
-                self._background,
-            )
-            try:
-                routine.job.fire(routine, ctx)
-            except Exception:
-                # One broken routine must not stop the loop; failure routing is #97.
-                log.exception("routine %s failed to fire", routine.id)
+            if not after:
+                self._run_job(routine)
         return fired
+
+    def _run_job(self, routine: Routine) -> None:
+        ctx = FireContext(
+            self._ledger,
+            self._routines.now(),
+            self._kick,
+            self._push,
+            self._routines.agents_root,
+            self._background,
+        )
+        try:
+            routine.job.fire(routine, ctx)
+        except Exception:
+            # One broken routine must not stop the loop; failure routing is #97.
+            log.exception("routine %s failed to fire", routine.id)
 
     def sleep_for(self) -> float:
         """Seconds to wait before the earliest next fire, at most the cap."""
