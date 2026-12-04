@@ -83,7 +83,7 @@ def test_a_script_runs_in_the_owners_home_with_no_secrets(
     assert f"EA_AGENT={OWNER}" in seen
 
 
-def test_a_non_zero_exit_records_an_error_run_and_a_card_naming_the_routine(
+def test_a_non_zero_exit_records_an_error_run_and_the_one_shot_waits_for_a_retry(
     make_bench, home
 ):
     bench = make_bench(FakeLauncher())
@@ -97,7 +97,7 @@ def test_a_non_zero_exit_records_an_error_run_and_a_card_naming_the_routine(
     assert routine.state == "active"  # a failed one-shot waits for its retry
 
 
-def test_a_timeout_records_a_timeout_run_and_a_card(make_bench, home):
+def test_a_timeout_records_a_timeout_run(make_bench, home):
     bench = make_bench(FakeLauncher())
     add_command(bench, script(home, "slow.sh", "sleep 30"), timeout=0.3)
 

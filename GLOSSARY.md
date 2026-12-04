@@ -145,15 +145,19 @@ A record that something changed, inside ea or outside it (new mail, a calendar c
 _Avoid_: Event, trigger event, notification
 
 **Check**:
-A cheap test a **Routine** runs before waking any agent, deciding whether there is anything to do; a quiet check ends the fire with nothing shown.
+A cheap test a **Routine** runs before waking any agent, deciding whether there is anything to do; a quiet check ends the fire with nothing shown. A routine with a check may repeat as often as every minute; a run with no check, which wakes a model, at most every 15 minutes.
 _Avoid_: Probe, guard, condition
 
+**Quiet run**:
+A **Routine** run that had nothing to report: its worker closed the task with `ea task done --quiet`, or its **Command job** printed nothing. Nothing is posted and no thread is opened. Not a quiet **Check**, which ends the fire before any run.
+_Avoid_: Empty run, silent run
+
 **Command job**:
-A **Routine**'s job that runs a script from its owner's home with no model and no secrets; it is recorded as a **Run** of its own kind, and a failure or timeout reaches the principal on Home.
+A **Routine**'s job that runs a script from its owner's home with no model and no secrets; it is recorded as a **Run** of its own kind, and what the script prints is delivered to the routine's output (nothing printed is a **Quiet run**). A failure or timeout counts like any run's: a one-shot is retried at 1, 5 and 15 minutes and then raises a card on Home; a recurring one raises a card at its second failure in a row and pauses at its third. It may repeat as often as every minute.
 _Avoid_: Cron job, shell job
 
 **Reminder**:
-A **Routine** that, when it fires, puts a task for the principal on the **Ledger** and notifies them; no agent runs.
+A **Routine** that, when it fires, puts a task for the principal on the **Ledger** and notifies them; no agent runs. It fires once or on a schedule, and may repeat as often as every minute.
 _Avoid_: Alarm, nudge
 
 **Feature**:

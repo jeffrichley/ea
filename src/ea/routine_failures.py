@@ -6,8 +6,8 @@ failure counts on the routine (`consecutive_failures`); a success resets the cou
 `resume` does.
 
 - A one-shot is retried at 1, 5 and 15 minutes; when the last retry fails too, one card.
-- A recurring routine (every, cron, silence or on-signal) is not retried: it waits for its next slot. Its second failure in
-  a row raises one card, later failures update that card's count, and the third pauses
+- A recurring routine (every, cron, silence or on-signal) is not retried: it waits for
+  its next slot. Its second failure in a row raises one card, later failures update that card's count, and the third pauses
   the routine (reason "failed 3", with the multiplication sign), says so on the same
   card and sends a push: a routine that switched itself off is worth a buzz.
 
