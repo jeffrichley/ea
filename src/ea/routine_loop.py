@@ -112,6 +112,7 @@ class RoutineLoop:
             self._push,
             self._routines.agents_root,
             self._background,
+            self._routines.thread_exists,
         )
         try:
             routine.job.fire(routine, ctx)

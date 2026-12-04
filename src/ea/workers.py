@@ -39,6 +39,7 @@ from ea.ledger import (
 )
 from ea.limits import REJECTED, UsageLimits
 from ea.push import PushService
+from ea.routine_output import QUIET_GIST, Delivery
 from ea.store import GIST_MAX, Item, make_gist
 from ea.tokens import TokenRegistry
 
@@ -59,10 +60,16 @@ FAILURES = {
 
 def worker_prompt(task: Task) -> str:
     """What a worker session is told: the task, and the two ways to end it."""
+    quiet = (
+        f" A routine's result is posted for the principal to read. If there is nothing "
+        f'to report, use the gist "{QUIET_GIST}" and nothing is posted.'
+        if task.routine_id
+        else ""
+    )
     return (
         f"You have a task on the ledger: {task.name}\n\n{task.brief}\n\n"
         f'When it is finished, run `ea task done {task.id} --gist "<the result, at '
-        f'most {GIST_MAX} characters>"`. If you cannot finish it, run '
+        f'most {GIST_MAX} characters>"`.{quiet} If you cannot finish it, run '
         f'`ea task block {task.id} --reason "<why>"`. End only after one of the two.'
     )
 
@@ -79,6 +86,7 @@ class WorkerManager:
         append: Append,
         limits: UsageLimits | None = None,
         push: PushService | None = None,
+        delivery: Delivery | None = None,
     ) -> None:
         """Wire the manager; `append(thread, type, gist, body, author)` saves an item."""
         self._ledger = ledger
@@ -88,6 +96,7 @@ class WorkerManager:
         self._append = append
         self._limits = limits
         self._push = push
+        self._delivery = delivery
         self._lock = asyncio.Lock()
         self._ending: set[str] = set()
         self._tasks: set[asyncio.Task[None]] = set()
@@ -249,6 +258,8 @@ class WorkerManager:
             self._tell(
                 task, run_id, f"{task.assignee}'s run on {task.name} {reason}", outcome
             )
+        elif outcome == DONE and self._delivery is not None:
+            self._delivery.deliver(task, run_id)
         elif outcome == "blocked":
             now = self._ledger.require(task.id)
             why = now.block_reason or "no reason given"

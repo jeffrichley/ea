@@ -657,6 +657,17 @@
             ],
             "title": "Name"
           },
+          "output": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output"
+          },
           "prompt": {
             "anyOf": [
               {
@@ -923,6 +934,135 @@
         "title": "PushKey",
         "type": "object"
       },
+      "RoutineDetail": {
+        "description": "A routine with its runs, oldest first.",
+        "properties": {
+          "consecutive_failures": {
+            "title": "Consecutive Failures",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "job": {
+            "additionalProperties": true,
+            "title": "Job",
+            "type": "object"
+          },
+          "last_fired_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Fired At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next_fire_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Fire At"
+          },
+          "output": {
+            "additionalProperties": true,
+            "title": "Output",
+            "type": "object"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "pause_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pause Reason"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/RoutineRunOut"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "skips": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Skips",
+            "type": "array"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "thread_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thread Id"
+          },
+          "trigger": {
+            "additionalProperties": true,
+            "title": "Trigger",
+            "type": "object"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "owner",
+          "thread_id",
+          "trigger",
+          "job",
+          "output",
+          "state",
+          "pause_reason",
+          "consecutive_failures",
+          "next_fire_at",
+          "last_fired_at",
+          "created_at",
+          "updated_at",
+          "skips",
+          "runs"
+        ],
+        "title": "RoutineDetail",
+        "type": "object"
+      },
       "RoutineOut": {
         "description": "A routine.",
         "properties": {
@@ -1042,6 +1182,66 @@
           "skips"
         ],
         "title": "RoutineOut",
+        "type": "object"
+      },
+      "RoutineRunOut": {
+        "description": "One run of a routine: how it ended and whether its result was delivered.",
+        "properties": {
+          "delivery": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery"
+          },
+          "delivery_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Error"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "started_at",
+          "ended_at",
+          "outcome",
+          "delivery",
+          "delivery_error"
+        ],
+        "title": "RoutineRunOut",
         "type": "object"
       },
       "RunOut": {
@@ -2298,7 +2498,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RoutineOut"
+                  "$ref": "#/components/schemas/RoutineDetail"
                 }
               }
             },

@@ -43,6 +43,13 @@ def add(  # noqa: PLR0913, PLR0917 -- one option per thing a routine is
     name: str | None = typer.Option(
         None, "--name", help="Default: the prompt's start."
     ),
+    output: str | None = typer.Option(
+        None,
+        "--output",
+        help="Where results go: 'thread <id>' (quote it, or thread:<id>), 'new' "
+        "(a thread per run with something to say) or 'none'. "
+        "Default: the thread you are in.",
+    ),
     as_json: bool = JSON,
 ) -> None:
     """Add a one-shot routine for you: a worker session does the prompt, a reminder fires, or a script runs."""
@@ -56,6 +63,7 @@ def add(  # noqa: PLR0913, PLR0917 -- one option per thing a routine is
             "command": command,
             "timeout": timeout,
             "name": name,
+            "output": output,
         },
     )
     typer.echo(json.dumps(routine) if as_json else routine["id"])
@@ -90,6 +98,12 @@ def show(
     for key in ("pause_reason", "last_fired_at"):
         if found[key]:
             typer.echo(f"{key}: {found[key]}")
+    for run in found["runs"]:
+        note = f" ({run['delivery_error']})" if run["delivery_error"] else ""
+        typer.echo(
+            f"run {run['started_at']} {run['outcome']} "
+            f"delivery: {run['delivery'] or '-'}{note}"
+        )
     for skip in found["skips"]:
         typer.echo(f"{skip['at']} {skip['reason']}")
 
