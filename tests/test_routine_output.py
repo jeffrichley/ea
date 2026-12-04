@@ -159,7 +159,7 @@ async def test_a_run_whose_output_failed_to_land_is_ran_but_not_delivered(
     await fire(bench)
 
     [run] = bench.ledger.list_runs()
-    assert (run.outcome, run.delivery) == (DONE, "failed")
+    assert (run.outcome, run.delivery) == (DONE, "error")
     assert "disk full" in (run.delivery_error or "")
 
 

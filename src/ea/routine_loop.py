@@ -25,6 +25,7 @@ from typing import Any
 from ea import checks
 from ea.ledger import Ledger
 from ea.limits import UsageLimits
+from ea.outcomes import ERROR, FIRE, QUIET
 from ea.push import PushService
 from ea.routine_failures import RoutineFailures
 from ea.routine_jobs import FireContext
@@ -252,7 +253,7 @@ class RoutineLoop:
     def _decide(self, current: Routine, snapshot: Routine, result: ScriptResult) -> int:
         verdict = checks.read_verdict(result)
         if isinstance(verdict, str):
-            errors = self._routines.record_check(current, checks.FAILED, error=verdict)
+            errors = self._routines.record_check(current, ERROR, error=verdict)
             if errors >= checks.ERRORS_BEFORE_CARD:
                 # One card, its count kept in place, as for a routine's failed runs.
                 self._ledger.raise_routine_card(
@@ -269,7 +270,7 @@ class RoutineLoop:
             return 0
         self._routines.record_check(
             current,
-            checks.FIRE if verdict.fire else checks.QUIET,
+            FIRE if verdict.fire else QUIET,
             state=verdict.state,
             has_state=verdict.has_state,
         )

@@ -16,16 +16,13 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from ea.scripts import ERROR, OK, ScriptResult
+from ea.outcomes import ERROR, OK
+from ea.scripts import ScriptResult
 from ea.store import make_gist
 
 CHECK_TIMEOUT_SECONDS = 30.0
 STATE_MAX_BYTES = 16 * 1024
 ERRORS_BEFORE_CARD = 3
-
-QUIET = "quiet"
-FIRE = "fire"
-FAILED = "error"
 
 
 @dataclass(frozen=True)

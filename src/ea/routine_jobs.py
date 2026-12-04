@@ -15,8 +15,9 @@ from pydantic import BaseModel
 
 from ea.api_common import refuse
 from ea.ledger import PRINCIPAL, Ledger, NewTask
+from ea.outcomes import OK
 from ea.push import PushService
-from ea.scripts import DEFAULT_TIMEOUT_SECONDS, OK, run_script
+from ea.scripts import DEFAULT_TIMEOUT_SECONDS, run_script
 from ea.signals import Signal
 
 if TYPE_CHECKING:

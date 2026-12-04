@@ -15,12 +15,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ea.api_common import refuse
+from ea.outcomes import ERROR, OK, TIMEOUT
 from ea.store import make_gist
 
 DEFAULT_TIMEOUT_SECONDS = 60.0
-OK = "ok"
-ERROR = "error"
-TIMEOUT = "timeout"
 
 
 @dataclass(frozen=True)

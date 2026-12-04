@@ -188,8 +188,7 @@ def show(
     last = found.get("last_check")
     if last:
         detail = f" ({last['error']})" if last["error"] else ""
-        word = "quiet" if last["outcome"] == "quiet" else last["outcome"]
-        typer.echo(f"last checked {last['at']}, {word}{detail}")
+        typer.echo(f"last checked {last['at']}, {last['outcome']}{detail}")
     for run in found["runs"]:
         note = f" ({run['delivery_error']})" if run["delivery_error"] else ""
         typer.echo(

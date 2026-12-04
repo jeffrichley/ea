@@ -6,7 +6,7 @@ fact, kept on the run as `delivery`:
 - `delivered`: posted as an item, in the standing thread or in a thread opened for it.
 - `quiet`: the run had nothing to report, so nothing was posted and no thread opened.
 - `none`: the routine's output is none.
-- `failed`: the output could not be written; `delivery_error` says why. A run that
+- `error`: the output could not be written; `delivery_error` says why. A run that
   never finished its task has no delivery at all.
 
 A standing thread that no longer exists is re-created with the same title, and an
@@ -18,6 +18,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ea.ledger import Ledger, Task
+from ea.outcomes import DELIVERED, ERROR, NONE, QUIET
 from ea.routine_jobs import NewThreadOutput, NoOutput, ThreadOutput
 from ea.routines import Routine, Routines
 from ea.store import Item, Store, make_gist
@@ -28,11 +29,6 @@ Append = Callable[[str, str, str, dict[str, Any], str], Item]
 
 # What a routine's worker finishes with when it has nothing to say (not case-sensitive).
 QUIET_GIST = "nothing to report"
-
-DELIVERED = "delivered"
-QUIET = "quiet"
-NONE = "none"
-FAILED = "failed"
 
 
 class Delivery:
@@ -59,7 +55,7 @@ class Delivery:
         except Exception as error:
             log.exception("routine %s: output failed", routine.id)
             self._ledger.set_delivery(
-                run_id, FAILED, make_gist(f"{type(error).__name__}: {error}")
+                run_id, ERROR, make_gist(f"{type(error).__name__}: {error}")
             )
             return
         self._ledger.set_delivery(run_id, outcome)
