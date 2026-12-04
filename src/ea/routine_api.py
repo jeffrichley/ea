@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from ea.api_common import refuse
 from ea.ledger import ASSISTANT
 from ea.routine_loop import RoutineLoop
-from ea.routines import AtTrigger, NewRoutine, Routine, Routines, RunJob
+from ea.routines import AtTrigger, NewRoutine, RemindJob, Routine, Routines, RunJob
 from ea.task_api import parse_time
 from ea.tokens import AgentSession
 
@@ -39,10 +39,11 @@ class RoutineOut(BaseModel):
 
 
 class NewRoutineBody(BaseModel):
-    """What `ea routine add` sends: a one-shot with an inline prompt."""
+    """What `ea routine add` sends: a one-shot, with an inline prompt or a reminder."""
 
     at: str
-    prompt: str
+    prompt: str | None = None
+    remind: str | None = None
     name: str | None = None
 
 
@@ -79,11 +80,20 @@ def routine_router(
     async def add(body: NewRoutineBody, session: acting) -> RoutineOut:
         when = parse_time(body.at, "--at")
         assert when is not None  # `at` is required
+        if (body.prompt is None) == (body.remind is None):
+            raise refuse(
+                422, "pass one of `--prompt <what to do>` or `--remind <title>`"
+            )
+        job = (
+            RemindJob(title=body.remind)
+            if body.remind is not None
+            else RunJob(prompt=body.prompt or "")
+        )
         routine = routines.create(
             NewRoutine(
                 owner=session.agent,
                 trigger=AtTrigger(at=when),
-                job=RunJob(prompt=body.prompt),
+                job=job,
                 thread_id=session.thread_id,
                 name=body.name,
             )

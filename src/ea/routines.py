@@ -20,14 +20,15 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import sqlalchemy as sa
 from pydantic import BaseModel
 from sqlalchemy.engine import Row
 
 from ea.api_common import refuse
-from ea.ledger import Ledger, NewTask
+from ea.ledger import PRINCIPAL, Ledger, NewTask
+from ea.push import PushService
 from ea.store import Store, make_gist, routines_table
 
 ACTIVE = "active"
@@ -75,6 +76,7 @@ class FireContext:
     ledger: Ledger
     now: datetime
     kick: Callable[[], None]
+    push: PushService | None = None
 
 
 class RunJob(BaseModel):
@@ -102,8 +104,43 @@ class RunJob(BaseModel):
         ctx.kick()
 
 
-Job = RunJob
-JOBS: dict[str, type[RunJob]] = {"run": RunJob}
+class RemindJob(BaseModel):
+    """Puts a task for the principal on the ledger, due at the fire, and pushes. No model.
+
+    A lost reminder is worse than a doubled one, so the loop fires this job before
+    claiming the fire (`claim_after_fire`), and `fire` does nothing for a fire it has
+    already made: a crash in between reminds once, not never and not twice.
+    """
+
+    type: Literal["remind"] = "remind"
+    title: str
+    claim_after_fire: ClassVar[bool] = True
+
+    def fire(self, routine: "Routine", ctx: FireContext) -> None:
+        """Make the task, record the run, push; skip all three if this fire was made."""
+        slot = datetime.fromisoformat(routine.next_fire_at or _iso(ctx.now))
+        if any(
+            t.routine_id == routine.id and t.due == slot.isoformat()
+            for t in ctx.ledger.tasks(assignee=PRINCIPAL)
+        ):
+            return
+        task = ctx.ledger.create(
+            NewTask(
+                name=self.title,
+                assignee=PRINCIPAL,
+                requester=routine.owner,
+                due=slot,
+                thread_id=routine.thread_id,
+                routine_id=routine.id,
+            )
+        )
+        ctx.ledger.record_reminder(task, routine.owner)
+        if ctx.push is not None:
+            ctx.push.heads_up("Reminder", self.title, urgent=True, url="#/home")
+
+
+Job = RunJob | RemindJob
+JOBS: dict[str, type[RunJob] | type[RemindJob]] = {"run": RunJob, "remind": RemindJob}
 
 
 # --- outputs -------------------------------------------------------------------
@@ -194,11 +231,13 @@ class Routines:
         """Add a routine, or refuse one that breaks the rules."""
         if isinstance(new.job, RunJob):
             self._check_prompt(new.job.prompt)
+        elif isinstance(new.job, RemindJob) and not new.job.title.strip():
+            raise refuse(422, "a reminder needs a title: pass `--remind <what>`")
         now = self._store.now()
         first = new.trigger.first_fire(now)
         routine_id = uuid.uuid4().hex
         name = (new.name or "").strip() or make_gist(
-            new.job.prompt if isinstance(new.job, RunJob) else new.job.type
+            new.job.prompt if isinstance(new.job, RunJob) else new.job.title
         )[:NAME_MAX]
         stamp = _iso(now)
         with self._engine.begin() as conn:

@@ -629,7 +629,7 @@
         "type": "object"
       },
       "NewRoutineBody": {
-        "description": "What `ea routine add` sends: a one-shot with an inline prompt.",
+        "description": "What `ea routine add` sends: a one-shot, with an inline prompt or a reminder.",
         "properties": {
           "at": {
             "title": "At",
@@ -647,13 +647,30 @@
             "title": "Name"
           },
           "prompt": {
-            "title": "Prompt",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          },
+          "remind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remind"
           }
         },
         "required": [
-          "at",
-          "prompt"
+          "at"
         ],
         "title": "NewRoutineBody",
         "type": "object"
