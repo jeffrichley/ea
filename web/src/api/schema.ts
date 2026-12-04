@@ -948,6 +948,8 @@ export interface components {
             at: string;
             /** Name */
             name?: string | null;
+            /** Output */
+            output?: string | null;
             /** Prompt */
             prompt: string;
         };
@@ -1037,6 +1039,48 @@ export interface components {
             public_key: string;
         };
         /**
+         * RoutineDetail
+         * @description A routine with its runs, oldest first.
+         */
+        RoutineDetail: {
+            /** Consecutive Failures */
+            consecutive_failures: number;
+            /** Created At */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Job */
+            job: {
+                [key: string]: unknown;
+            };
+            /** Last Fired At */
+            last_fired_at: string | null;
+            /** Name */
+            name: string;
+            /** Next Fire At */
+            next_fire_at: string | null;
+            /** Output */
+            output: {
+                [key: string]: unknown;
+            };
+            /** Owner */
+            owner: string;
+            /** Pause Reason */
+            pause_reason: string | null;
+            /** Runs */
+            runs: components["schemas"]["RoutineRunOut"][];
+            /** State */
+            state: string;
+            /** Thread Id */
+            thread_id: string | null;
+            /** Trigger */
+            trigger: {
+                [key: string]: unknown;
+            };
+            /** Updated At */
+            updated_at: string;
+        };
+        /**
          * RoutineOut
          * @description A routine.
          */
@@ -1075,6 +1119,24 @@ export interface components {
             };
             /** Updated At */
             updated_at: string;
+        };
+        /**
+         * RoutineRunOut
+         * @description One run of a routine: how it ended and whether its result was delivered.
+         */
+        RoutineRunOut: {
+            /** Delivery */
+            delivery: string | null;
+            /** Delivery Error */
+            delivery_error: string | null;
+            /** Ended At */
+            ended_at: string | null;
+            /** Id */
+            id: string;
+            /** Outcome */
+            outcome: string;
+            /** Started At */
+            started_at: string;
         };
         /**
          * RunOut
@@ -1578,7 +1640,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RoutineOut"];
+                    "application/json": components["schemas"]["RoutineDetail"];
                 };
             };
             /** @description Validation Error */

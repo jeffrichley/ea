@@ -59,7 +59,12 @@ class RoutineLoop:
             if not self._routines.claim_fire(routine):
                 continue
             fired += 1
-            ctx = FireContext(self._ledger, self._routines.now(), self._kick)
+            ctx = FireContext(
+                self._ledger,
+                self._routines.now(),
+                self._kick,
+                self._routines.thread_exists,
+            )
             try:
                 routine.job.fire(routine, ctx)
             except Exception:

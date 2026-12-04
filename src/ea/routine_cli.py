@@ -30,11 +30,20 @@ def add(
     name: str | None = typer.Option(
         None, "--name", help="Default: the prompt's start."
     ),
+    output: str | None = typer.Option(
+        None,
+        "--output",
+        help="Where results go: 'thread <id>' (quote it, or thread:<id>), 'new' "
+        "(a thread per run with something to say) or 'none'. "
+        "Default: the thread you are in.",
+    ),
     as_json: bool = JSON,
 ) -> None:
     """Add a one-shot routine for you: at that time a worker session does the prompt."""
     routine = call(
-        "POST", "/agent/routines", body={"at": at, "prompt": prompt, "name": name}
+        "POST",
+        "/agent/routines",
+        body={"at": at, "prompt": prompt, "name": name, "output": output},
     )
     typer.echo(json.dumps(routine) if as_json else routine["id"])
 
@@ -68,6 +77,12 @@ def show(
     for key in ("pause_reason", "last_fired_at"):
         if found[key]:
             typer.echo(f"{key}: {found[key]}")
+    for run in found["runs"]:
+        note = f" ({run['delivery_error']})" if run["delivery_error"] else ""
+        typer.echo(
+            f"run {run['started_at']} {run['outcome']} "
+            f"delivery: {run['delivery'] or '-'}{note}"
+        )
 
 
 @routine_app.command("rm")

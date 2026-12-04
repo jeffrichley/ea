@@ -75,6 +75,7 @@ class FireContext:
     ledger: Ledger
     now: datetime
     kick: Callable[[], None]
+    thread_exists: Callable[[str], bool] = lambda _thread_id: True
 
 
 class RunJob(BaseModel):
@@ -93,7 +94,7 @@ class RunJob(BaseModel):
                 assignee=routine.owner,
                 requester=routine.owner,
                 brief=self.prompt,
-                thread_id=routine.thread_id,
+                thread_id=routine.output.task_thread(ctx),
                 routine_id=routine.id,
                 max_turns=self.max_turns,
                 max_seconds=self.max_seconds,
@@ -114,9 +115,54 @@ class NoOutput(BaseModel):
 
     type: Literal["none"] = "none"
 
+    def task_thread(self, ctx: FireContext) -> str | None:  # noqa: ARG002 - the shared shape
+        """The thread the run's task works in: none."""
+        return None
 
-Output = NoOutput
-OUTPUTS: dict[str, type[NoOutput]] = {"none": NoOutput}
+
+class ThreadOutput(BaseModel):
+    """Results go to one standing thread, kept by id and by the title it had."""
+
+    type: Literal["thread"] = "thread"
+    thread_id: str
+    title: str = ""
+
+    def task_thread(self, ctx: FireContext) -> str | None:
+        """The standing thread if it exists; a missing one is re-created on delivery."""
+        return self.thread_id if ctx.thread_exists(self.thread_id) else None
+
+
+class NewThreadOutput(BaseModel):
+    """Each run with something to say opens a thread titled for the routine."""
+
+    type: Literal["new"] = "new"
+
+    def task_thread(self, ctx: FireContext) -> str | None:  # noqa: ARG002 - the shared shape
+        """The thread the run's task works in: none, the thread comes with the result."""
+        return None
+
+
+Output = NoOutput | ThreadOutput | NewThreadOutput
+OUTPUTS: dict[str, type[Output]] = {
+    "none": NoOutput,
+    "thread": ThreadOutput,
+    "new": NewThreadOutput,
+}
+
+
+def parse_output(text: str) -> Output:
+    """Read `--output`: `none`, `new`, or `thread <id>` (also `thread:<id>`); or refuse."""
+    kind, _, rest = text.strip().replace(":", " ", 1).partition(" ")
+    rest = rest.strip()
+    if kind == "none" and not rest:
+        return NoOutput()
+    if kind == "new" and not rest:
+        return NewThreadOutput()
+    if kind == "thread" and rest:
+        return ThreadOutput(thread_id=rest)
+    raise refuse(
+        422, "--output is `thread <id>`, `new` or `none`: pass one of the three"
+    )
 
 
 # --- the routine ---------------------------------------------------------------
@@ -194,6 +240,7 @@ class Routines:
         """Add a routine, or refuse one that breaks the rules."""
         if isinstance(new.job, RunJob):
             self._check_prompt(new.job.prompt)
+        output = self._checked_output(new.output)
         now = self._store.now()
         first = new.trigger.first_fire(now)
         routine_id = uuid.uuid4().hex
@@ -210,7 +257,7 @@ class Routines:
                     thread_id=new.thread_id,
                     trigger=new.trigger.model_dump(mode="json"),
                     job=new.job.model_dump(mode="json"),
-                    output=new.output.model_dump(mode="json"),
+                    output=output.model_dump(mode="json"),
                     state=ACTIVE,
                     consecutive_failures=0,
                     next_fire_at=_iso(first) if first else None,
@@ -219,6 +266,30 @@ class Routines:
                 )
             )
         return self.require(routine_id)
+
+    def _checked_output(self, output: Output) -> Output:
+        """The output with a standing thread's title filled in; refuse one not there."""
+        if not isinstance(output, ThreadOutput):
+            return output
+        thread = self._store.get_thread(output.thread_id)
+        if thread is None:
+            raise refuse(
+                422, f"no thread {output.thread_id}: name a thread that exists"
+            )
+        return ThreadOutput(thread_id=thread.id, title=output.title or thread.title)
+
+    def thread_exists(self, thread_id: str) -> bool:
+        """Whether a thread with this id exists."""
+        return self._store.get_thread(thread_id) is not None
+
+    def set_output(self, routine: Routine, output: Output) -> None:
+        """Change where the routine's results go."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.update(routines_table)
+                .where(routines_table.c.id == routine.id)
+                .values(output=output.model_dump(mode="json"))
+            )
 
     @staticmethod
     def _check_prompt(prompt: str) -> None:

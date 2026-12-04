@@ -11,7 +11,15 @@ from alembic import command
 
 from ea.launcher import FakeLauncher, TextDelta
 from ea.routine_loop import RoutineLoop
-from ea.routines import ACTIVE, SPENT, AtTrigger, NewRoutine, Routines, RunJob
+from ea.routines import (
+    ACTIVE,
+    SPENT,
+    AtTrigger,
+    NewRoutine,
+    Routines,
+    RunJob,
+    ThreadOutput,
+)
 from ea.store import Store, alembic_config, migrate
 from helpers import ManualClock, until
 
@@ -26,6 +34,7 @@ def add(bench, seconds, prompt="check the boiler", owner="researcher", **job):
             trigger=AtTrigger(at=bench.clock.at(seconds)),
             job=RunJob(prompt=prompt, **job),
             thread_id=thread.id,
+            output=ThreadOutput(thread_id=thread.id),
         )
     )
 
