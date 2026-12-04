@@ -160,6 +160,7 @@ export function brief(parts: Partial<BriefOut> = {}): BriefOut {
     moving: [],
     done: [],
     handled: 0,
+    wakes: [],
     ...parts,
   };
 }

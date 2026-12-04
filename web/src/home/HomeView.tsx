@@ -357,6 +357,22 @@ export function HomeView({ go }: { go: (route: Route) => void }) {
 
           <section aria-label="Done for you" className={styles.section}>
             <SectionHeader title="Done for you" count={brief.done.length} />
+            {brief.wakes.length > 0 && (
+              <Card>
+                <ul className={styles.done} aria-label="Wake summaries">
+                  {brief.wakes.map((wake) => (
+                    <li key={wake.at}>
+                      <ListRow
+                        title={wake.gist}
+                        trailing={
+                          <time dateTime={wake.at}>{clockTime(wake.at)}</time>
+                        }
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
             {brief.done.length === 0 ? (
               <p className={styles.quiet}>Nothing finished yet.</p>
             ) : (

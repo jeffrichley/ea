@@ -307,6 +307,13 @@
             },
             "title": "Notices",
             "type": "array"
+          },
+          "wakes": {
+            "items": {
+              "$ref": "#/components/schemas/WakeOut"
+            },
+            "title": "Wakes",
+            "type": "array"
           }
         },
         "required": [
@@ -316,7 +323,8 @@
           "notices",
           "moving",
           "done",
-          "handled"
+          "handled",
+          "wakes"
         ],
         "title": "BriefOut",
         "type": "object"
@@ -642,6 +650,17 @@
             ],
             "title": "At"
           },
+          "catchup": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catchup"
+          },
           "check": {
             "anyOf": [
               {
@@ -770,6 +789,17 @@
               }
             ],
             "title": "Remind"
+          },
+          "stale_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale After"
           },
           "timeout": {
             "anyOf": [
@@ -1070,6 +1100,11 @@
             ],
             "title": "Active Hours"
           },
+          "catchup": {
+            "additionalProperties": true,
+            "title": "Catchup",
+            "type": "object"
+          },
           "check_script": {
             "anyOf": [
               {
@@ -1215,6 +1250,7 @@
           "created_at",
           "updated_at",
           "skips",
+          "catchup",
           "check_script",
           "last_check",
           "runs"
@@ -1236,6 +1272,11 @@
               }
             ],
             "title": "Active Hours"
+          },
+          "catchup": {
+            "additionalProperties": true,
+            "title": "Catchup",
+            "type": "object"
           },
           "check_script": {
             "anyOf": [
@@ -1375,6 +1416,7 @@
           "created_at",
           "updated_at",
           "skips",
+          "catchup",
           "check_script",
           "last_check"
         ],
@@ -2124,6 +2166,35 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WakeOut": {
+        "description": "One wake after sleep: what the routines did about the fires it missed.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "gist": {
+            "title": "Gist",
+            "type": "string"
+          },
+          "ran": {
+            "title": "Ran",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "gist",
+          "ran",
+          "skipped"
+        ],
+        "title": "WakeOut",
         "type": "object"
       },
       "WhoAmI": {

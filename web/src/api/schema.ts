@@ -853,6 +853,8 @@ export interface components {
             moving: components["schemas"]["TaskOut"][];
             /** Notices */
             notices: components["schemas"]["HomeNoticeOut"][];
+            /** Wakes */
+            wakes: components["schemas"]["WakeOut"][];
         };
         /**
          * ChoiceBody
@@ -1016,6 +1018,8 @@ export interface components {
         NewRoutineBody: {
             /** At */
             at?: string | null;
+            /** Catchup */
+            catchup?: string | null;
             /** Check */
             check?: string | null;
             /** Command */
@@ -1043,6 +1047,8 @@ export interface components {
             prompt?: string | null;
             /** Remind */
             remind?: string | null;
+            /** Stale After */
+            stale_after?: string | null;
             /** Timeout */
             timeout?: number | null;
             /** Tz */
@@ -1162,6 +1168,10 @@ export interface components {
             active_hours: {
                 [key: string]: unknown;
             } | null;
+            /** Catchup */
+            catchup: {
+                [key: string]: unknown;
+            };
             /** Check Script */
             check_script: string | null;
             /** Consecutive Failures */
@@ -1218,6 +1228,10 @@ export interface components {
             active_hours: {
                 [key: string]: unknown;
             } | null;
+            /** Catchup */
+            catchup: {
+                [key: string]: unknown;
+            };
             /** Check Script */
             check_script: string | null;
             /** Consecutive Failures */
@@ -1477,6 +1491,20 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * WakeOut
+         * @description One wake after sleep: what the routines did about the fires it missed.
+         */
+        WakeOut: {
+            /** At */
+            at: string;
+            /** Gist */
+            gist: string;
+            /** Ran */
+            ran: number;
+            /** Skipped */
+            skipped: number;
         };
         /**
          * WhoAmI

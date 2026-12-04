@@ -16,6 +16,7 @@ from ea.ledger import ASSISTANT, Ledger, Run
 from ea.routine_loop import RoutineLoop
 from ea.routines import (
     AtTrigger,
+    CatchUp,
     CommandJob,
     CronTrigger,
     EveryTrigger,
@@ -58,6 +59,7 @@ class RoutineOut(BaseModel):
     created_at: str
     updated_at: str
     skips: list[dict[str, str]]
+    catchup: dict[str, Any]
     check_script: str | None
     last_check: dict[str, Any] | None
 
@@ -79,6 +81,8 @@ class NewRoutineBody(BaseModel):
     timeout: float | None = None
     name: str | None = None
     output: str | None = None
+    catchup: str | None = None
+    stale_after: str | None = None
     check: str | None = None
 
 
@@ -153,6 +157,16 @@ def _trigger(body: NewRoutineBody) -> Trigger:
     return CronTrigger(expr=body.cron, tz=body.tz)
 
 
+def _catchup(body: NewRoutineBody) -> CatchUp:
+    """The catch-up policy `--catchup` and `--stale-after` ask for, or refuse."""
+    if body.catchup not in (None, "once", "skip"):
+        raise refuse(422, "--catchup is `once` or `skip`: pass one of the two")
+    return CatchUp(
+        policy="skip" if body.catchup == "skip" else "once",
+        stale_after=parse_interval(body.stale_after) if body.stale_after else None,
+    )
+
+
 def routine_out(routine: Routine) -> RoutineOut:
     """A routine as the API carries it."""
     return RoutineOut(
@@ -174,6 +188,7 @@ def routine_out(routine: Routine) -> RoutineOut:
         created_at=routine.created_at,
         updated_at=routine.updated_at,
         skips=routine.skips,
+        catchup=routine.catchup.model_dump(mode="json"),
         check_script=routine.check_script,
         last_check=routine.last_check,
     )
@@ -210,6 +225,7 @@ def routine_router(  # noqa: C901 - one nested route per verb
                 name=body.name,
                 active_hours=parse_hours(body.hours, body.tz) if body.hours else None,
                 output=output,
+                catchup=_catchup(body),
                 check_script=body.check,
             )
         )

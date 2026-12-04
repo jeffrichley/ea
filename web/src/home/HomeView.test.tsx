@@ -322,6 +322,26 @@ test("finished work is listed with its result", async () => {
   expect(within(done).getByText("Six read")).toBeVisible();
 });
 
+test("a wake after sleep is one summary line under Done", async () => {
+  briefIs(
+    brief({
+      wakes: [
+        {
+          at: "2026-12-03T09:00:00+00:00",
+          gist: "Slept 9h: ran 4, skipped 3",
+          ran: 4,
+          skipped: 3,
+        },
+      ],
+    }),
+  );
+  render(<App />);
+
+  const done = await screen.findByRole("region", { name: "Done for you" });
+
+  expect(within(done).getByText("Slept 9h: ran 4, skipped 3")).toBeVisible();
+});
+
 test("Home asks again when the daemon says something changed", async () => {
   const stream = new FakeBriefStream();
   stream.serve();

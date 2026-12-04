@@ -74,6 +74,17 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
         "--remind",
         help="Instead of --prompt: a task with this title for the principal, and a push.",
     ),
+    catchup: str | None = typer.Option(
+        None,
+        "--catchup",
+        help="Fires missed in a sleep: 'once' (default, one run for all) or 'skip'. "
+        "A one-shot always runs.",
+    ),
+    stale_after: str | None = typer.Option(
+        None,
+        "--stale-after",
+        help="Skip a missed fire this overdue, like 2h: a morning brief at noon.",
+    ),
     name: str | None = typer.Option(
         None, "--name", help="Default: the prompt's start."
     ),
@@ -115,6 +126,8 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
         "timeout": timeout,
         "name": name,
         "output": output,
+        "catchup": catchup,
+        "stale_after": stale_after,
         "check": check,
     }
     routine = call("POST", "/agent/routines", body=body)
