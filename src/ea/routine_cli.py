@@ -33,10 +33,15 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
         None, "--at", help="Fire once, at a time like 2026-12-05T09:00Z."
     ),
     every: str | None = typer.Option(
-        None, "--every", help="Repeat on an interval like 30m, 2h or 1d (at least 15m)."
+        None,
+        "--every",
+        help="Repeat on an interval like 30m, 2h or 1d: at least 15m for a prompt or "
+        "playbook run with no --check, at least 1m for --command, --remind or --check.",
     ),
     cron: str | None = typer.Option(
-        None, "--cron", help='Repeat by a cron expression like "0 7 * * *".'
+        None,
+        "--cron",
+        help='Repeat by a cron expression like "0 7 * * *", at most as often as --every allows.',
     ),
     tz: str | None = typer.Option(
         None,

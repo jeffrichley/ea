@@ -14,6 +14,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from cronsim import CronSim, CronSimError
+from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from ea.api_common import refuse
@@ -37,7 +38,22 @@ class AtTrigger(BaseModel):
         return None
 
 
-MIN_INTERVAL = timedelta(minutes=15)
+MIN_INTERVAL = timedelta(minutes=15)  # a run job with no check wakes a model
+MIN_CHEAP_INTERVAL = timedelta(minutes=1)  # a script, a reminder or a check costs none
+
+
+def too_often(floor: timedelta, flag: str) -> HTTPException:
+    """The refusal for a schedule faster than `floor`, saying what may go faster."""
+    if floor == MIN_INTERVAL:
+        return refuse(
+            422,
+            f"a run job with no check repeats at most every 15 minutes: fix `{flag}`; "
+            "a `--command`, a `--remind` or a routine with `--check` may repeat "
+            "every minute",
+        )
+    return refuse(422, f"a routine repeats at most every minute: fix `{flag}`")
+
+
 DEFAULT_CHECK_AT = "09:00"
 SLOT_SCAN_LIMIT = 2000  # slots looked at for one inside the active hours
 _INTERVAL = re.compile(r"(\d+)([smhd])")
@@ -100,8 +116,8 @@ class CronTrigger(BaseModel):
         """The zone the expression is read in."""
         return _zone(self.tz)
 
-    def check(self) -> None:
-        """Refuse an expression that is not cron, or that fires too often."""
+    def check(self, floor: timedelta = MIN_INTERVAL) -> None:
+        """Refuse an expression that is not cron, or that fires oftener than `floor`."""
         try:
             CronSim(self.expr, datetime(2026, 1, 1))
         except CronSimError:
@@ -117,10 +133,8 @@ class CronTrigger(BaseModel):
             slots.append(slot)
             after = slot
         gaps = [b - a for a, b in pairwise(slots)]
-        if min(gaps) < MIN_INTERVAL:
-            raise refuse(
-                422, "a routine fires at most every 15 minutes: widen `--cron`"
-            )
+        if min(gaps) < floor:
+            raise too_often(floor, "--cron")
 
     def first_fire(self, now: datetime) -> datetime | None:
         """The first slot after now."""

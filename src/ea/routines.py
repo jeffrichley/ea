@@ -38,6 +38,7 @@ from ea.routine_jobs import (
     ThreadOutput,
 )
 from ea.routine_triggers import (
+    MIN_CHEAP_INTERVAL,
     MIN_INTERVAL,
     MISSED_AFTER,
     MISSED_SCAN_LIMIT,
@@ -52,6 +53,7 @@ from ea.routine_triggers import (
     Trigger,
     is_repeating,
     next_slot,
+    too_often,
 )
 from ea.scripts import script_in_home
 from ea.signals import require_filter
@@ -246,17 +248,21 @@ class Routines:
         if isinstance(trigger, SilenceTrigger):
             trigger.check()
 
+    @staticmethod
+    def _floor(new: NewRoutine) -> timedelta:
+        """How often a routine may repeat: a model is woken only by a run with no check."""
+        wakes_model = new.job.uses_model and new.check_script is None
+        return MIN_INTERVAL if wakes_model else MIN_CHEAP_INTERVAL
+
     def _check_schedule(self, new: NewRoutine) -> None:
         trigger = new.trigger
+        floor = self._floor(new)
         if isinstance(trigger, EveryTrigger):
             trigger.zone()
-            if trigger.every < MIN_INTERVAL:
-                raise refuse(
-                    422,
-                    "a routine repeats at most every 15 minutes: lengthen `--every`",
-                )
+            if trigger.every < floor:
+                raise too_often(floor, "--every")
         if isinstance(trigger, CronTrigger):
-            trigger.check()
+            trigger.check(floor)
         if new.active_hours is not None:
             if not is_repeating(trigger):
                 raise refuse(

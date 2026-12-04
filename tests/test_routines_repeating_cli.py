@@ -44,11 +44,50 @@ def test_every_adds_a_repeating_routine_that_follows_a_playbook(researcher):
     assert routine["state"] == "active"
 
 
-def test_every_under_fifteen_minutes_is_refused_as_usage(researcher):
-    result = researcher("routine", "add", "--every", "10m", *PLAYBOOK)
+def test_every_under_fifteen_minutes_is_refused_for_a_run_job_with_no_check(
+    researcher,
+):
+    every = researcher("routine", "add", "--every", "10m", *PLAYBOOK)
+    cron = researcher("routine", "add", "--cron", "*/5 * * * *", *PLAYBOOK)
+
+    assert every.exit_code == exitcodes.USAGE
+    assert cron.exit_code == exitcodes.USAGE
+    assert "15" in every.output
+    assert "15" in cron.output
+
+
+@pytest.fixture
+def tool(tmp_path):
+    """A script in the researcher's home, `scripts/ok.sh`, as a command or a check."""
+    path = tmp_path / "agents" / "researcher" / "scripts" / "ok.sh"
+    path.parent.mkdir(parents=True)
+    path.write_text("#!/bin/sh\necho '{\"fire\": false}'\n")
+    path.chmod(0o755)
+    return "scripts/ok.sh"
+
+
+@pytest.mark.parametrize(
+    "schedule", [("--every", "1m"), ("--cron", "* * * * *")], ids=["every", "cron"]
+)
+@pytest.mark.parametrize("kind", ["command", "check", "remind"])
+def test_a_script_a_check_or_a_reminder_may_repeat_every_minute(
+    researcher, tool, schedule, kind
+):
+    job = {
+        "command": ("--command", tool),
+        "check": (*PLAYBOOK, "--check", tool),
+        "remind": ("--remind", "stretch"),
+    }[kind]
+
+    routine = add(researcher, *schedule, *job)
+
+    assert routine["state"] == "active"
+
+
+def test_nothing_repeats_faster_than_every_minute(researcher, tool):
+    result = researcher("routine", "add", "--every", "30s", "--command", tool)
 
     assert result.exit_code == exitcodes.USAGE
-    assert "15" in result.output
 
 
 def test_cron_defaults_to_the_system_timezone_and_tz_pins_one(researcher, monkeypatch):
