@@ -14,7 +14,16 @@ from pydantic import BaseModel
 from ea.api_common import refuse
 from ea.ledger import ASSISTANT
 from ea.routine_loop import RoutineLoop
-from ea.routines import AtTrigger, NewRoutine, Routine, Routines, RunJob
+from ea.routines import (
+    AtTrigger,
+    NewRoutine,
+    OnSignal,
+    Routine,
+    Routines,
+    RunJob,
+    Trigger,
+)
+from ea.signals import parse_filter
 from ea.task_api import parse_time
 from ea.tokens import AgentSession
 
@@ -39,11 +48,24 @@ class RoutineOut(BaseModel):
 
 
 class NewRoutineBody(BaseModel):
-    """What `ea routine add` sends: a one-shot with an inline prompt."""
+    """What `ea routine add` sends: a trigger (`at`, or `on` with a `filter`) and a prompt."""
 
-    at: str
+    at: str | None = None
+    on: str | None = None
+    filter: list[str] = []
     prompt: str
     name: str | None = None
+
+
+def _trigger(body: NewRoutineBody) -> Trigger:
+    """The trigger the body asks for: exactly one of `at` and `on`, or refuse."""
+    if (body.at is None) == (body.on is None):
+        raise refuse(422, "pass one trigger: `--at <time>` or `--on <signal>`")
+    if body.on is not None:
+        return OnSignal(on=body.on, filter=parse_filter(body.filter))
+    when = parse_time(body.at, "--at")
+    assert when is not None  # `at` was given
+    return AtTrigger(at=when)
 
 
 def routine_out(routine: Routine) -> RoutineOut:
@@ -77,12 +99,10 @@ def routine_router(
 
     @router.post("", response_model=RoutineOut, status_code=201)
     async def add(body: NewRoutineBody, session: acting) -> RoutineOut:
-        when = parse_time(body.at, "--at")
-        assert when is not None  # `at` is required
         routine = routines.create(
             NewRoutine(
                 owner=session.agent,
-                trigger=AtTrigger(at=when),
+                trigger=_trigger(body),
                 job=RunJob(prompt=body.prompt),
                 thread_id=session.thread_id,
                 name=body.name,

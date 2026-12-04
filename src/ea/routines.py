@@ -23,11 +23,12 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 import sqlalchemy as sa
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.engine import Row
 
 from ea.api_common import refuse
 from ea.ledger import Ledger, NewTask
+from ea.signals import Signal, require_filter
 from ea.store import Store, make_gist, routines_table
 
 ACTIVE = "active"
@@ -61,8 +62,31 @@ class AtTrigger(BaseModel):
         return None
 
 
-Trigger = AtTrigger  # grows into a union as trigger types arrive
-TRIGGERS: dict[str, type[AtTrigger]] = {"at": AtTrigger}
+class OnSignal(BaseModel):
+    """Fires when a signal arrives, once for all that arrive within a minute.
+
+    It has no time of its own: `next_fire_at` is set when the first signal of a burst
+    is gathered (see `ea.signals`), and the routine stays active between bursts.
+    """
+
+    type: Literal["on"] = "on"
+    on: str
+    filter: dict[str, str] = Field(default_factory=dict)
+
+    def first_fire(self, now: datetime) -> datetime | None:  # noqa: ARG002 - the shared shape
+        """When it fires first: when a signal arrives, so no time yet."""
+        return None
+
+    def next_fire(self, fired: datetime, now: datetime) -> datetime | None:  # noqa: ARG002 - the shared shape
+        """When it fires after a fire: when the next signal arrives, so no time yet."""
+        return None
+
+
+Trigger = AtTrigger | OnSignal  # grows as trigger types arrive
+TRIGGERS: dict[str, type[AtTrigger] | type[OnSignal]] = {
+    "at": AtTrigger,
+    "on": OnSignal,
+}
 
 
 # --- jobs ----------------------------------------------------------------------
@@ -75,6 +99,16 @@ class FireContext:
     ledger: Ledger
     now: datetime
     kick: Callable[[], None]
+    signals: tuple[Signal, ...] = ()  # what an `on` routine was woken by, oldest first
+    depth: int = 0  # how deep the signal chain is that woke it
+
+
+def _with_signals(prompt: str, signals: tuple[Signal, ...]) -> str:
+    """The prompt, then the signals that woke the routine, when any did."""
+    if not signals:
+        return prompt
+    lines = "\n".join(f"- {s.line()}" for s in signals)
+    return f"{prompt}\n\nSignals that woke this routine:\n{lines}"
 
 
 class RunJob(BaseModel):
@@ -92,7 +126,8 @@ class RunJob(BaseModel):
                 name=routine.name,
                 assignee=routine.owner,
                 requester=routine.owner,
-                brief=self.prompt,
+                brief=_with_signals(self.prompt, ctx.signals),
+                signal_depth=ctx.depth,
                 thread_id=routine.thread_id,
                 routine_id=routine.id,
                 max_turns=self.max_turns,
@@ -194,6 +229,8 @@ class Routines:
         """Add a routine, or refuse one that breaks the rules."""
         if isinstance(new.job, RunJob):
             self._check_prompt(new.job.prompt)
+        if isinstance(new.trigger, OnSignal):
+            require_filter(new.trigger.on, new.trigger.filter)
         now = self._store.now()
         first = new.trigger.first_fire(now)
         routine_id = uuid.uuid4().hex
@@ -328,7 +365,10 @@ class Routines:
                 )
                 .values(
                     next_fire_at=_iso(following) if following else None,
-                    state=ACTIVE if following else SPENT,
+                    # An `on` routine waits for its next signal; a one-shot is spent.
+                    state=ACTIVE
+                    if following or isinstance(routine.trigger, OnSignal)
+                    else SPENT,
                     last_fired_at=_iso(now),
                     updated_at=_iso(now),
                 )

@@ -15,9 +15,11 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 
-from ea.ledger import Ledger
-from ea.routines import FireContext, Routines
+from ea.ledger import ASSISTANT, Ledger
+from ea.routines import FireContext, OnSignal, Routine, Routines
+from ea.store import make_gist
 
 log = logging.getLogger(__name__)
 
@@ -54,18 +56,46 @@ class RoutineLoop:
 
     def fire_due(self) -> int:
         """Fire every routine whose time has come; return how many fired."""
+        signals = self._ledger.signals
+        signals.sweep(self._ledger)
         fired = 0
         for routine in self._routines.due():
             if not self._routines.claim_fire(routine):
                 continue
+            ctx = self._context(routine)
+            if ctx is None:
+                continue
             fired += 1
-            ctx = FireContext(self._ledger, self._routines.now(), self._kick)
             try:
                 routine.job.fire(routine, ctx)
             except Exception:
                 # One broken routine must not stop the loop; failure routing is #97.
                 log.exception("routine %s failed to fire", routine.id)
         return fired
+
+    def _context(self, routine: Routine) -> FireContext | None:
+        """What the routine's job gets, or None when the fire has nothing to run on.
+
+        An on-signal routine gets the signals it gathered. Those past the depth cap are not
+        run on: a Needs-you card says so, so a runaway chain is heard, not silent.
+        """
+        ctx = FireContext(self._ledger, self._routines.now(), self._kick)
+        if not isinstance(routine.trigger, OnSignal):
+            return ctx
+        signals = self._ledger.signals
+        run_on, too_deep = signals.take(routine.id)
+        if too_deep:
+            self._ledger.add_notice(
+                ASSISTANT,
+                make_gist(
+                    f"{routine.name} did not fire on {too_deep[0].type}: signals from "
+                    f"its own work chain deeper than {signals.depth_cap()}"
+                ),
+                urgent=True,
+            )
+        if not run_on:
+            return None
+        return replace(ctx, signals=tuple(run_on), depth=max(s.depth for s in run_on))
 
     def sleep_for(self) -> float:
         """Seconds to wait before the earliest next fire, at most the cap."""

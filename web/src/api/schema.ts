@@ -941,13 +941,20 @@ export interface components {
         };
         /**
          * NewRoutineBody
-         * @description What `ea routine add` sends: a one-shot with an inline prompt.
+         * @description What `ea routine add` sends: a trigger (`at`, or `on` with a `filter`) and a prompt.
          */
         NewRoutineBody: {
             /** At */
-            at: string;
+            at?: string | null;
+            /**
+             * Filter
+             * @default []
+             */
+            filter: string[];
             /** Name */
             name?: string | null;
+            /** On */
+            on?: string | null;
             /** Prompt */
             prompt: string;
         };
@@ -2015,7 +2022,9 @@ export interface operations {
             query: {
                 name: string;
             };
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2048,7 +2057,9 @@ export interface operations {
     show_brief_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2063,12 +2074,23 @@ export interface operations {
                     "application/json": components["schemas"]["BriefOut"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     failure_seen_brief_failures__task_id__seen_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 task_id: string;
             };
@@ -2099,7 +2121,9 @@ export interface operations {
     seen_brief_notices__notice_id__seen_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 notice_id: string;
             };
@@ -2130,7 +2154,9 @@ export interface operations {
     stream_brief_stream_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2143,12 +2169,23 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     health_health_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2163,12 +2200,23 @@ export interface operations {
                     "application/json": components["schemas"]["Health"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     key_push_key_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2183,12 +2231,23 @@ export interface operations {
                     "application/json": components["schemas"]["PushKey"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     subscribe_push_subscriptions_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2221,7 +2280,9 @@ export interface operations {
     unsubscribe_push_subscriptions_remove_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2258,7 +2319,9 @@ export interface operations {
                 status?: string | null;
                 thread?: string | null;
             };
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2287,7 +2350,9 @@ export interface operations {
     show_tasks__task_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 task_id: string;
             };
@@ -2318,7 +2383,9 @@ export interface operations {
     answer_held_tasks__task_id__answer_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 task_id: string;
             };
@@ -2353,7 +2420,9 @@ export interface operations {
     list_threads_threads_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2368,12 +2437,23 @@ export interface operations {
                     "application/json": components["schemas"]["ThreadOut"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     create_thread_threads_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2408,7 +2488,9 @@ export interface operations {
             query: {
                 name: string;
             };
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 thread_id: string;
             };
@@ -2443,7 +2525,9 @@ export interface operations {
     download_threads__thread_id__attachments__attachment_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 thread_id: string;
                 attachment_id: string;
@@ -2475,7 +2559,9 @@ export interface operations {
             query?: {
                 after?: number;
             };
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 thread_id: string;
             };
@@ -2506,7 +2592,9 @@ export interface operations {
     answer_threads__thread_id__items__item_id__answer_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 thread_id: string;
                 item_id: string;
@@ -2542,7 +2630,9 @@ export interface operations {
     post_message_threads__thread_id__messages_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 thread_id: string;
             };
@@ -2577,7 +2667,9 @@ export interface operations {
     stop_thread_threads__thread_id__stop_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 thread_id: string;
             };
@@ -2612,6 +2704,7 @@ export interface operations {
             };
             header?: {
                 "last-event-id"?: string | null;
+                authorization?: string | null;
             };
             path: {
                 thread_id: string;

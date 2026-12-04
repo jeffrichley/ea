@@ -6,6 +6,8 @@ import pytest
 
 from ea import exitcodes
 from ea.launcher import FakeLauncher, TextDelta
+from ea.ledger import NewTask
+from ea.routines import NewRoutine, OnSignal, RunJob
 from helpers import ManualClock, wait_for
 
 
@@ -111,3 +113,97 @@ def test_a_routine_added_through_the_cli_fires_into_a_worker_session(
         json.loads(ea("routine", "show", routine["id"], "--json").output)["state"]
         == "spent"
     )
+
+
+def test_add_on_a_signal_makes_a_routine_that_waits_for_it(assistant):
+    routine = add(
+        assistant,
+        "--on",
+        "task.done",
+        "--filter",
+        "assignee=writer",
+        "--filter",
+        "requester=assistant",
+        "--prompt",
+        "check the finished work",
+    )
+
+    assert routine["trigger"] == {
+        "type": "on",
+        "on": "task.done",
+        "filter": {"assignee": "writer", "requester": "assistant"},
+    }
+    assert (routine["state"], routine["next_fire_at"]) == ("active", None)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--on", "weather.changed"],
+        ["--on", "task.done", "--filter", "colour=red"],
+        ["--on", "task.done", "--filter", "no-equals-sign"],
+        ["--on", "task.done", "--at", "2030-01-02T09:00Z"],
+        [],
+    ],
+)
+def test_a_bad_trigger_is_refused_as_usage(assistant, args):
+    result = assistant("routine", "add", "--prompt", "x", *args)
+
+    assert result.exit_code == exitcodes.USAGE
+
+
+def test_a_signal_through_the_daemon_fires_the_routine_after_the_window(
+    make_daemon, agent_cli
+):
+    clock = ManualClock()
+    daemon = make_daemon(FakeLauncher(lambda r: [TextDelta("done")]), clock=clock)
+    thread = daemon.store.create_thread("a topic", "assistant")
+    ea = agent_cli(daemon, daemon.tokens.issue("assistant", thread.id))
+    add(ea, "--on", "task.created", "--filter", "name=plant", "--prompt", "react")
+
+    result = ea("task", "create", "plant", "--assignee", "gardener")
+    assert result.exit_code == 0, result.output
+    daemon.app.state.routine_loop.fire_due()
+    assert [r for r in daemon.launcher.started if r.agent == "assistant"] == []
+    clock.advance(60)
+    daemon.app.state.routine_loop.wake()
+
+    wait_for(lambda: [r for r in daemon.launcher.started if r.agent == "assistant"])
+    [request] = [r for r in daemon.launcher.started if r.agent == "assistant"]
+    assert "task.created" in request.prompt
+    assert "plant" in request.prompt
+
+
+def test_what_a_routines_session_does_is_not_a_signal_to_that_routine(
+    make_daemon, agent_cli
+):
+    clock = ManualClock()
+    daemon = make_daemon(FakeLauncher(lambda r: [TextDelta("done")]), clock=clock)
+    routine = daemon.app.state.routines.create(
+        NewRoutine(
+            owner="assistant",
+            trigger=OnSignal(on="task.created"),
+            job=RunJob(prompt="react"),
+        )
+    )
+    run = daemon.ledger.create(
+        NewTask(
+            name="its run",
+            assignee="assistant",
+            requester="assistant",
+            routine_id=routine.id,
+            signal_depth=2,
+        )
+    )
+    ea = agent_cli(daemon, daemon.tokens.issue("assistant", None, run.id))
+
+    assert ea("task", "create", "made by the run").exit_code == 0
+
+    made = [
+        s
+        for s in daemon.ledger.signals.list_all("task.created")
+        if s.subject["name"] == "made by the run"
+    ]
+    assert [(s.cause_routine_id, s.depth) for s in made] == [(routine.id, 3)]
+    clock.advance(3600)
+    assert daemon.app.state.routine_loop.fire_due() == 0

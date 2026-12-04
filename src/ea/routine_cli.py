@@ -14,6 +14,12 @@ from ea.agent_cli import call
 routine_app = typer.Typer(help="Work the routines.", no_args_is_help=True)
 
 JSON = typer.Option(False, "--json", help="Print JSON.")
+FILTER = typer.Option(
+    None,
+    "--filter",
+    help="With --on: only signals whose field matches, like assignee=writer. "
+    "Repeat to require several.",
+)
 
 
 def _line(routine: dict[str, Any]) -> str:
@@ -22,8 +28,17 @@ def _line(routine: dict[str, Any]) -> str:
 
 
 @routine_app.command("add")
-def add(
-    at: str = typer.Option(..., "--at", help="When it fires, like 2026-12-05T09:00Z."),
+def add(  # noqa: PLR0913, PLR0917 -- one option per trigger and job setting
+    at: str | None = typer.Option(
+        None, "--at", help="When it fires, like 2026-12-05T09:00Z."
+    ),
+    on: str | None = typer.Option(
+        None,
+        "--on",
+        help="A signal to fire on: task.created|assigned|done|blocked|overdue, "
+        "or item.<type> like item.message. Signals within a minute make one run.",
+    ),
+    filter_: list[str] | None = FILTER,
     prompt: str = typer.Option(
         ..., "--prompt", help="What the worker session does, at most 500 characters."
     ),
@@ -32,9 +47,20 @@ def add(
     ),
     as_json: bool = JSON,
 ) -> None:
-    """Add a one-shot routine for you: at that time a worker session does the prompt."""
+    """Add a routine for you: when it fires a worker session does the prompt.
+
+    Fires once at --at, or on each --on signal (never on signals your own runs cause).
+    """
     routine = call(
-        "POST", "/agent/routines", body={"at": at, "prompt": prompt, "name": name}
+        "POST",
+        "/agent/routines",
+        body={
+            "at": at,
+            "on": on,
+            "filter": filter_ or [],
+            "prompt": prompt,
+            "name": name,
+        },
     )
     typer.echo(json.dumps(routine) if as_json else routine["id"])
 
