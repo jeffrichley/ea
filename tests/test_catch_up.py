@@ -14,7 +14,7 @@ from ea.routine_triggers import AtTrigger, CatchUp, CronTrigger, EveryTrigger
 from ea.routines import NewRoutine
 from ea.store import PushSubscription
 from ea.wake import WakeSummaries
-from helpers import ManualClock, wait_for
+from helpers import ManualClock, script, wait_for
 
 HOUR = 3600
 
@@ -179,6 +179,76 @@ def test_a_wake_leaves_one_summary_of_what_ran_and_what_was_skipped(bench, playb
     [wake] = bench.wakes.recent()
     assert (wake.ran, wake.skipped) == (1, 17)
     assert wake.gist.startswith("Slept 9h: ran 1, skipped 17")
+
+
+def one_shots(bench, owner="researcher"):
+    """A run job and a reminder, each due in an hour."""
+    for job in (RunJob(prompt="water"), RemindJob(title="call the plumber")):
+        bench.routines.create(
+            NewRoutine(owner=owner, trigger=AtTrigger(at=bench.clock.at(HOUR)), job=job)
+        )
+
+
+def test_one_shots_that_ran_late_after_a_sleep_count_as_ran(bench, playbook):
+    hourly(bench, playbook)
+    one_shots(bench)
+    bench.loop.fire_due()
+
+    sleep_for(bench, 9)
+
+    [wake] = bench.wakes.recent()
+    assert (wake.ran, wake.skipped) == (3, 8)
+
+
+def test_a_sleep_that_missed_only_one_shots_still_gets_a_summary(bench):
+    one_shots(bench)
+    bench.loop.fire_due()
+
+    sleep_for(bench, 9)
+
+    [wake] = bench.wakes.recent()
+    assert (wake.ran, wake.skipped) == (2, 0)
+    assert wake.gist.startswith("Slept 9h: ran 2, skipped 0")
+
+
+def test_a_daemon_restart_is_not_labelled_as_a_sleep(bench, playbook):
+    hourly(bench, playbook)
+    bench.loop.fire_due()
+    bench.clock.advance(9 * HOUR)  # the daemon was off, the clock ran on
+
+    restarted = RoutineLoop(bench.routines, bench.ledger, lambda: None)
+    restarted.fire_due()
+
+    [wake] = bench.wakes.recent()
+    assert (wake.ran, wake.skipped) == (1, 8)
+    assert wake.kind == "off"
+    assert not wake.gist.startswith("Slept")
+
+
+def checked_hourly(bench, home, playbook, fire):
+    check = script(home, "check.sh", f"echo '{{\"fire\": {fire}}}'")
+    return bench.routines.create(
+        NewRoutine(
+            owner="researcher",
+            trigger=EveryTrigger(every=timedelta(hours=1)),
+            job=RunJob(playbook=playbook),
+            check_script=check,
+        )
+    )
+
+
+@pytest.mark.parametrize(("fire", "ran", "skipped"), [("false", 0, 9), ("true", 1, 8)])
+def test_a_wake_counts_a_routine_whose_check_went_quiet_as_skipped(
+    bench, playbook, tmp_path, fire, ran, skipped
+):
+    checked_hourly(bench, tmp_path / "agents" / "researcher", playbook, fire)
+    bench.loop.fire_due()
+
+    sleep_for(bench, 9)
+    bench.loop.settle()
+
+    [wake] = bench.wakes.recent()
+    assert (wake.ran, wake.skipped) == (ran, skipped)
 
 
 def test_a_quiet_clock_leaves_no_wake_summary(bench, playbook):

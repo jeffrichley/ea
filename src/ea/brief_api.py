@@ -58,6 +58,7 @@ class WakeOut(BaseModel):
     gist: str
     ran: int
     skipped: int
+    kind: str
 
 
 class BriefOut(BaseModel):
@@ -156,7 +157,7 @@ def brief_router(
             done=[task_out(t) for t in done[:DONE_SHOWN]],
             handled=sum(1 for t in done if t.updated_at >= since),
             wakes=[
-                WakeOut(at=w.at, gist=w.gist, ran=w.ran, skipped=w.skipped)
+                WakeOut(at=w.at, gist=w.gist, ran=w.ran, skipped=w.skipped, kind=w.kind)
                 for w in WakeSummaries(store).recent(store.now() - HANDLED_WINDOW)
             ],
         )

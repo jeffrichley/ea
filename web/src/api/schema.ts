@@ -1552,6 +1552,8 @@ export interface components {
             at: string;
             /** Gist */
             gist: string;
+            /** Kind */
+            kind: string;
             /** Ran */
             ran: number;
             /** Skipped */

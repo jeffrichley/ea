@@ -5,7 +5,6 @@ is covered at the bottom through a daemon.
 """
 
 import json
-import stat
 
 import pytest
 import sqlalchemy as sa
@@ -17,7 +16,7 @@ from ea.routine_jobs import CommandJob, RemindJob, RunJob
 from ea.routine_triggers import AtTrigger
 from ea.routines import NewRoutine
 from ea.store import routines_table
-from helpers import ManualClock, wait_for
+from helpers import ManualClock, script, wait_for
 
 pytestmark = pytest.mark.anyio
 
@@ -30,13 +29,6 @@ def home(tmp_path):
     path = tmp_path / "agents" / OWNER
     (path / "scripts").mkdir(parents=True)
     return path
-
-
-def script(home, name, body):
-    path = home / "scripts" / name
-    path.write_text(f"#!/bin/sh\n{body}\n")
-    path.chmod(path.stat().st_mode | stat.S_IXUSR)
-    return f"scripts/{name}"
 
 
 def verdict(home, name, payload):

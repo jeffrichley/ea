@@ -2343,6 +2343,10 @@
             "title": "Gist",
             "type": "string"
           },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
           "ran": {
             "title": "Ran",
             "type": "integer"
@@ -2356,7 +2360,8 @@
           "at",
           "gist",
           "ran",
-          "skipped"
+          "skipped",
+          "kind"
         ],
         "title": "WakeOut",
         "type": "object"

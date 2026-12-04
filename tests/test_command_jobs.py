@@ -4,7 +4,6 @@ The CLI side (`ea routine add --command`) is covered at the bottom through a dae
 """
 
 import json
-import stat
 
 import pytest
 from fastapi import HTTPException
@@ -14,7 +13,7 @@ from ea.launcher import FakeLauncher
 from ea.routine_jobs import CommandJob
 from ea.routine_triggers import AtTrigger
 from ea.routines import NewRoutine
-from helpers import ManualClock, wait_for
+from helpers import ManualClock, script, wait_for
 
 OWNER = "researcher"
 
@@ -24,13 +23,6 @@ def home(tmp_path):
     path = tmp_path / "agents" / OWNER
     (path / "scripts").mkdir(parents=True)
     return path
-
-
-def script(home, name, body):
-    path = home / "scripts" / name
-    path.write_text(f"#!/bin/sh\n{body}\n")
-    path.chmod(path.stat().st_mode | stat.S_IXUSR)
-    return f"scripts/{name}"
 
 
 def add_command(bench, rel, seconds=60, timeout=None):
