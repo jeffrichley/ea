@@ -17,6 +17,7 @@ import logging
 from collections.abc import Callable
 
 from ea.ledger import Ledger
+from ea.push import PushService
 from ea.routines import FireContext, Routine, Routines
 
 log = logging.getLogger(__name__)
@@ -33,12 +34,14 @@ class RoutineLoop:
         ledger: Ledger,
         kick: Callable[[], None],
         max_sleep: float = MAX_SLEEP_SECONDS,
+        push: PushService | None = None,
     ) -> None:
         """Fire `routines`' jobs against `ledger`; `kick` nudges the worker manager."""
         self._routines = routines
         self._ledger = ledger
         self._kick = kick
         self._max_sleep = max_sleep
+        self._push = push
         self._wake = asyncio.Event()
         self._running: asyncio.AbstractEventLoop | None = None
 
@@ -56,9 +59,15 @@ class RoutineLoop:
         """Fire every routine whose time has come; return how many fired."""
         fired = 0
         for routine in self._routines.due():
+            # A job that must not lose a fire runs first and claims after, so a crash
+            # in between repeats it (the job skips a fire it already made).
+            after = getattr(routine.job, "claim_after_fire", False)
+            ran = self._fire(routine, "its time came") if after else False
             if not self._routines.claim_fire(routine):
                 continue
-            fired += self._fire(routine, "its time came")
+            if not after:
+                ran = self._fire(routine, "its time came")
+            fired += ran
         return fired
 
     def run_now(self, routine: Routine) -> bool:
@@ -69,13 +78,13 @@ class RoutineLoop:
         return self._fire(routine, "run by hand")
 
     def _fire(self, routine: Routine, why: str) -> bool:
-        """Run the job unless the routine's last run is still going: then log a skip."""
-        if self._ledger.routine_going(routine.id):
+        """Run the job unless a worker run of the routine is going: then log a skip."""
+        if routine.job.type == "run" and self._ledger.routine_going(routine.id):
             self._routines.log_skip(
                 routine, f"skipped, the previous run was still going ({why})"
             )
             return False
-        ctx = FireContext(self._ledger, self._routines.now(), self._kick)
+        ctx = FireContext(self._ledger, self._routines.now(), self._kick, self._push)
         try:
             routine.job.fire(routine, ctx)
         except Exception:

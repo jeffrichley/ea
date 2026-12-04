@@ -992,7 +992,7 @@ export interface components {
         };
         /**
          * NewRoutineBody
-         * @description What `ea routine add` sends: a one-shot with an inline prompt.
+         * @description What `ea routine add` sends: a one-shot, with an inline prompt or a reminder.
          */
         NewRoutineBody: {
             /** At */
@@ -1000,7 +1000,9 @@ export interface components {
             /** Name */
             name?: string | null;
             /** Prompt */
-            prompt: string;
+            prompt?: string | null;
+            /** Remind */
+            remind?: string | null;
         };
         /**
          * NewSubscription
