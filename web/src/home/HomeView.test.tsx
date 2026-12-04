@@ -330,6 +330,7 @@ test("a wake after sleep is one summary line under Done", async () => {
         {
           at: "2026-12-03T09:00:00+00:00",
           gist: "Slept 9h: ran 4, skipped 3",
+          kind: "slept",
           ran: 4,
           skipped: 3,
         },
