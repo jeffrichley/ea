@@ -111,6 +111,9 @@ runs_table = sa.Table(
     sa.Column("error_gist", sa.String),
     sa.Column("session_id", sa.String),
     sa.Column("transcript", sa.String),
+    # A routine's run: how its result reached the routine's output (see ea.routine_output).
+    sa.Column("delivery", sa.String),
+    sa.Column("delivery_error", sa.String),
 )
 
 notices_table = sa.Table(
