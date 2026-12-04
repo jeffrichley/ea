@@ -20,7 +20,6 @@ import threading
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime
-from typing import Any
 
 from ea import checks
 from ea.ledger import Ledger
@@ -62,9 +61,8 @@ class RoutineLoop:
         self._kick = kick
         self._max_sleep = max_sleep
         self._push = push
-        self._failures = failures
-        if failures is not None:
-            failures.wake = self.wake
+        self._failures = failures or RoutineFailures(routines, ledger)
+        self._failures.wake = self.wake
         self._limits = limits
         self._wakes = WakeSummaries(routines.store)
         self._last_pass: datetime | None = None
@@ -313,8 +311,9 @@ class RoutineLoop:
             self._routines.agents_root,
             self._background,
             self._routines.thread_exists,
+            succeeded=self._failures.succeeded,
+            failed=self._failures.failed,
             note=note,
-            **self._outcome_hooks(),
         )
         if isinstance(routine.trigger, OnSignal):
             run_on = self._gathered(routine)
@@ -330,8 +329,7 @@ class RoutineLoop:
         except Exception as error:
             # One broken routine must not stop the loop; it counts as a failed run.
             log.exception("routine %s failed to fire", routine.id)
-            if self._failures is not None:
-                self._failures.failed(routine.id, f"{type(error).__name__}: {error}")
+            self._failures.failed(routine.id, f"{type(error).__name__}: {error}")
         return True
 
     def _gathered(self, routine: Routine) -> list[Signal]:
@@ -354,12 +352,6 @@ class RoutineLoop:
                 kind="signal depth",
             )
         return run_on
-
-    def _outcome_hooks(self) -> dict[str, Any]:
-        """The `FireContext` callbacks that report a job's outcome, if failures are wired."""
-        if self._failures is None:
-            return {}
-        return {"succeeded": self._failures.succeeded, "failed": self._failures.failed}
 
     def sleep_for(self) -> float:
         """Seconds to wait before the earliest next fire, at most the cap."""
