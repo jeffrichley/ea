@@ -661,6 +661,17 @@
             ],
             "title": "Catchup"
           },
+          "check": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check"
+          },
           "command": {
             "anyOf": [
               {
@@ -1075,6 +1086,17 @@
             "title": "Catchup",
             "type": "object"
           },
+          "check_script": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Script"
+          },
           "consecutive_failures": {
             "title": "Consecutive Failures",
             "type": "integer"
@@ -1091,6 +1113,18 @@
             "additionalProperties": true,
             "title": "Job",
             "type": "object"
+          },
+          "last_check": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Check"
           },
           "last_fired_at": {
             "anyOf": [
@@ -1198,6 +1232,8 @@
           "updated_at",
           "skips",
           "catchup",
+          "check_script",
+          "last_check",
           "runs"
         ],
         "title": "RoutineDetail",
@@ -1223,6 +1259,17 @@
             "title": "Catchup",
             "type": "object"
           },
+          "check_script": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Script"
+          },
           "consecutive_failures": {
             "title": "Consecutive Failures",
             "type": "integer"
@@ -1239,6 +1286,18 @@
             "additionalProperties": true,
             "title": "Job",
             "type": "object"
+          },
+          "last_check": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Check"
           },
           "last_fired_at": {
             "anyOf": [
@@ -1338,7 +1397,9 @@
           "created_at",
           "updated_at",
           "skips",
-          "catchup"
+          "catchup",
+          "check_script",
+          "last_check"
         ],
         "title": "RoutineOut",
         "type": "object"

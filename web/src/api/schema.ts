@@ -1020,6 +1020,8 @@ export interface components {
             at?: string | null;
             /** Catchup */
             catchup?: string | null;
+            /** Check */
+            check?: string | null;
             /** Command */
             command?: string | null;
             /** Cron */
@@ -1163,6 +1165,8 @@ export interface components {
             catchup: {
                 [key: string]: unknown;
             };
+            /** Check Script */
+            check_script: string | null;
             /** Consecutive Failures */
             consecutive_failures: number;
             /** Created At */
@@ -1173,6 +1177,10 @@ export interface components {
             job: {
                 [key: string]: unknown;
             };
+            /** Last Check */
+            last_check: {
+                [key: string]: unknown;
+            } | null;
             /** Last Fired At */
             last_fired_at: string | null;
             /** Name */
@@ -1217,6 +1225,8 @@ export interface components {
             catchup: {
                 [key: string]: unknown;
             };
+            /** Check Script */
+            check_script: string | null;
             /** Consecutive Failures */
             consecutive_failures: number;
             /** Created At */
@@ -1227,6 +1237,10 @@ export interface components {
             job: {
                 [key: string]: unknown;
             };
+            /** Last Check */
+            last_check: {
+                [key: string]: unknown;
+            } | null;
             /** Last Fired At */
             last_fired_at: string | null;
             /** Name */
