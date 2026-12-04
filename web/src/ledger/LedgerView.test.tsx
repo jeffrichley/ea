@@ -220,9 +220,8 @@ test("a task waiting on you is closed from the Ledger with a note", async () => 
   render(<App />);
   const card = await screen.findByRole("region", { name: "Waiting on you" });
 
-  await userEvent.click(within(card).getByRole("button", { name: "Done" }));
   const note = within(card).getByRole("textbox", { name: /note/i });
-  expect(note).toHaveFocus();
+  expect(note).not.toHaveFocus();
   await userEvent.type(note, "all sorted");
   await userEvent.click(
     within(card).getByRole("button", { name: "Mark done" }),
@@ -234,11 +233,11 @@ test("a task waiting on you is closed from the Ledger with a note", async () => 
   expect(sent).toEqual([{ note: "all sorted" }]);
 });
 
-test("an agent's task has no Done control", async () => {
+test("an agent's task has no Mark done control", async () => {
   ledgerHas([task({ id: "a", name: "Read the papers" })]);
   render(<App />);
 
   await screen.findByText("Read the papers");
 
-  expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Mark done" })).toBeNull();
 });

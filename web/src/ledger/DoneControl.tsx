@@ -6,9 +6,11 @@ import { useAgent } from "../items/agents";
 import styles from "./DoneControl.module.css";
 
 /**
- * Done on a task assigned to the principal. It reveals an optional note, which goes to
- * the agent that asked for the task; with no note the agent is still told it is done.
- * `onClosed` runs once the daemon has closed it, to ask again for what the view shows.
+ * Mark done on a task assigned to the principal. The optional note is always there; it
+ * goes to the agent that asked for the task, and with no note the agent is still told it
+ * is done. Enter in the note sends it (Shift+Enter breaks the line). A refusal is shown
+ * beside the control and the typed note stays. `onClosed` runs once the daemon has
+ * closed the task, to ask again for what the view shows.
  */
 export function DoneControl({
   task,
@@ -17,26 +19,13 @@ export function DoneControl({
   task: TaskOut;
   onClosed: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState(false);
   const requester = useAgent(task.requester).name;
 
-  if (!open) {
-    return (
-      <Button
-        size="sm"
-        onClick={() => {
-          setOpen(true);
-        }}
-      >
-        Done
-      </Button>
-    );
-  }
-
   const send = () => {
+    if (busy) return;
     setBusy(true);
     setRefused(false);
     const text = note.trim();
@@ -48,33 +37,33 @@ export function DoneControl({
       () => {
         setBusy(false);
         setRefused(true);
-        onClosed();
       },
     );
   };
 
   return (
     <div className={styles.control}>
-      <TextArea
-        label={`Note for ${requester} (optional)`}
-        focusOnMount
-        value={note}
-        onChange={(event) => {
-          setNote(event.target.value);
-        }}
-      />
-      <div className={styles.actions}>
-        <Button size="sm" disabled={busy} onClick={send}>
+      <div className={styles.row}>
+        <div className={styles.note}>
+          <TextArea
+            label={`Note for ${requester} (optional)`}
+            hideLabel
+            placeholder={`Note for ${requester} (optional)`}
+            rows={1}
+            value={note}
+            onChange={(event) => {
+              setNote(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                send();
+              }
+            }}
+          />
+        </div>
+        <Button disabled={busy} onClick={send}>
           Mark done
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setOpen(false);
-          }}
-        >
-          Cancel
         </Button>
       </div>
       {refused && (
