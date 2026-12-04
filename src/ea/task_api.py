@@ -39,6 +39,7 @@ class TaskOut(BaseModel):
     max_turns: int | None
     max_seconds: float | None
     model: str | None
+    routine_id: str | None
     created_at: str
     updated_at: str
     blocked_by: list[str]

@@ -80,6 +80,7 @@ tasks_table = sa.Table(
     sa.Column("max_turns", sa.Integer),
     sa.Column("max_seconds", sa.Float),
     sa.Column("model", sa.String),
+    sa.Column("routine_id", sa.ForeignKey("routines.id", ondelete="SET NULL")),
     sa.Column("created_at", sa.String, nullable=False),
     sa.Column("updated_at", sa.String, nullable=False),
 )
@@ -161,6 +162,32 @@ settings_table = sa.Table(
     metadata,
     sa.Column("key", sa.String, primary_key=True),
     sa.Column("value", sa.String, nullable=False),
+)
+
+routines_table = sa.Table(
+    "routines",
+    metadata,
+    sa.Column("id", sa.String, primary_key=True),
+    sa.Column("name", sa.String, nullable=False),
+    sa.Column("owner", sa.String, nullable=False, index=True),
+    sa.Column("thread_id", sa.ForeignKey("threads.id")),
+    # trigger, job and output are JSON objects tagged by "type"; see ea.routines.
+    sa.Column("trigger", sa.JSON, nullable=False),
+    sa.Column("job", sa.JSON, nullable=False),
+    sa.Column("output", sa.JSON, nullable=False),
+    # Columns later routine tickets fill; they are here so each does not need its own
+    # migration (parallel tickets would collide on the revision chain).
+    sa.Column("check_script", sa.String),
+    sa.Column("catchup", sa.JSON),
+    sa.Column("active_hours", sa.JSON),
+    sa.Column("check_state", sa.JSON),
+    sa.Column("state", sa.String, nullable=False),
+    sa.Column("pause_reason", sa.String),
+    sa.Column("consecutive_failures", sa.Integer, nullable=False),
+    sa.Column("next_fire_at", sa.String, index=True),
+    sa.Column("last_fired_at", sa.String),
+    sa.Column("created_at", sa.String, nullable=False),
+    sa.Column("updated_at", sa.String, nullable=False),
 )
 
 Clock = Callable[[], datetime]

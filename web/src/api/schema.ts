@@ -94,6 +94,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/routines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Routines */
+        get: operations["list_routines_agent_routines_get"];
+        put?: never;
+        /** Add */
+        post: operations["add_agent_routines_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/routines/{ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show */
+        get: operations["show_agent_routines__ref__get"];
+        put?: never;
+        post?: never;
+        /** Remove */
+        delete: operations["remove_agent_routines__ref__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/tasks": {
         parameters: {
             query?: never;
@@ -904,6 +940,18 @@ export interface components {
             text: string;
         };
         /**
+         * NewRoutineBody
+         * @description What `ea routine add` sends: a one-shot with an inline prompt.
+         */
+        NewRoutineBody: {
+            /** At */
+            at: string;
+            /** Name */
+            name?: string | null;
+            /** Prompt */
+            prompt: string;
+        };
+        /**
          * NewSubscription
          * @description A browser's `PushSubscription`, as its `toJSON` gives it.
          */
@@ -987,6 +1035,46 @@ export interface components {
         PushKey: {
             /** Public Key */
             public_key: string;
+        };
+        /**
+         * RoutineOut
+         * @description A routine.
+         */
+        RoutineOut: {
+            /** Consecutive Failures */
+            consecutive_failures: number;
+            /** Created At */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Job */
+            job: {
+                [key: string]: unknown;
+            };
+            /** Last Fired At */
+            last_fired_at: string | null;
+            /** Name */
+            name: string;
+            /** Next Fire At */
+            next_fire_at: string | null;
+            /** Output */
+            output: {
+                [key: string]: unknown;
+            };
+            /** Owner */
+            owner: string;
+            /** Pause Reason */
+            pause_reason: string | null;
+            /** State */
+            state: string;
+            /** Thread Id */
+            thread_id: string | null;
+            /** Trigger */
+            trigger: {
+                [key: string]: unknown;
+            };
+            /** Updated At */
+            updated_at: string;
         };
         /**
          * RunOut
@@ -1093,6 +1181,8 @@ export interface components {
             result_gist: string | null;
             /** Result Refs */
             result_refs: string[];
+            /** Routine Id */
+            routine_id: string | null;
             /** Runs */
             runs: components["schemas"]["RunOut"][];
             /** Status */
@@ -1143,6 +1233,8 @@ export interface components {
             result_gist: string | null;
             /** Result Refs */
             result_refs: string[];
+            /** Routine Id */
+            routine_id: string | null;
             /** Status */
             status: string;
             /** Thread Id */
@@ -1386,6 +1478,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoticeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_routines_agent_routines_get: {
+        parameters: {
+            query?: {
+                owner?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_agent_routines_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRoutineBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_agent_routines__ref__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_agent_routines__ref__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineOut"];
                 };
             };
             /** @description Validation Error */

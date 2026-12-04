@@ -93,6 +93,7 @@ class Task:
     max_turns: int | None
     max_seconds: float | None
     model: str | None
+    routine_id: str | None
     created_at: str
     updated_at: str
     blocked_by: tuple[str, ...] = ()
@@ -153,6 +154,7 @@ class NewTask:
     max_turns: int | None = None
     max_seconds: float | None = None
     model: str | None = None
+    routine_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -327,6 +329,7 @@ class Ledger:
                     max_turns=new.max_turns,
                     max_seconds=new.max_seconds,
                     model=new.model,
+                    routine_id=new.routine_id,
                     created_at=now,
                     updated_at=now,
                 )

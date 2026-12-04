@@ -20,6 +20,8 @@ from ea.launcher import FakeLauncher
 from ea.ledger import Ledger
 from ea.limits import UsageLimits
 from ea.push import FakePushSender, PushMessage
+from ea.routine_loop import RoutineLoop
+from ea.routines import Routines
 from ea.sessions import SessionManager
 from ea.setup import create_homes
 from ea.store import Store, migrate
@@ -303,7 +305,10 @@ def make_manager(tmp_path):
 
 @dataclass
 class Bench:
-    """The ledger and its worker manager on a temp store, with a clock the test moves."""
+    """The ledger, its worker manager and the routine loop on a temp store.
+
+    The clock is one the test moves; `loop.fire_due()` fires what it has made due.
+    """
 
     store: Store
     ledger: Ledger
@@ -313,6 +318,8 @@ class Bench:
     tokens: TokenRegistry
     thread_events: list
     limits: UsageLimits
+    routines: Routines
+    loop: RoutineLoop
 
 
 @pytest.fixture
@@ -339,7 +346,20 @@ def make_bench(tmp_path):
         workers = WorkerManager(
             ledger, launcher, tokens, tmp_path / "agents", append, limits
         )
-        return Bench(store, ledger, workers, launcher, clock, tokens, events, limits)
+        routines = Routines(store)
+        loop = RoutineLoop(routines, ledger, workers.kick)
+        return Bench(
+            store,
+            ledger,
+            workers,
+            launcher,
+            clock,
+            tokens,
+            events,
+            limits,
+            routines,
+            loop,
+        )
 
     yield make
     for store in stores:

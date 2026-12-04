@@ -42,6 +42,9 @@ from ea.ledger import ASSISTANT, BLOCKED, CANCELLED, DONE, PRINCIPAL, Ledger, Ta
 from ea.limits import UsageLimits
 from ea.push import FakePushSender, Presence, PushSender, PushService, WebPushSender
 from ea.push_api import push_router
+from ea.routine_api import routine_router
+from ea.routine_loop import RoutineLoop
+from ea.routines import Routines
 from ea.sdk_launcher import SdkLauncher
 from ea.sessions import SessionManager, SessionSettings, item_data
 from ea.store import Store, Thread, make_gist, migrate
@@ -319,6 +322,8 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         ledger, launcher, tokens, agents_root, sessions.append, limits, push
     )
     asks = AskService(store, ledger, sessions, workers, push)
+    routines = Routines(store)
+    routine_loop = RoutineLoop(routines, ledger, workers.kick)
     dispatching = _dispatching(workers, dispatch_every)
 
     @contextlib.asynccontextmanager
@@ -326,12 +331,14 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         housekeeping = asyncio.get_running_loop().create_task(
             _keep_house(sessions, asks, files, now)
         )
+        firing = asyncio.get_running_loop().create_task(routine_loop.run_forever())
         try:
             async with dispatching(app_):
                 yield
         finally:
             housekeeping.cancel()
-            await asyncio.gather(housekeeping, return_exceptions=True)
+            firing.cancel()
+            await asyncio.gather(housekeeping, firing, return_exceptions=True)
 
     files = AttachmentStore(agents_root.parent / "attachments")
     app = FastAPI(title="ea daemon", version="0.1.0", lifespan=lifespan)
@@ -341,6 +348,8 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     app.state.asks = asks
     app.state.push = push
     app.state.sessions = sessions
+    app.state.routines = routines
+    app.state.routine_loop = routine_loop
     for router in (
         agent_router(store, sessions, tokens, ledger, workers),
         attachments_router(store, files),
@@ -351,6 +360,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         answer_router(asks),
         brief_router(store, ledger, presence),
         push_router(store),
+        routine_router(routines, routine_loop, session_dependency(tokens)),
     ):
         app.include_router(router)
 
