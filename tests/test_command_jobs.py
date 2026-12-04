@@ -7,6 +7,7 @@ import json
 import stat
 
 import pytest
+from fastapi import HTTPException
 
 from ea import exitcodes
 from ea.launcher import FakeLauncher
@@ -130,7 +131,7 @@ def test_a_script_outside_the_home_is_refused_at_add(make_bench, home, tmp_path)
     (home / "link.sh").symlink_to(outside)
 
     for bad in (str(outside), "../../evil.sh", "link.sh", "scripts/missing.sh"):
-        with pytest.raises(Exception) as refused:  # noqa: PT011 - refuse() raises HTTPException
+        with pytest.raises(HTTPException) as refused:
             add_command(bench, bad)
         assert refused.value.status_code == 422, bad
 

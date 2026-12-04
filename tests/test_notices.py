@@ -127,7 +127,7 @@ def test_a_notice_never_wakes_a_chat_session(make_daemon):
     thread = daemon.store.create_thread("a topic", "assistant")
 
     daemon.ledger.add_notice("assistant", "fyi", urgent=False, thread_id=thread.id)
-    daemon.workers_idle()
+    daemon.settled()
 
     assert daemon.launcher.started == []
 
@@ -195,7 +195,7 @@ def test_opening_a_thread_starts_no_chat_session(daemon, agent_cli):
     worker, _ = worker_for(daemon)
 
     agent_cli(daemon, worker)("thread", "open", "Need you")
-    daemon.workers_idle()
+    daemon.settled()
 
     assert daemon.launcher.started == []
 

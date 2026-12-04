@@ -144,7 +144,7 @@ def test_a_task_not_yet_due_to_start_waits(daemon, assistant):
         "after launch",
     )
 
-    daemon.workers_idle()
+    daemon.settled()
 
     assert daemon.launcher.started == []
 
@@ -154,7 +154,7 @@ def test_a_task_waits_for_its_blocker_and_starts_when_it_closes(daemon, assistan
         assistant, "gather", "--assignee", "principal", "--due", "2026-12-05"
     )
     create(assistant, "write", "--assignee", "researcher", "--blocked-by", "gather")
-    daemon.workers_idle()
+    daemon.settled()
     assert daemon.launcher.started == []
 
     assistant("task", "cancel", blocker["id"])
@@ -234,7 +234,7 @@ def test_a_stranger_may_not_cancel_or_reassign(daemon, assistant, agent_cli):
 
 def test_assign_hands_a_task_over_and_starts_the_new_assignee(daemon, assistant):
     create(assistant, "report", "--assignee", "principal", "--due", "2026-12-05")
-    daemon.workers_idle()
+    daemon.settled()
 
     assert assistant("task", "assign", "report", "researcher").exit_code == 0
 

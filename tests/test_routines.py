@@ -4,6 +4,7 @@ The CLI tests in test_routines_cli.py cover the same routines through `ea`.
 """
 
 import asyncio
+import threading
 
 import pytest
 import sqlalchemy as sa
@@ -139,7 +140,7 @@ async def test_adding_a_routine_wakes_the_sleeping_loop(make_bench):
     add(bench, 100000)  # the loop goes to sleep on this one
     running = asyncio.create_task(bench.loop.run_forever())
     try:
-        await asyncio.sleep(0.05)
+        await asyncio.sleep(0)  # the loop's first pass runs, and it starts waiting
         bench.clock.advance(10)
         add(bench, 5)  # sooner than anything the loop was waiting for
         bench.clock.advance(5)
@@ -302,16 +303,22 @@ async def test_a_routine_run_lost_past_the_timeout_is_not_sent_again(make_bench)
 
 
 async def test_a_late_finish_from_a_lost_run_changes_nothing(make_bench):
-    bench = make_bench()
+    release = threading.Event()
+
+    def hangs_then_crashes(_request):
+        assert release.wait(10)
+        raise RuntimeError("late")
+
+    bench = make_bench(FakeLauncher(hangs_then_crashes))
     routine = add(bench, 3600, max_seconds=60)
     bench.loop.run_now(routine)
     [task] = bench.ledger.tasks()
-    run = bench.ledger.begin_run(task, "task")
+    await bench.workers.dispatch()  # the run starts and hangs
     bench.clock.advance(redelivery_timeout(60) + 1)
-    await settle(bench)  # writes the run off
-    assert run is not None
+    await bench.workers.dispatch()  # writes the run off as lost
 
-    bench.workers._finish(task, run.id, "crashed", None, "late")  # noqa: SLF001
+    release.set()  # the session ends in a crash, late
+    await bench.workers.drain()
 
     assert bench.ledger.require(task.id).block_reason == "the run never reported back"
     assert bench.ledger.list_notices() == []

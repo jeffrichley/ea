@@ -140,9 +140,14 @@ class RunningDaemon:
         self.app.state.push.drain()
         return [message for _, message in self.sender.sent]
 
-    def workers_idle(self, settle=0.4):
-        """Give the worker manager time to start whatever it is going to start."""
-        time.sleep(settle)
+    def settled(self):
+        """Return once the daemon has taken the steps already asked of it.
+
+        Workers started, routine passes run. `/health` is answered on the daemon's event loop, behind the dispatches that
+        loop was already asked to run, so two round trips mean they have all run.
+        """
+        for _ in range(2):
+            self.client.get("/health")
 
 
 @pytest.fixture

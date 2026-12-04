@@ -419,7 +419,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         app.include_router(router)
 
     @app.get("/health", response_model=Health)
-    def health() -> Health:
+    async def health() -> Health:
         return Health(status="ok")
 
     @app.get("/threads", response_model=list[ThreadOut])

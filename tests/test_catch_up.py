@@ -1,7 +1,6 @@
 """Catch-up after sleep: missed fires follow each routine's policy, on the loop with a manual clock."""
 
 import json
-import time
 from datetime import timedelta
 
 import pytest
@@ -318,7 +317,7 @@ def test_a_wake_shows_under_done_on_home(researcher):
     add(researcher, "--every", "1h", "--catchup", "skip")
     daemon = researcher.daemon
     loop = daemon.app.state.routine_loop
-    time.sleep(0.3)  # the pass `add` woke finishes before the laptop sleeps
+    daemon.settled()  # the pass `add` woke finishes before the laptop sleeps
 
     researcher.clock.advance(9 * HOUR)
     loop.wake()
