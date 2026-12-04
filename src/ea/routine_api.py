@@ -41,6 +41,7 @@ from ea.routine_triggers import (
 )
 from ea.routines import CheckRun, NewRoutine, Routine, Routines, Skip
 from ea.signals import parse_filter
+from ea.store import PAUSED
 from ea.task_api import parse_time
 from ea.tokens import AgentSession
 
@@ -313,6 +314,12 @@ def routine_router(  # noqa: C901 - one nested route per verb
     @router.post("/{ref}/run", response_model=RoutineOut)
     async def run(ref: str, session: acting) -> RoutineOut:
         routine = controlled(ref, session, "run")
+        if routine.state == PAUSED:
+            raise refuse(
+                409,
+                f"{routine.name} is paused ({routine.pause_reason}): "
+                f"`ea routine resume {routine.id}` first",
+            )
         if not loop.run_now(routine):
             raise refuse(
                 409,

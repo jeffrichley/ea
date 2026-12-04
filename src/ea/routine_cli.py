@@ -222,6 +222,6 @@ def resume(routine: str = typer.Argument(..., help="Id or name.")) -> None:
 
 @routine_app.command("run")
 def run(routine: str = typer.Argument(..., help="Id or name.")) -> None:
-    """Fire a routine now; its next scheduled fire stays. Skipped if it is running."""
+    """Fire a routine now; its next scheduled fire stays. Refused if paused, skipped if running."""
     fired = call("POST", f"/agent/routines/{routine}/run")
     typer.echo(f"ran {fired['id']}")

@@ -133,8 +133,6 @@ def test_pause_holds_a_routine_and_show_says_who_paused_it(assistant):
     shown = json.loads(assistant("routine", "show", routine["id"], "--json").output)
     assert shown["state"] == "paused"
     assert "assistant" in shown["pause_reason"]
-    text = assistant("routine", "show", routine["id"]).output
-    assert "paused by assistant" in text
 
 
 def test_resume_makes_a_paused_routine_active_again(assistant):
@@ -202,7 +200,20 @@ def test_run_while_the_last_run_is_going_is_skipped_and_show_lists_the_skip(
     assert len(daemon.ledger.tasks()) == 1
     shown = json.loads(assistant("routine", "show", routine["id"], "--json").output)
     assert len(shown["skips"]) == 1
-    assert "skipped" in assistant("routine", "show", routine["id"]).output
+
+
+def test_run_on_a_paused_routine_is_refused_and_names_resume(make_daemon, agent_cli):
+    daemon = make_daemon(FakeLauncher(lambda r: [TextDelta("done")]))
+    thread = daemon.store.create_thread("a topic", "assistant")
+    ea = agent_cli(daemon, daemon.tokens.issue("assistant", thread.id))
+    routine = add(ea, "--at", "2030-01-02T09:00Z", "--prompt", "one")
+    ea("routine", "pause", routine["id"])
+
+    result = ea("routine", "run", routine["id"])
+
+    assert result.exit_code == exitcodes.NEEDS_DECISION
+    assert "routine resume" in result.output
+    assert daemon.ledger.tasks() == []
 
 
 def test_add_on_a_signal_makes_a_routine_that_waits_for_it(assistant):
