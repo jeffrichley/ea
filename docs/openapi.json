@@ -1057,17 +1057,6 @@
             ],
             "title": "Parent"
           },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
-          },
           "thread_id": {
             "anyOf": [
               {
@@ -1908,28 +1897,6 @@
             "title": "Name",
             "type": "string"
           },
-          "not_before": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Not Before"
-          },
-          "not_before_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Not Before Reason"
-          },
           "parent_id": {
             "anyOf": [
               {
@@ -2018,8 +1985,6 @@
           "status",
           "brief",
           "due",
-          "not_before",
-          "not_before_reason",
           "thread_id",
           "parent_id",
           "result_gist",
@@ -2141,28 +2106,6 @@
             "title": "Name",
             "type": "string"
           },
-          "not_before": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Not Before"
-          },
-          "not_before_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Not Before Reason"
-          },
           "parent_id": {
             "anyOf": [
               {
@@ -2244,8 +2187,6 @@
           "status",
           "brief",
           "due",
-          "not_before",
-          "not_before_reason",
           "thread_id",
           "parent_id",
           "result_gist",

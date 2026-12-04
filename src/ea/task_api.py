@@ -34,8 +34,6 @@ class TaskOut(BaseModel):
     status: str
     brief: str
     due: str | None
-    not_before: str | None
-    not_before_reason: str | None
     thread_id: str | None
     parent_id: str | None
     result_gist: str | None
@@ -98,8 +96,7 @@ class NewTaskBody(BaseModel):
     brief: str = ""
     thread_id: str | None = None
     due: str | None = None
-    not_before: str | None = None
-    reason: str | None = None
+    not_before: str | None = None  # refused; kept so an old caller is told where to go
     parent: str | None = None
     blocked_by: list[str] = Field(default_factory=list)
     max_turns: int | None = None
@@ -223,6 +220,12 @@ def task_router(
     @router.post("", response_model=TaskOut, status_code=201)
     async def create(body: NewTaskBody, session: acting) -> TaskOut:
         _refuse_ask_kind(body.kind)
+        if body.not_before is not None:
+            raise refuse(
+                422,
+                "a task does not wait for a time: for work later, "
+                "`ea routine add --at <time>`",
+            )
         new = NewTask(
             name=body.name,
             assignee=body.assignee or session.agent,
@@ -231,8 +234,6 @@ def task_router(
             brief=body.brief,
             thread_id=body.thread_id or session.thread_id,
             due=parse_time(body.due, "--due"),
-            not_before=parse_time(body.not_before, "--not-before"),
-            not_before_reason=body.reason,
             parent_id=ledger.resolve(body.parent).id if body.parent else None,
             blocked_by=[ledger.resolve(b).id for b in body.blocked_by],
             max_turns=body.max_turns,

@@ -114,7 +114,7 @@ class WorkerManager:
         task.add_done_callback(self._tasks.discard)
 
     async def run_forever(self, every: float = DISPATCH_EVERY_SECONDS) -> None:
-        """Dispatch on a timer, so a `not_before` that passes starts its task."""
+        """Dispatch on a timer, so a lost run, or a usage limit that resets, is picked up."""
         while True:
             await self.dispatch()
             await asyncio.sleep(every)

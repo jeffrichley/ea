@@ -79,18 +79,23 @@ async def test_a_task_waits_for_its_blocker_then_starts(make_bench):
     assert len(bench.launcher.started) == 1
 
 
-async def test_a_task_waits_for_not_before_then_starts(make_bench):
+async def test_a_stored_not_before_no_longer_holds_a_task_back(make_bench):
     from ea.launcher import FakeLauncher
+    from ea.store import tasks_table
 
     bench = make_bench(FakeLauncher(lambda r: [TextDelta("x")]))
-    new(bench, not_before=bench.clock.at(600), not_before_reason="after the call")
+    task = new(bench)
+    with bench.store.engine.begin() as conn:
+        conn.execute(
+            tasks_table.update().values(
+                not_before=bench.clock.at(600).isoformat(),
+                not_before_reason="from before it was removed",
+            )
+        )
 
     await run_all(bench)
-    assert bench.launcher.started == []
 
-    bench.clock.advance(601)
-    await run_all(bench)
-    assert len(bench.launcher.started) == 1
+    assert [r.task_id for r in bench.ledger.list_runs()] == [task.id]
 
 
 async def test_caps_default_to_15_minutes_and_100_turns(make_bench):

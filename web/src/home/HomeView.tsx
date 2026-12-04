@@ -198,7 +198,6 @@ function Notice({
 function statusLine(task: TaskOut): ReactNode {
   if (task.status === "running") return "Working on it";
   if (task.blocked_by.length > 0) return "Waits for another task";
-  if (task.not_before !== null) return `Starts ${dayTime(task.not_before)}`;
   return "Starting";
 }
 

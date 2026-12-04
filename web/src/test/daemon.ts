@@ -46,8 +46,6 @@ export function task(overrides: Partial<TaskOut> = {}): TaskOut {
     status: "done",
     brief: "",
     due: null,
-    not_before: null,
-    not_before_reason: null,
     thread_id: null,
     parent_id: null,
     result_gist: null,

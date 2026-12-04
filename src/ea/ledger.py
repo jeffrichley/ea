@@ -2,12 +2,11 @@
 
 A task has a kind, an assignee (an agent, or the principal), a requester, a status, and
 edges to the tasks that block it. It is *startable* when it is open, assigned to an
-agent, has no open blocker, is past its `not_before` and has no run going; the worker
+agent, has no open blocker, has no run going; the worker
 manager starts a session for each startable task. A task is closed when done or
 cancelled and never reopens: a redo is a new task, linked as a child or a dependent.
 
-Statuses: `open` (waiting to start, or waiting on a blocker, a `not_before` or the
-principal), `running` (a worker session has it), `blocked` (stopped with a reason,
+Statuses: `open` (waiting to start, or waiting on a blocker or the principal), `running` (a worker session has it), `blocked` (stopped with a reason,
 until it is reassigned or cancelled), `done`, `cancelled`. A cancelled blocker no longer
 holds anything back: dependents are released as if it were done.
 
@@ -84,8 +83,6 @@ class Task:
     status: str
     brief: str
     due: str | None
-    not_before: str | None
-    not_before_reason: str | None
     thread_id: str | None
     parent_id: str | None
     result_gist: str | None
@@ -157,8 +154,6 @@ class NewTask:
     brief: str = ""
     thread_id: str | None = None
     due: datetime | None = None
-    not_before: datetime | None = None
-    not_before_reason: str | None = None
     parent_id: str | None = None
     blocked_by: list[str] = field(default_factory=list)
     max_turns: int | None = None
@@ -185,7 +180,13 @@ class RunEnd:
 
 
 def _task(row: Row[Any], blocked_by: tuple[str, ...]) -> Task:
-    return Task(**row._mapping, blocked_by=blocked_by)
+    # the `not_before` columns outlive the feature: old rows keep them, nothing reads them
+    fields = {
+        k: v
+        for k, v in row._mapping.items()
+        if k not in ("not_before", "not_before_reason")
+    }
+    return Task(**fields, blocked_by=blocked_by)
 
 
 class Ledger:
@@ -306,7 +307,6 @@ class Ledger:
 
     def startable(self) -> list[Task]:
         """Return the tasks a worker session should start now, oldest first."""
-        now = self._store.now()
         live_run = (
             sa.select(sa.literal(1))
             .where(
@@ -324,12 +324,7 @@ class Ledger:
                     sa.not_(live_run),
                 ),
             )
-        return [
-            t
-            for t in candidates
-            if (t.not_before is None or datetime.fromisoformat(t.not_before) <= now)
-            and not self.open_blockers(t.id)
-        ]
+        return [t for t in candidates if not self.open_blockers(t.id)]
 
     # --- changing tasks -------------------------------------------------------
 
@@ -356,8 +351,6 @@ class Ledger:
                     status=OPEN,
                     brief=new.brief,
                     due=new.due.isoformat() if new.due else None,
-                    not_before=new.not_before.isoformat() if new.not_before else None,
-                    not_before_reason=new.not_before_reason,
                     thread_id=new.thread_id,
                     parent_id=new.parent_id,
                     result_refs=[],
@@ -394,11 +387,6 @@ class Ledger:
                 422,
                 "a task for the principal needs a due date: "
                 "`ea task create <name> --assignee principal --due <time>`",
-            )
-        if new.not_before is not None and not (new.not_before_reason or "").strip():
-            raise refuse(
-                422,
-                "a delayed start needs a reason: pass `--reason <why it waits>`",
             )
         for flag, value in (
             ("max-turns", new.max_turns),

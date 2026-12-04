@@ -1152,8 +1152,6 @@ export interface components {
             not_before?: string | null;
             /** Parent */
             parent?: string | null;
-            /** Reason */
-            reason?: string | null;
             /** Thread Id */
             thread_id?: string | null;
         };
@@ -1454,10 +1452,6 @@ export interface components {
             model: string | null;
             /** Name */
             name: string;
-            /** Not Before */
-            not_before: string | null;
-            /** Not Before Reason */
-            not_before_reason: string | null;
             /** Parent Id */
             parent_id: string | null;
             /** Quiet */
@@ -1512,10 +1506,6 @@ export interface components {
             model: string | null;
             /** Name */
             name: string;
-            /** Not Before */
-            not_before: string | null;
-            /** Not Before Reason */
-            not_before_reason: string | null;
             /** Parent Id */
             parent_id: string | null;
             /** Quiet */
