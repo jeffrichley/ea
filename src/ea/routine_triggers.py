@@ -319,6 +319,15 @@ def is_repeating(trigger: Trigger) -> bool:
     return isinstance(trigger, EveryTrigger | CronTrigger | SilenceTrigger)
 
 
+def is_recurring(trigger: Trigger) -> bool:
+    """Whether the routine goes on after a run: anything but a one-shot.
+
+    Unlike `is_repeating`, a signal counts: a failed run of an on-signal routine is
+    not retried, it waits for the next signal.
+    """
+    return not isinstance(trigger, AtTrigger)
+
+
 def next_slot(
     trigger: Trigger,
     hours: ActiveHours | None,

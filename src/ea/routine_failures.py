@@ -6,9 +6,10 @@ failure counts on the routine (`consecutive_failures`); a success resets the cou
 `resume` does.
 
 - A one-shot is retried at 1, 5 and 15 minutes; when the last retry fails too, one card.
-- A recurring routine is not retried: it waits for its next slot. Its second failure in
+- A recurring routine (every, cron, silence or on-signal) is not retried: it waits for its next slot. Its second failure in
   a row raises one card, later failures update that card's count, and the third pauses
-  the routine (reason "failed 3", with the multiplication sign) and says so on the same card.
+  the routine (reason "failed 3", with the multiplication sign), says so on the same
+  card and sends a push: a routine that switched itself off is worth a buzz.
 
 The card is a thread-less notice on Home, one per routine (`Ledger.raise_routine_card`),
 for run jobs and command jobs alike.
@@ -18,7 +19,8 @@ from collections.abc import Callable
 from datetime import timedelta
 
 from ea.ledger import Ledger
-from ea.routine_triggers import is_repeating
+from ea.push import PushService
+from ea.routine_triggers import is_recurring
 from ea.routines import Routine, Routines
 from ea.store import make_gist
 
@@ -36,11 +38,17 @@ class RoutineFailures:
         routines: Routines,
         ledger: Ledger,
         wake: Callable[[], None] = lambda: None,
+        push: PushService | None = None,
     ) -> None:
-        """Act on `routines`' failures; `wake` makes the loop see a retry just set."""
+        """Act on `routines`' failures; `wake` makes the loop see a retry just set.
+
+        An auto-pause is pushed (`push`): a routine that went quiet by itself. The other
+        cards are not.
+        """
         self._routines = routines
         self._ledger = ledger
         self.wake = wake
+        self._push = push
 
     def succeeded(self, routine_id: str) -> None:
         """A run of the routine succeeded: its failures start over."""
@@ -52,7 +60,7 @@ class RoutineFailures:
         if routine is None:
             return
         count = routine.consecutive_failures
-        if is_repeating(routine.trigger):
+        if is_recurring(routine.trigger):
             self._recurring(routine, count, why, run_id)
         else:
             self._one_shot(routine, count, why, run_id)
@@ -67,6 +75,10 @@ class RoutineFailures:
             routine, AUTO_PAUSE_REASON
         ):
             gist = f"Routine {routine.name} paused, it {AUTO_PAUSE_REASON}: {why}"
+            if self._push is not None:
+                self._push.heads_up(
+                    "Routine paused", make_gist(gist), urgent=True, url="#/home"
+                )
         self._card(routine, gist, count, run_id)
 
     def _one_shot(

@@ -9,7 +9,7 @@ import httpx
 
 from ea.launcher import FakeLauncher, TextDelta
 from ea.ledger import NewTask
-from helpers import run_ea, wait_for
+from helpers import DEVICE, run_ea, subscribe, wait_for
 
 APPROVE = (
     "ask",
@@ -33,16 +33,6 @@ CHOOSE = (
     "--recommend",
     "1",
 )
-DEVICE = {
-    "endpoint": "https://push.example/device-1",
-    "keys": {"p256dh": "k", "auth": "a"},
-}
-
-
-def subscribe(daemon, device=DEVICE):
-    response = daemon.client.post("/push/subscriptions", json=device)
-    assert response.status_code == 201
-    return device["endpoint"]
 
 
 def ask_session(daemon):

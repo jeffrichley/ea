@@ -349,7 +349,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     ledger = Ledger(store, _on_task_change(sessions), signals)
     routines = Routines(store, agents_root)
     delivery = Delivery(store, routines, ledger, sessions.append)
-    failures = RoutineFailures(routines, ledger)
+    failures = RoutineFailures(routines, ledger, push=push)
     workers = WorkerManager(
         ledger,
         launcher,

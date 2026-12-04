@@ -1,15 +1,19 @@
 """Routine failures: retries, one collapsed card, auto-pause, on the bench with a manual clock."""
 
+import json
 import stat
 from datetime import timedelta
 
 import pytest
 
 from ea.launcher import FakeLauncher, RateLimit, Result, TextDelta
+from ea.ledger import NewTask
 from ea.limits import REJECTED
 from ea.routine_jobs import CommandJob, RunJob
-from ea.routine_triggers import AtTrigger, EveryTrigger
+from ea.routine_triggers import AtTrigger, EveryTrigger, OnSignal
 from ea.routines import NewRoutine
+from ea.signals import GATHER_SECONDS
+from helpers import ManualClock, subscribe, wait_for
 
 pytestmark = pytest.mark.anyio
 
@@ -212,3 +216,67 @@ async def test_a_failing_command_job_collapses_into_one_card_and_pauses(
     assert paused.pause_reason == "failed 3×"
     [card] = bench.ledger.home_notices()
     assert card.count == 3
+
+
+async def test_an_on_signal_routine_fails_like_a_recurring_one(make_bench):
+    bench = make_failing_bench(make_bench)
+    routine = bench.routines.create(
+        NewRoutine(
+            owner=OWNER,
+            trigger=OnSignal(on="task.created", filter={"assignee": "principal"}),
+            job=RunJob(prompt="react"),
+            name="Boiler",
+        )
+    )
+
+    for n in range(3):
+        bench.ledger.create(
+            NewTask(
+                name=f"t{n}",
+                assignee="principal",
+                requester="assistant",
+                due=bench.clock.at(86400),
+            )
+        )
+        await pass_at(bench, GATHER_SECONDS)
+        if n == 0:  # not retried, and no card yet
+            assert bench.ledger.home_notices() == []
+            assert routine_of(bench, routine).consecutive_failures == 1
+
+    paused = routine_of(bench, routine)
+    assert (paused.state, paused.pause_reason) == ("paused", "failed 3×")
+    [card] = bench.ledger.home_notices()
+    assert card.count == 3
+    assert len([t for t in bench.ledger.tasks() if t.routine_id == routine.id]) == 3
+
+
+def test_auto_pause_sends_a_push_and_the_second_failure_does_not(
+    make_daemon, agent_cli, tmp_path
+):
+    clock = ManualClock()
+    daemon = make_daemon(FakeLauncher(crashing), clock=clock)
+    subscribe(daemon)
+    playbooks = tmp_path / "agents" / "assistant" / "playbooks"
+    playbooks.mkdir(parents=True)
+    (playbooks / "go.md").write_text("# go\n")
+    thread = daemon.store.create_thread("a topic", "assistant")
+    ea = agent_cli(daemon, daemon.tokens.issue("assistant", thread.id))
+    added = ea(
+        "routine", "add", "--json", "--every", "1h", "--playbook", "playbooks/go.md",
+        "--output", "none", "--name", "Boiler",
+    )  # fmt: skip
+    routine = json.loads(added.output)
+
+    def shown():
+        return json.loads(ea("routine", "show", routine["id"], "--json").output)
+
+    for n in (1, 2, 3):
+        clock.advance(3600)
+        daemon.app.state.routine_loop.wake()
+        wait_for(lambda n=n: shown()["consecutive_failures"] == n)
+        if n == 2:
+            assert daemon.pushed() == []  # the card is push-less
+    wait_for(lambda: shown()["state"] == "paused")
+
+    [message] = daemon.pushed()
+    assert "Boiler" in message.body

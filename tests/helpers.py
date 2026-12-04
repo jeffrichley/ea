@@ -148,3 +148,16 @@ async def drain(stream):
 async def collect(launcher, request):
     """Every event of a launcher's run of `request`."""
     return await drain(launcher.start(request))
+
+
+DEVICE = {
+    "endpoint": "https://push.example/device-1",
+    "keys": {"p256dh": "k", "auth": "a"},
+}
+
+
+def subscribe(daemon, device=DEVICE):
+    """Subscribe a device to the daemon's pushes; returns its endpoint."""
+    response = daemon.client.post("/push/subscriptions", json=device)
+    assert response.status_code == 201
+    return device["endpoint"]
