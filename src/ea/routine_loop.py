@@ -16,10 +16,13 @@ import contextlib
 import logging
 import threading
 from collections.abc import Callable
+from datetime import datetime
 
 from ea.ledger import Ledger
+from ea.limits import UsageLimits
 from ea.push import PushService
-from ea.routines import FireContext, Routine, Routines
+from ea.routines import MISSED_AFTER, FireContext, Routine, Routines
+from ea.wake import WakeSummaries
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +39,7 @@ class RoutineLoop:
         kick: Callable[[], None],
         max_sleep: float = MAX_SLEEP_SECONDS,
         push: PushService | None = None,
+        limits: UsageLimits | None = None,
     ) -> None:
         """Fire `routines`' jobs against `ledger`; `kick` nudges the worker manager."""
         self._routines = routines
@@ -43,6 +47,9 @@ class RoutineLoop:
         self._kick = kick
         self._max_sleep = max_sleep
         self._push = push
+        self._limits = limits
+        self._wakes = WakeSummaries(routines.store)
+        self._last_pass: datetime | None = None
         self._wake = asyncio.Event()
         self._running: asyncio.AbstractEventLoop | None = None
         self._threads: list[threading.Thread] = []
@@ -77,20 +84,55 @@ class RoutineLoop:
             thread.join(timeout)
 
     def fire_due(self) -> int:
-        """Fire every routine whose time has come; return how many fired."""
+        """Fire every routine whose time has come; return how many fired.
+
+        A fire missed by more than `MISSED_AFTER` follows its routine's catch-up
+        policy. If the loop itself was away that long (the machine slept), one wake
+        summary says how many of the missed fires ran and how many were skipped.
+        While a usage limit is in force, due routines that need a model wait for the
+        reset (`hold_for_limit`) and are handled by catch-up once it is over.
+        """
         fired = 0
         if self._push is not None:
             self._push.release_held()  # quiet hours holds pushes, not routines
+        now = self._routines.now()
+        woke = self._last_pass is None or now - self._last_pass > MISSED_AFTER
+        away_since = self._last_pass
+        self._last_pass = now
+        held_until = self._limits.waiting_until() if self._limits else None
+        if held_until is None:
+            self._routines.release_limit_holds()
+        ran = skipped = 0
+        earliest: datetime | None = None
         for routine in self._routines.due():
+            if (
+                held_until is not None
+                and routine.job.type == "run"
+                and self._routines.hold_for_limit(routine, held_until)
+            ):
+                continue
+            missed = self._routines.missed(routine)
+            if missed is not None and woke and routine.next_fire_at:
+                slot = datetime.fromisoformat(routine.next_fire_at)
+                earliest = min(earliest or slot, slot)
+            if missed is not None and not routine.catchup.runs(missed.late_by):
+                if self._routines.claim_fire(routine) and woke:
+                    skipped += missed.count
+                continue
             # A job that must not lose a fire runs first and claims after, so a crash
             # in between repeats it (the job skips a fire it already made).
             after = getattr(routine.job, "claim_after_fire", False)
-            ran = self._fire(routine, "its time came") if after else False
+            did = self._fire(routine, "its time came") if after else False
             if not self._routines.claim_fire(routine):
                 continue
             if not after:
-                ran = self._fire(routine, "its time came")
-            fired += ran
+                did = self._fire(routine, "its time came")
+            fired += did
+            if missed is not None and woke:
+                ran += did
+                skipped += missed.count - did
+        if earliest is not None:
+            self._wakes.record(now - (away_since or earliest), ran, skipped)
         return fired
 
     def run_now(self, routine: Routine) -> bool:
