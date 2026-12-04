@@ -35,6 +35,7 @@ from sqlalchemy.engine import Row
 from ea.api_common import refuse
 from ea.ledger import PRINCIPAL, Ledger, NewTask
 from ea.push import PushService
+from ea.scripts import DEFAULT_TIMEOUT_SECONDS, OK, run_script, script_in_home
 from ea.store import Store, make_gist, routines_table
 
 ACTIVE = "active"
@@ -267,6 +268,10 @@ def next_slot(
 # --- jobs ----------------------------------------------------------------------
 
 
+def _inline(work: Callable[[], None]) -> None:
+    work()
+
+
 @dataclass(frozen=True)
 class FireContext:
     """What a job may touch when it fires: the ledger, the clock, a nudge to workers."""
@@ -275,6 +280,9 @@ class FireContext:
     now: datetime
     kick: Callable[[], None]
     push: PushService | None = None
+    agents_root: Path | None = None
+    background: Callable[[Callable[[], None]], None] = _inline
+    thread_exists: Callable[[str], bool] = lambda _thread_id: True
 
 
 class RunJob(BaseModel):
@@ -305,7 +313,7 @@ class RunJob(BaseModel):
                 assignee=routine.owner,
                 requester=routine.owner,
                 brief=self.brief(),
-                thread_id=routine.thread_id,
+                thread_id=routine.output.task_thread(ctx),
                 routine_id=routine.id,
                 max_turns=self.max_turns,
                 max_seconds=self.max_seconds,
@@ -349,8 +357,41 @@ class RemindJob(BaseModel):
             ctx.push.heads_up("Reminder", self.title, urgent=True, url="#/home")
 
 
-Job = RunJob | RemindJob
-JOBS: dict[str, type[RunJob] | type[RemindJob]] = {"run": RunJob, "remind": RemindJob}
+class CommandJob(BaseModel):
+    """Runs a script from the owner's home with no model; a failure reaches the principal."""
+
+    type: Literal["command"] = "command"
+    script: str
+    timeout: float = DEFAULT_TIMEOUT_SECONDS
+
+    def fire(self, routine: "Routine", ctx: FireContext) -> None:
+        """Run the script off the loop, then record the run and card a failure."""
+        ctx.background(lambda: self._run(routine, ctx))
+
+    def _run(self, routine: "Routine", ctx: FireContext) -> None:
+        assert ctx.agents_root is not None  # the loop wires it from `Routines`
+        started = ctx.now
+        result = run_script(
+            ctx.agents_root / routine.owner, routine.owner, self.script, self.timeout
+        )
+        run = ctx.ledger.record_command_run(
+            routine.owner, started, result.outcome, result.gist
+        )
+        if result.outcome != OK:
+            ctx.ledger.add_notice(
+                routine.owner,
+                make_gist(f"Routine {routine.name} failed: {result.gist}"),
+                urgent=False,
+                run_id=run.id,
+            )
+
+
+Job = RunJob | RemindJob | CommandJob
+JOBS: dict[str, type[RunJob] | type[RemindJob] | type[CommandJob]] = {
+    "run": RunJob,
+    "remind": RemindJob,
+    "command": CommandJob,
+}
 
 
 # --- outputs -------------------------------------------------------------------
@@ -361,9 +402,54 @@ class NoOutput(BaseModel):
 
     type: Literal["none"] = "none"
 
+    def task_thread(self, ctx: FireContext) -> str | None:  # noqa: ARG002 - the shared shape
+        """The thread the run's task works in: none."""
+        return None
 
-Output = NoOutput
-OUTPUTS: dict[str, type[NoOutput]] = {"none": NoOutput}
+
+class ThreadOutput(BaseModel):
+    """Results go to one standing thread, kept by id and by the title it had."""
+
+    type: Literal["thread"] = "thread"
+    thread_id: str
+    title: str = ""
+
+    def task_thread(self, ctx: FireContext) -> str | None:
+        """The standing thread if it exists; a missing one is re-created on delivery."""
+        return self.thread_id if ctx.thread_exists(self.thread_id) else None
+
+
+class NewThreadOutput(BaseModel):
+    """Each run with something to say opens a thread titled for the routine."""
+
+    type: Literal["new"] = "new"
+
+    def task_thread(self, ctx: FireContext) -> str | None:  # noqa: ARG002 - the shared shape
+        """The thread the run's task works in: none, the thread comes with the result."""
+        return None
+
+
+Output = NoOutput | ThreadOutput | NewThreadOutput
+OUTPUTS: dict[str, type[Output]] = {
+    "none": NoOutput,
+    "thread": ThreadOutput,
+    "new": NewThreadOutput,
+}
+
+
+def parse_output(text: str) -> Output:
+    """Read `--output`: `none`, `new`, or `thread <id>` (also `thread:<id>`); or refuse."""
+    kind, _, rest = text.strip().replace(":", " ", 1).partition(" ")
+    rest = rest.strip()
+    if kind == "none" and not rest:
+        return NoOutput()
+    if kind == "new" and not rest:
+        return NewThreadOutput()
+    if kind == "thread" and rest:
+        return ThreadOutput(thread_id=rest)
+    raise refuse(
+        422, "--output is `thread <id>`, `new` or `none`: pass one of the three"
+    )
 
 
 # --- the routine ---------------------------------------------------------------
@@ -435,10 +521,10 @@ class NewRoutine:
 class Routines:
     """Routines over the daemon's store; time comes from the store's clock."""
 
-    def __init__(self, store: Store, agents_root: Path | None = None) -> None:
-        """Keep routines in `store`; playbooks are looked for in `agents_root`'s homes."""
+    def __init__(self, store: Store, agents_root: Path) -> None:
+        """Keep routines in `store`; `agents_root` holds the agents' homes."""
         self._store = store
-        self._agents_root = agents_root
+        self.agents_root = agents_root
         self._engine = store.engine
 
     def now(self) -> datetime:
@@ -447,11 +533,14 @@ class Routines:
 
     def create(self, new: NewRoutine) -> Routine:
         """Add a routine, or refuse one that breaks the rules."""
-        now = self._store.now()
         if isinstance(new.job, RunJob):
             self._check_instructions(new)
-        elif not new.job.title.strip():
+        elif isinstance(new.job, RemindJob) and not new.job.title.strip():
             raise refuse(422, "a reminder needs a title: pass `--remind <what>`")
+        elif isinstance(new.job, CommandJob):
+            script_in_home(self.agents_root / new.owner, new.job.script)
+        output = self._checked_output(new.output)
+        now = self._store.now()
         self._check_schedule(new)
         first = new.trigger.first_fire(now)
         if first and new.active_hours:
@@ -464,7 +553,12 @@ class Routines:
                 "no fire of this schedule falls inside the active hours: fix `--hours`",
             )
         routine_id = uuid.uuid4().hex
-        what = new.job.brief() if isinstance(new.job, RunJob) else new.job.title
+        if isinstance(new.job, RunJob):
+            what = new.job.brief()
+        elif isinstance(new.job, CommandJob):
+            what = new.job.script
+        else:
+            what = new.job.title
         name = (new.name or "").strip() or make_gist(what)[:NAME_MAX]
         stamp = _iso(now)
         with self._engine.begin() as conn:
@@ -476,7 +570,7 @@ class Routines:
                     thread_id=new.thread_id,
                     trigger=new.trigger.model_dump(mode="json"),
                     job=new.job.model_dump(mode="json"),
-                    output=new.output.model_dump(mode="json"),
+                    output=output.model_dump(mode="json"),
                     active_hours=new.active_hours.model_dump(mode="json")
                     if new.active_hours
                     else None,
@@ -525,16 +619,37 @@ class Routines:
             self._check_prompt(job.prompt or "")
 
     def _check_playbook(self, owner: str, playbook: str) -> None:
-        found = False
-        if self._agents_root is not None:
-            home = (self._agents_root / owner).resolve()
-            path = (home / playbook).resolve()
-            found = path.is_relative_to(home) and path.is_file()
-        if not found:
+        home = (self.agents_root / owner).resolve()
+        path = (home / playbook).resolve()
+        if not (path.is_relative_to(home) and path.is_file()):
             raise refuse(
                 422,
                 f"no playbook {playbook} in your home: "
                 "write it there, then pass its path with `--playbook`",
+            )
+
+    def _checked_output(self, output: Output) -> Output:
+        """The output with a standing thread's title filled in; refuse one not there."""
+        if not isinstance(output, ThreadOutput):
+            return output
+        thread = self._store.get_thread(output.thread_id)
+        if thread is None:
+            raise refuse(
+                422, f"no thread {output.thread_id}: name a thread that exists"
+            )
+        return ThreadOutput(thread_id=thread.id, title=output.title or thread.title)
+
+    def thread_exists(self, thread_id: str) -> bool:
+        """Whether a thread with this id exists."""
+        return self._store.get_thread(thread_id) is not None
+
+    def set_output(self, routine: Routine, output: Output) -> None:
+        """Change where the routine's results go."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.update(routines_table)
+                .where(routines_table.c.id == routine.id)
+                .values(output=output.model_dump(mode="json"))
             )
 
     @staticmethod

@@ -40,7 +40,7 @@ def test_add_makes_a_routine_owned_by_the_calling_agent_in_its_thread(assistant)
         "max_turns": None,
         "max_seconds": None,
     }
-    assert routine["output"]["type"] == "none"
+    assert routine["output"]["type"] == "thread"
     assert routine["state"] == "active"
     assert routine["next_fire_at"] == "2030-01-02T09:00:00+00:00"
 
@@ -53,7 +53,7 @@ def test_list_shows_routines_and_show_one_by_id(assistant):
     shown = json.loads(assistant("routine", "show", first["id"], "--json").output)
 
     assert [r["job"]["prompt"] for r in listed] == ["one", "two"]
-    assert shown == first
+    assert shown == {**first, "runs": []}
 
 
 def test_rm_removes_a_routine(assistant):

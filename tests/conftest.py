@@ -21,6 +21,7 @@ from ea.ledger import Ledger
 from ea.limits import UsageLimits
 from ea.push import FakePushSender, PushMessage
 from ea.routine_loop import RoutineLoop
+from ea.routine_output import Delivery
 from ea.routines import Routines
 from ea.sessions import SessionManager
 from ea.setup import create_homes
@@ -343,8 +344,15 @@ def make_bench(tmp_path):
             return store.add_item(thread_id, type_, gist, body, author)
 
         limits = UsageLimits(store)
+        routines = Routines(store, tmp_path / "agents")
         workers = WorkerManager(
-            ledger, launcher, tokens, tmp_path / "agents", append, limits
+            ledger,
+            launcher,
+            tokens,
+            tmp_path / "agents",
+            append,
+            limits,
+            delivery=Delivery(store, routines, ledger, append),
         )
         routines = Routines(store, tmp_path / "agents")
         loop = RoutineLoop(routines, ledger, workers.kick)

@@ -1,0 +1,203 @@
+"""Command jobs: real scripts in temp homes, fired by the loop, with no model.
+
+The CLI side (`ea routine add --command`) is covered at the bottom through a daemon.
+"""
+
+import json
+import stat
+
+import pytest
+
+from ea import exitcodes
+from ea.launcher import FakeLauncher
+from ea.routines import AtTrigger, CommandJob, NewRoutine
+from helpers import ManualClock, wait_for
+
+OWNER = "researcher"
+
+
+@pytest.fixture
+def home(tmp_path):
+    path = tmp_path / "agents" / OWNER
+    (path / "scripts").mkdir(parents=True)
+    return path
+
+
+def script(home, name, body):
+    path = home / "scripts" / name
+    path.write_text(f"#!/bin/sh\n{body}\n")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+    return f"scripts/{name}"
+
+
+def add_command(bench, rel, seconds=60, timeout=None):
+    job = (
+        CommandJob(script=rel)
+        if timeout is None
+        else CommandJob(script=rel, timeout=timeout)
+    )
+    return bench.routines.create(
+        NewRoutine(owner=OWNER, trigger=AtTrigger(at=bench.clock.at(seconds)), job=job)
+    )
+
+
+def fire(bench):
+    bench.clock.advance(60)
+    bench.loop.fire_due()
+    bench.loop.join()
+
+
+def test_a_command_job_runs_its_script_and_records_a_command_run(make_bench, home):
+    bench = make_bench(FakeLauncher())
+    marker = home / "ran.txt"
+    add_command(bench, script(home, "go.sh", f"echo hi > {marker}"))
+
+    fire(bench)
+
+    assert marker.read_text().strip() == "hi"
+    [run] = bench.ledger.list_runs()
+    assert (run.kind, run.agent, run.outcome) == ("command", OWNER, "ok")
+    assert run.ended_at is not None
+    assert run.error_gist is None
+
+
+def test_a_command_job_starts_no_session_and_makes_no_task(make_bench, home):
+    bench = make_bench(FakeLauncher())
+    add_command(bench, script(home, "go.sh", "true"))
+
+    fire(bench)
+
+    assert bench.launcher.started == []
+    assert bench.ledger.tasks() == []
+
+
+def test_a_script_runs_in_the_owners_home_with_no_secrets(
+    make_bench, home, monkeypatch
+):
+    monkeypatch.setenv("EA_TOKEN", "sekret")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sekret")
+    monkeypatch.setenv("GITHUB_TOKEN", "sekret")
+    bench = make_bench(FakeLauncher())
+    add_command(bench, script(home, "env.sh", "pwd > where.txt; env > env.txt"))
+
+    fire(bench)
+
+    assert (home / "where.txt").read_text().strip() == str(home.resolve())
+    seen = (home / "env.txt").read_text()
+    assert "sekret" not in seen
+    assert f"EA_AGENT={OWNER}" in seen
+
+
+def test_a_non_zero_exit_records_an_error_run_and_a_card_naming_the_routine(
+    make_bench, home
+):
+    bench = make_bench(FakeLauncher())
+    routine = add_command(bench, script(home, "bad.sh", "echo boom >&2; exit 3"))
+
+    fire(bench)
+
+    [run] = bench.ledger.list_runs()
+    assert run.outcome == "error"
+    assert "boom" in run.error_gist
+    [card] = bench.ledger.home_notices()
+    assert routine.name in card.gist
+    assert card.run_id == run.id
+
+
+def test_a_timeout_records_a_timeout_run_and_a_card(make_bench, home):
+    bench = make_bench(FakeLauncher())
+    add_command(bench, script(home, "slow.sh", "sleep 30"), timeout=0.3)
+
+    fire(bench)
+
+    [run] = bench.ledger.list_runs()
+    assert run.outcome == "timeout"
+    assert len(bench.ledger.home_notices()) == 1
+
+
+def test_a_script_that_works_raises_no_card(make_bench, home):
+    bench = make_bench(FakeLauncher())
+    add_command(bench, script(home, "ok.sh", "exit 0"))
+
+    fire(bench)
+
+    assert bench.ledger.home_notices() == []
+
+
+def test_a_script_outside_the_home_is_refused_at_add(make_bench, home, tmp_path):
+    bench = make_bench(FakeLauncher())
+    outside = tmp_path / "evil.sh"
+    outside.write_text("#!/bin/sh\ntrue\n")
+    (home / "link.sh").symlink_to(outside)
+
+    for bad in (str(outside), "../../evil.sh", "link.sh", "scripts/missing.sh"):
+        with pytest.raises(Exception) as refused:  # noqa: PT011 - refuse() raises HTTPException
+            add_command(bench, bad)
+        assert refused.value.status_code == 422, bad
+
+
+# --- through the CLI and a daemon ----------------------------------------------
+
+
+@pytest.fixture
+def assistant(daemon, agent_cli):
+    thread = daemon.store.create_thread("a topic", "assistant")
+    session = daemon.tokens.issue("assistant", thread.id)
+    run = agent_cli(daemon, session)
+    run.thread = thread
+    return run
+
+
+def test_add_command_makes_a_command_routine(assistant, tmp_path):
+    home = tmp_path / "agents" / "assistant"
+    (home / "scripts").mkdir(parents=True)
+    rel = script(home, "x.sh", "true")
+
+    result = assistant(
+        "routine", "add", "--json", "--at", "2030-01-02T09:00Z", "--command", rel
+    )
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["job"]["type"] == "command"
+
+
+def test_add_command_outside_the_home_is_refused_as_usage(assistant):
+    result = assistant(
+        "routine", "add", "--at", "2030-01-02T09:00Z", "--command", "/etc/passwd"
+    )
+
+    assert result.exit_code == exitcodes.USAGE
+
+
+def test_add_needs_exactly_one_of_prompt_and_command(assistant):
+    neither = assistant("routine", "add", "--at", "2030-01-02T09:00Z")
+    both = assistant(
+        "routine", "add", "--at", "2030-01-02T09:00Z", "--prompt", "p", "--command", "c"
+    )
+
+    assert neither.exit_code == exitcodes.USAGE
+    assert both.exit_code == exitcodes.USAGE
+
+
+def test_a_failing_command_routine_shows_on_homes_brief_through_the_daemon(
+    make_daemon, agent_cli, tmp_path
+):
+    clock = ManualClock()
+    daemon = make_daemon(FakeLauncher(), clock=clock)
+    home = tmp_path / "agents" / "assistant"
+    (home / "scripts").mkdir(parents=True)
+    rel = script(home, "bad.sh", "echo nope >&2; exit 1")
+    thread = daemon.store.create_thread("a topic", "assistant")
+    ea = agent_cli(daemon, daemon.tokens.issue("assistant", thread.id))
+    at = clock.at(60).isoformat()
+    added = ea("routine", "add", "--json", "--at", at, "--command", rel)
+    assert added.exit_code == 0, added.output
+    name = json.loads(added.output)["name"]
+
+    clock.advance(60)
+    daemon.app.state.routine_loop.wake()
+
+    wait_for(lambda: daemon.client.get("/brief").json()["notices"])
+    [card] = daemon.client.get("/brief").json()["notices"]
+    assert name in card["gist"]
+    assert daemon.launcher.started == []

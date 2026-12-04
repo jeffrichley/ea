@@ -119,6 +119,8 @@ class Run:
     error_gist: str | None
     session_id: str | None
     transcript: str | None
+    delivery: str | None = None
+    delivery_error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -638,6 +640,28 @@ class Ledger:
         with self._engine.connect() as conn:
             return [Run(**r._mapping) for r in conn.execute(stmt)]
 
+    def routine_runs(self, routine_id: str) -> list[Run]:
+        """Return the runs of the tasks a routine made, oldest first."""
+        stmt = (
+            sa.select(runs_table)
+            .join(tasks_table, tasks_table.c.id == runs_table.c.task_id)
+            .where(tasks_table.c.routine_id == routine_id)
+            .order_by(runs_table.c.started_at, runs_table.c.id)
+        )
+        with self._engine.connect() as conn:
+            return [Run(**r._mapping) for r in conn.execute(stmt)]
+
+    def set_delivery(
+        self, run_id: str, delivery: str, error: str | None = None
+    ) -> None:
+        """Record how a routine's run reached its output, apart from how the run ended."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.update(runs_table)
+                .where(runs_table.c.id == run_id)
+                .values(delivery=delivery, delivery_error=error)
+            )
+
     def end_run(self, run_id: str, end: RunEnd) -> bool:
         """Record how a run ended; False if it had already ended."""
         with self._engine.begin() as conn:
@@ -658,6 +682,30 @@ class Ledger:
                 )
             )
         return result.rowcount == 1
+
+    def record_command_run(
+        self, agent: str, started_at: datetime, outcome: str, error_gist: str | None
+    ) -> Run:
+        """Record a finished command run: a script with no model, so no task or tokens."""
+        run_id = uuid.uuid4().hex
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.insert(runs_table).values(
+                    id=run_id,
+                    task_id=None,
+                    agent=agent,
+                    kind="command",
+                    trigger="routine",
+                    started_at=started_at.isoformat(),
+                    ended_at=self._now(),
+                    turns=0,
+                    input_tokens=0,
+                    output_tokens=0,
+                    outcome=outcome,
+                    error_gist=error_gist,
+                )
+            )
+        return self.require_run(run_id)
 
     def stale_runs(self) -> list[Run]:
         """Return runs still unfinished past their task's redelivery timeout."""

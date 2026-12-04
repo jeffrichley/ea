@@ -48,6 +48,14 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
         "--prompt",
         help="A one-shot's inline instructions, at most 500 characters.",
     ),
+    command: str | None = typer.Option(
+        None,
+        "--command",
+        help="Instead of --prompt: a script in your home to run with no model.",
+    ),
+    timeout: float | None = typer.Option(
+        None, "--timeout", help="Seconds a --command may run; default 60."
+    ),
     remind: str | None = typer.Option(
         None,
         "--remind",
@@ -56,12 +64,19 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
     name: str | None = typer.Option(
         None, "--name", help="Default: the prompt's start."
     ),
+    output: str | None = typer.Option(
+        None,
+        "--output",
+        help="Where results go: 'thread <id>' (quote it, or thread:<id>), 'new' "
+        "(a thread per run with something to say) or 'none'. "
+        "Default: the thread you are in.",
+    ),
     as_json: bool = JSON,
 ) -> None:
-    """Add a routine for you: a worker session does the playbook or prompt, or a reminder fires.
+    """Add a routine for you: a worker session does the playbook or prompt, a reminder fires, or a script runs.
 
     A repeating routine (--every, --cron) follows a playbook in your home; a one-shot
-    (--at) may carry an inline prompt or be a reminder (--remind) instead.
+    (--at) may carry an inline prompt, be a reminder (--remind) or run a script.
     """
     body: dict[str, object] = {
         "at": at,
@@ -72,7 +87,10 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
         "playbook": playbook,
         "prompt": prompt,
         "remind": remind,
+        "command": command,
+        "timeout": timeout,
         "name": name,
+        "output": output,
     }
     routine = call("POST", "/agent/routines", body=body)
     typer.echo(json.dumps(routine) if as_json else routine["id"])
@@ -107,6 +125,12 @@ def show(
     for key in ("pause_reason", "last_fired_at"):
         if found[key]:
             typer.echo(f"{key}: {found[key]}")
+    for run in found["runs"]:
+        note = f" ({run['delivery_error']})" if run["delivery_error"] else ""
+        typer.echo(
+            f"run {run['started_at']} {run['outcome']} "
+            f"delivery: {run['delivery'] or '-'}{note}"
+        )
     for skip in found["skips"]:
         typer.echo(f"{skip['at']} {skip['reason']}")
 
