@@ -10,8 +10,9 @@ import sqlalchemy as sa
 from alembic import command
 
 from ea.launcher import FakeLauncher, TextDelta
+from ea.ledger import BLOCKED, redelivery_timeout
 from ea.routine_loop import RoutineLoop
-from ea.routines import ACTIVE, SPENT, AtTrigger, NewRoutine, Routines, RunJob
+from ea.routines import ACTIVE, PAUSED, SPENT, AtTrigger, NewRoutine, Routines, RunJob
 from ea.store import Store, alembic_config, migrate
 from helpers import ManualClock, until
 
@@ -187,3 +188,123 @@ def test_upgrading_a_store_with_tasks_keeps_them(tmp_path):
         row = conn.execute(sa.text("SELECT name, routine_id FROM tasks")).one()
     store.close()
     assert tuple(row) == ("old", None)
+
+
+# --- control and overlap (#92) ----------------------------------------------------
+
+
+async def test_run_now_fires_without_moving_the_next_scheduled_fire(make_bench):
+    bench = make_bench()
+    routine = add(bench, 3600)
+
+    assert bench.loop.run_now(routine) is True
+
+    assert len(bench.ledger.tasks()) == 1
+    after = bench.routines.require(routine.id)
+    assert (after.state, after.next_fire_at) == (ACTIVE, routine.next_fire_at)
+
+
+async def test_a_paused_routine_never_fires_and_keeps_who_paused_it(make_bench):
+    bench = make_bench()
+    routine = add(bench, 60)
+
+    bench.routines.pause(routine, by="assistant")
+    bench.clock.advance(7200)
+
+    assert bench.loop.fire_due() == 0
+    paused = bench.routines.require(routine.id)
+    assert paused.state == PAUSED
+    assert "assistant" in paused.pause_reason
+
+
+async def test_run_now_works_on_a_paused_routine(make_bench):
+    bench = make_bench()
+    routine = add(bench, 60)
+    bench.routines.pause(routine, by="assistant")
+
+    assert bench.loop.run_now(routine) is True
+    assert bench.routines.require(routine.id).state == PAUSED
+
+
+async def test_a_resumed_one_shot_missed_while_paused_still_fires(make_bench):
+    bench = make_bench()
+    routine = add(bench, 60)
+    bench.routines.pause(routine, by="assistant")
+    bench.clock.advance(7200)
+
+    resumed = bench.routines.resume(bench.routines.require(routine.id))
+
+    assert (resumed.state, resumed.pause_reason) == (ACTIVE, None)
+    assert bench.loop.fire_due() == 1
+
+
+async def test_a_fire_while_the_previous_run_is_going_is_skipped_and_logged(
+    make_bench,
+):
+    bench = make_bench()
+    routine = add(bench, 60)
+    assert bench.loop.run_now(routine) is True  # its task stays open: still going
+
+    bench.clock.advance(60)
+    bench.loop.fire_due()
+
+    assert len(bench.ledger.tasks()) == 1
+    [skip] = bench.routines.require(routine.id).skips
+    assert skip["at"] == bench.clock.at(0).isoformat()
+    assert bench.routines.require(routine.id).state == SPENT  # the slot was still used
+
+
+async def test_run_now_while_the_previous_run_is_going_is_skipped(make_bench):
+    bench = make_bench()
+    routine = add(bench, 3600)
+    bench.loop.run_now(routine)
+
+    assert bench.loop.run_now(routine) is False
+
+    assert len(bench.ledger.tasks()) == 1
+    assert len(bench.routines.require(routine.id).skips) == 1
+
+
+async def test_a_new_run_is_allowed_once_the_previous_one_finished(make_bench):
+    bench = make_bench(FakeLauncher(lambda r: [TextDelta("x")]))
+    routine = add(bench, 3600)
+    bench.loop.run_now(routine)
+    task = bench.ledger.tasks()[0]
+    bench.ledger.cancel(task)
+
+    assert bench.loop.run_now(routine) is True
+    assert len(bench.ledger.tasks()) == 2
+
+
+async def test_a_routine_run_lost_past_the_timeout_is_not_sent_again(make_bench):
+    bench = make_bench(FakeLauncher(lambda r: [TextDelta("x")]))
+    routine = add(bench, 3600, max_seconds=60)
+    bench.loop.run_now(routine)
+    [task] = bench.ledger.tasks()
+    run = bench.ledger.begin_run(task, "task")  # sent, then never reported back
+    assert run is not None
+
+    bench.clock.advance(redelivery_timeout(60) + 1)
+    await settle(bench)
+
+    assert bench.launcher.started == []
+    assert [r.outcome for r in bench.ledger.list_runs(task.id)] == ["lost"]
+    assert bench.ledger.require(task.id).status == BLOCKED
+    # the lost run is over, so the routine may run again
+    assert bench.loop.run_now(routine) is True
+
+
+async def test_a_late_finish_from_a_lost_run_changes_nothing(make_bench):
+    bench = make_bench()
+    routine = add(bench, 3600, max_seconds=60)
+    bench.loop.run_now(routine)
+    [task] = bench.ledger.tasks()
+    run = bench.ledger.begin_run(task, "task")
+    bench.clock.advance(redelivery_timeout(60) + 1)
+    await settle(bench)  # writes the run off
+    assert run is not None
+
+    bench.workers._finish(task, run.id, "crashed", None, "late")  # noqa: SLF001
+
+    assert bench.ledger.require(task.id).block_reason == "the run never reported back"
+    assert bench.ledger.list_notices() == []

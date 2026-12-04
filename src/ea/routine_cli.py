@@ -75,6 +75,8 @@ def show(
     for key in ("pause_reason", "last_fired_at"):
         if found[key]:
             typer.echo(f"{key}: {found[key]}")
+    for skip in found["skips"]:
+        typer.echo(f"{skip['at']} {skip['reason']}")
 
 
 @routine_app.command("rm")
@@ -82,3 +84,24 @@ def rm(routine: str = typer.Argument(..., help="Id or name.")) -> None:
     """Remove a routine; tasks it already made stay."""
     removed = call("DELETE", f"/agent/routines/{routine}")
     typer.echo(f"removed {removed['id']}")
+
+
+@routine_app.command("pause")
+def pause(routine: str = typer.Argument(..., help="Id or name.")) -> None:
+    """Hold a routine: it never fires until resumed. Show says who paused it."""
+    held = call("POST", f"/agent/routines/{routine}/pause")
+    typer.echo(f"paused {held['id']}")
+
+
+@routine_app.command("resume")
+def resume(routine: str = typer.Argument(..., help="Id or name.")) -> None:
+    """Let a paused routine fire again."""
+    freed = call("POST", f"/agent/routines/{routine}/resume")
+    typer.echo(f"resumed {freed['id']}")
+
+
+@routine_app.command("run")
+def run(routine: str = typer.Argument(..., help="Id or name.")) -> None:
+    """Fire a routine now; its next scheduled fire stays. Skipped if it is running."""
+    fired = call("POST", f"/agent/routines/{routine}/run")
+    typer.echo(f"ran {fired['id']}")

@@ -36,6 +36,7 @@ class RoutineOut(BaseModel):
     last_fired_at: str | None
     created_at: str
     updated_at: str
+    skips: list[dict[str, str]]
 
 
 class NewRoutineBody(BaseModel):
@@ -64,10 +65,11 @@ def routine_out(routine: Routine) -> RoutineOut:
         last_fired_at=routine.last_fired_at,
         created_at=routine.created_at,
         updated_at=routine.updated_at,
+        skips=routine.skips,
     )
 
 
-def routine_router(
+def routine_router(  # noqa: C901 - one nested route per verb
     routines: Routines,
     loop: RoutineLoop,
     current_session: Callable[..., AgentSession],
@@ -113,15 +115,43 @@ def routine_router(
     async def show(ref: str) -> RoutineOut:
         return routine_out(routines.resolve(ref))
 
-    @router.delete("/{ref}", response_model=RoutineOut)
-    async def remove(ref: str, session: acting) -> RoutineOut:
+    def controlled(ref: str, session: AgentSession, verb: str) -> Routine:
         routine = routines.resolve(ref)
         if session.agent not in (routine.owner, ASSISTANT):
             raise refuse(
                 403,
                 f"{routine.name} is {routine.owner}'s: "
-                f"ask them, or ask the {ASSISTANT} to run `ea routine rm {routine.id}`",
+                f"ask them, or ask the {ASSISTANT} to run "
+                f"`ea routine {verb} {routine.id}`",
             )
+        return routine
+
+    @router.post("/{ref}/pause", response_model=RoutineOut)
+    async def pause(ref: str, session: acting) -> RoutineOut:
+        routine = routines.pause(controlled(ref, session, "pause"), by=session.agent)
+        loop.wake()
+        return routine_out(routine)
+
+    @router.post("/{ref}/resume", response_model=RoutineOut)
+    async def resume(ref: str, session: acting) -> RoutineOut:
+        routine = routines.resume(controlled(ref, session, "resume"))
+        loop.wake()
+        return routine_out(routine)
+
+    @router.post("/{ref}/run", response_model=RoutineOut)
+    async def run(ref: str, session: acting) -> RoutineOut:
+        routine = controlled(ref, session, "run")
+        if not loop.run_now(routine):
+            raise refuse(
+                409,
+                f"{routine.name} is still running: skipped, "
+                f"`ea routine show {routine.id}` lists it",
+            )
+        return routine_out(routines.require(routine.id))
+
+    @router.delete("/{ref}", response_model=RoutineOut)
+    async def remove(ref: str, session: acting) -> RoutineOut:
+        routine = controlled(ref, session, "rm")
         routines.remove(routine)
         loop.wake()
         return routine_out(routine)
