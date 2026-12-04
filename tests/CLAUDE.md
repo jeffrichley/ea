@@ -34,3 +34,4 @@ drives it by role like any other test. One story per state; behaviour goes in `p
   says what must happen, or what must still happen, is pinned by a test that would fail
   without it. A test covers what its name says, and its name is its docstring.
   (stagehand#156, stagehand#161)
+- **Report test gaming upstream.** A bad test or test gaming found here also gets a ticket on `jeffrichley/pytest-drill-sergeant` (handbook `testing.md`, "Report test gaming upstream").
