@@ -27,7 +27,9 @@ class WakeSummary:
     @property
     def gist(self) -> str:
         """The line Home shows, like `Slept 9h: ran 4, skipped 3`."""
-        return f"Slept {_span(self.slept_seconds)}: ran {self.ran}, skipped {self.skipped}"
+        return (
+            f"Slept {_span(self.slept_seconds)}: ran {self.ran}, skipped {self.skipped}"
+        )
 
 
 def _span(seconds: int) -> str:

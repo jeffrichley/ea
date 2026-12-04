@@ -20,6 +20,7 @@ from ea.push import Presence
 from ea.sessions import item_data
 from ea.store import Store
 from ea.task_api import TaskOut, task_out
+from ea.wake import WakeSummaries
 from ea.workers import FAILURES
 
 DONE_SHOWN = 20
@@ -48,6 +49,15 @@ class HomeNoticeOut(BaseModel):
     created_at: str
 
 
+class WakeOut(BaseModel):
+    """One wake after sleep: what the routines did about the fires it missed."""
+
+    at: str
+    gist: str
+    ran: int
+    skipped: int
+
+
 class BriefOut(BaseModel):
     """Everything Home shows."""
 
@@ -58,6 +68,7 @@ class BriefOut(BaseModel):
     moving: list[TaskOut]
     done: list[TaskOut]
     handled: int
+    wakes: list[WakeOut]
 
 
 class Seen(BaseModel):
@@ -135,6 +146,10 @@ def brief_router(
             moving=[task_out(t) for t in agents if t.status in (RUNNING, OPEN)],
             done=[task_out(t) for t in done[:DONE_SHOWN]],
             handled=sum(1 for t in done if t.updated_at >= since),
+            wakes=[
+                WakeOut(at=w.at, gist=w.gist, ran=w.ran, skipped=w.skipped)
+                for w in WakeSummaries(store).recent(store.now() - HANDLED_WINDOW)
+            ],
         )
 
     @router.post("/notices/{notice_id}/seen", response_model=Seen)

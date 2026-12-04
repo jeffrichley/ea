@@ -21,7 +21,7 @@ from datetime import datetime
 from ea.ledger import Ledger
 from ea.limits import UsageLimits
 from ea.push import PushService
-from ea.routines import MISSED_AFTER, FireContext, Routine, Routines
+from ea.routines import MISSED_AFTER, FireContext, Missed, Routine, Routines
 from ea.wake import WakeSummaries
 
 log = logging.getLogger(__name__)
@@ -32,7 +32,7 @@ MAX_SLEEP_SECONDS = 60.0
 class RoutineLoop:
     """Fires routines when they are due."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913, PLR0917 -- the loop's collaborators
         self,
         routines: Routines,
         ledger: Ledger,
@@ -115,18 +115,9 @@ class RoutineLoop:
             if missed is not None and woke and routine.next_fire_at:
                 slot = datetime.fromisoformat(routine.next_fire_at)
                 earliest = min(earliest or slot, slot)
-            if missed is not None and not routine.catchup.runs(missed.late_by):
-                if self._routines.claim_fire(routine) and woke:
-                    skipped += missed.count
+            did = self._take(routine, missed)
+            if did is None:
                 continue
-            # A job that must not lose a fire runs first and claims after, so a crash
-            # in between repeats it (the job skips a fire it already made).
-            after = getattr(routine.job, "claim_after_fire", False)
-            did = self._fire(routine, "its time came") if after else False
-            if not self._routines.claim_fire(routine):
-                continue
-            if not after:
-                did = self._fire(routine, "its time came")
             fired += did
             if missed is not None and woke:
                 ran += did
@@ -134,6 +125,23 @@ class RoutineLoop:
         if earliest is not None:
             self._wakes.record(now - (away_since or earliest), ran, skipped)
         return fired
+
+    def _take(self, routine: Routine, missed: Missed | None) -> int | None:
+        """Claim a due fire and run it unless catch-up skips it.
+
+        1 if the job ran, 0 if nothing did, None if someone else took the fire.
+        """
+        if missed is not None and not routine.catchup.runs(missed.late_by):
+            return 0 if self._routines.claim_fire(routine) else None
+        # A job that must not lose a fire runs first and claims after, so a crash
+        # in between repeats it (the job skips a fire it already made).
+        after = getattr(routine.job, "claim_after_fire", False)
+        ran = self._fire(routine, "its time came") if after else False
+        if not self._routines.claim_fire(routine):
+            return None
+        if not after:
+            ran = self._fire(routine, "its time came")
+        return int(ran)
 
     def run_now(self, routine: Routine) -> bool:
         """Fire the routine now, leaving its next scheduled fire where it is.

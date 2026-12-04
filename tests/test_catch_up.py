@@ -1,14 +1,14 @@
 """Catch-up after sleep: missed fires follow each routine's policy, on the loop with a manual clock."""
 
+import json
 from datetime import timedelta
 
 import pytest
 
-from ea.launcher import RateLimit
+from ea import exitcodes
+from ea.launcher import FakeLauncher, RateLimit, TextDelta
 from ea.push import FakePushSender, Presence, PushService
 from ea.routine_loop import RoutineLoop
-from ea.store import PushSubscription
-from ea.wake import WakeSummaries
 from ea.routines import (
     AtTrigger,
     CatchUp,
@@ -18,6 +18,9 @@ from ea.routines import (
     RemindJob,
     RunJob,
 )
+from ea.store import PushSubscription
+from ea.wake import WakeSummaries
+from helpers import ManualClock, wait_for
 
 HOUR = 3600
 
@@ -33,7 +36,9 @@ def bench(make_bench):
                 bench.ledger.done(task, "ok", [])
 
     bench.sender = FakePushSender()
-    bench.store.add_push_subscription(PushSubscription("https://push.example/1", "k", "a"))
+    bench.store.add_push_subscription(
+        PushSubscription("https://push.example/1", "k", "a")
+    )
     push = PushService(bench.store, bench.sender, Presence())
     bench.loop = RoutineLoop(
         bench.routines, bench.ledger, finish_all, push=push, limits=bench.limits
@@ -266,3 +271,65 @@ def test_a_person_can_resume_a_routine_the_limit_held(bench, playbook):
     resumed = bench.routines.resume(bench.routines.require(routine.id))
 
     assert resumed.state == "active"
+
+
+# --- through the CLI and the daemon ----------------------------------------------
+
+
+@pytest.fixture
+def researcher(make_daemon, agent_cli, tmp_path):
+    """`ea` as the researcher on a daemon with a manual clock; also `.daemon`, `.clock`."""
+    clock = ManualClock()
+    daemon = make_daemon(FakeLauncher(lambda r: [TextDelta("done")]), clock=clock)
+    playbooks = tmp_path / "agents" / "researcher" / "playbooks"
+    playbooks.mkdir(parents=True)
+    (playbooks / "morning.md").write_text("# Morning brief\n")
+    thread = daemon.store.create_thread("a topic", "assistant")
+    run = agent_cli(daemon, daemon.tokens.issue("researcher", thread.id))
+    run.daemon, run.clock = daemon, clock
+    return run
+
+
+def add(ea, *args):
+    result = ea("routine", "add", "--json", "--playbook", "playbooks/morning.md", *args)
+    assert result.exit_code == 0, result.output
+    return json.loads(result.output)
+
+
+def test_a_routine_says_its_catch_up_policy(researcher):
+    routine = add(
+        researcher, "--every", "1h", "--catchup", "skip", "--stale-after", "2h"
+    )
+
+    assert routine["catchup"] == {"policy": "skip", "stale_after": "PT2H"}
+
+
+def test_a_routine_catches_up_once_unless_told_otherwise(researcher):
+    routine = add(researcher, "--every", "1h")
+
+    assert routine["catchup"] == {"policy": "once", "stale_after": None}
+
+
+def test_an_unknown_catch_up_policy_is_refused_as_usage(researcher):
+    result = researcher(
+        "routine", "add", "--every", "1h", "--playbook", "playbooks/morning.md",
+        "--catchup", "always",
+    )  # fmt: skip
+
+    assert result.exit_code == exitcodes.USAGE
+
+
+def test_a_wake_shows_under_done_on_home(researcher):
+    add(researcher, "--every", "1h", "--catchup", "skip")
+    daemon = researcher.daemon
+    loop = daemon.app.state.routine_loop
+
+    researcher.clock.advance(9 * HOUR)
+    loop.wake()
+
+    def wakes():
+        return daemon.client.get("/brief").json()["wakes"]
+
+    [wake] = wait_for(wakes)
+    assert (wake["ran"], wake["skipped"]) == (0, 9)
+    assert wake["gist"].startswith("Slept 9h")

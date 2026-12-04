@@ -59,6 +59,7 @@ def test_an_empty_install_has_an_empty_brief(daemon):
         "moving": [],
         "done": [],
         "handled": 0,
+        "wakes": [],
     }
 
 
