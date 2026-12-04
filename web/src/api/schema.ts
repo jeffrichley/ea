@@ -1020,7 +1020,7 @@ export interface components {
         };
         /**
          * NewRoutineBody
-         * @description What `ea routine add` sends: one of `at`, `every`, `cron` or `on`, and what to do.
+         * @description What `ea routine add` sends: one of `at`, `every`, `cron`, `silence` or `on`, and what to do.
          */
         NewRoutineBody: {
             /** At */
@@ -1029,6 +1029,8 @@ export interface components {
             catchup?: string | null;
             /** Check */
             check?: string | null;
+            /** Check At */
+            check_at?: string | null;
             /** Command */
             command?: string | null;
             /** Cron */
@@ -1054,6 +1056,10 @@ export interface components {
             prompt?: string | null;
             /** Remind */
             remind?: string | null;
+            /** Silence */
+            silence?: string | null;
+            /** Silence For */
+            silence_for?: string | null;
             /** Stale After */
             stale_after?: string | null;
             /** Timeout */

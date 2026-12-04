@@ -653,7 +653,7 @@
         "type": "object"
       },
       "NewRoutineBody": {
-        "description": "What `ea routine add` sends: one of `at`, `every`, `cron` or `on`, and what to do.",
+        "description": "What `ea routine add` sends: one of `at`, `every`, `cron`, `silence` or `on`, and what to do.",
         "properties": {
           "at": {
             "anyOf": [
@@ -687,6 +687,17 @@
               }
             ],
             "title": "Check"
+          },
+          "check_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check At"
           },
           "command": {
             "anyOf": [
@@ -805,6 +816,28 @@
               }
             ],
             "title": "Remind"
+          },
+          "silence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silence"
+          },
+          "silence_for": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silence For"
           },
           "stale_after": {
             "anyOf": [

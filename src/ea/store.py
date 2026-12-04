@@ -197,6 +197,8 @@ routines_table = sa.Table(
     sa.Column("consecutive_failures", sa.Integer, nullable=False),
     sa.Column("next_fire_at", sa.String, index=True),
     sa.Column("last_fired_at", sa.String),
+    # A silence routine's: when the current window of silence began.
+    sa.Column("silent_since", sa.String),
     sa.Column("created_at", sa.String, nullable=False),
     sa.Column("updated_at", sa.String, nullable=False),
 )

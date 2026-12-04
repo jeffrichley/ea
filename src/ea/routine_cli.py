@@ -17,7 +17,7 @@ JSON = typer.Option(False, "--json", help="Print JSON.")
 FILTER = typer.Option(
     None,
     "--filter",
-    help="With --on: only signals whose field matches, like assignee=writer. "
+    help="With --on or --silence: only signals whose field matches, like assignee=writer. "
     "Repeat to require several.",
 )
 
@@ -41,7 +41,7 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
     tz: str | None = typer.Option(
         None,
         "--tz",
-        help="Timezone for --cron, like Europe/London. Default: the system's.",
+        help="Timezone for --cron or --check-at, like Europe/London. Default: the system's.",
     ),
     hours: str | None = typer.Option(
         None, "--hours", help="Active hours for a repeating routine, like 09:00-17:00."
@@ -51,6 +51,21 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
         "--on",
         help="Fire on a signal: task.created|assigned|done|blocked|overdue, or "
         "item.<type> like item.message. Signals within a minute make one run.",
+    ),
+    silence: str | None = typer.Option(
+        None,
+        "--silence",
+        help="Fire when no such signal (same names as --on, narrowed by --filter) "
+        "arrived for --for. A matching signal starts the window again.",
+    ),
+    silence_for: str | None = typer.Option(
+        None, "--for", help="With --silence: how long, like 5d, 12h or 90m."
+    ),
+    check_at: str | None = typer.Option(
+        None,
+        "--check-at",
+        help="With --silence: daily check times, like 09:00,17:30 (--tz or the "
+        "system's zone). Default: 09:00.",
     ),
     filter_: list[str] | None = FILTER,
     playbook: str | None = typer.Option(
@@ -105,6 +120,10 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
 ) -> None:
     """Add a routine for you: a worker session does the playbook or prompt, a reminder fires, or a script runs.
 
+    --silence <signal> --for 5d [--filter ...] [--check-at 09:00] fires at a check
+    time when nothing matching arrived in the window ("no reply from Dana in 5 days"),
+    once per window.
+
     --on <signal> fires on each signal (never on signals your own runs cause), with
     --filter key=value to narrow them.
 
@@ -118,6 +137,9 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
         "tz": tz,
         "hours": hours,
         "on": on,
+        "silence": silence,
+        "silence_for": silence_for,
+        "check_at": check_at,
         "filter": filter_ or [],
         "playbook": playbook,
         "prompt": prompt,

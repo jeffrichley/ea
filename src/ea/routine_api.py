@@ -15,6 +15,7 @@ from ea.api_common import refuse
 from ea.ledger import ASSISTANT, Ledger, Run
 from ea.routine_loop import RoutineLoop
 from ea.routines import (
+    DEFAULT_CHECK_AT,
     AtTrigger,
     CatchUp,
     CommandJob,
@@ -28,9 +29,11 @@ from ea.routines import (
     Routine,
     Routines,
     RunJob,
+    SilenceTrigger,
     ThreadOutput,
     Trigger,
     is_repeating,
+    parse_check_at,
     parse_hours,
     parse_interval,
     parse_output,
@@ -65,7 +68,7 @@ class RoutineOut(BaseModel):
 
 
 class NewRoutineBody(BaseModel):
-    """What `ea routine add` sends: one of `at`, `every`, `cron` or `on`, and what to do."""
+    """What `ea routine add` sends: one of `at`, `every`, `cron`, `silence` or `on`, and what to do."""
 
     at: str | None = None
     every: str | None = None
@@ -73,6 +76,9 @@ class NewRoutineBody(BaseModel):
     tz: str | None = None
     hours: str | None = None
     on: str | None = None
+    silence: str | None = None
+    silence_for: str | None = None
+    check_at: str | None = None
     filter: list[str] = []
     prompt: str | None = None
     playbook: str | None = None
@@ -134,17 +140,49 @@ def _job(body: NewRoutineBody) -> Job:
     return RunJob(prompt=body.prompt, playbook=body.playbook)
 
 
+def _silence(body: NewRoutineBody) -> SilenceTrigger:
+    if body.silence_for is None:
+        raise refuse(422, "a silence needs a window: pass `--for 5d`")
+    assert body.silence is not None  # given
+    window = parse_interval(body.silence_for, "--for")
+    return SilenceTrigger(
+        silence=body.silence,
+        filter=parse_filter(body.filter),
+        window=window,
+        check_at=parse_check_at(body.check_at)
+        if body.check_at is not None
+        else [DEFAULT_CHECK_AT],
+        tz=body.tz,
+    )
+
+
 def _trigger(body: NewRoutineBody) -> Trigger:
     """The trigger the body names; refuse none or several."""
-    given = [k for k in ("at", "every", "cron", "on") if getattr(body, k) is not None]
+    given = [
+        k
+        for k in ("at", "every", "cron", "silence", "on")
+        if getattr(body, k) is not None
+    ]
     if len(given) != 1:
-        raise refuse(422, "give one of `--at`, `--every`, `--cron` or `--on <signal>`")
-    if body.tz is not None and given != ["cron"]:
         raise refuse(
-            422, "`--tz` goes with `--cron`: the system timezone is used otherwise"
+            422,
+            "give one of `--at`, `--every`, `--cron`, `--silence <signal>` "
+            "or `--on <signal>`",
         )
-    if body.filter and body.on is None:
-        raise refuse(422, "`--filter` goes with `--on <signal>`")
+    if body.tz is not None and given not in (["cron"], ["silence"]):
+        raise refuse(
+            422,
+            "`--tz` goes with `--cron` or `--silence`: "
+            "the system timezone is used otherwise",
+        )
+    if body.filter and given not in (["on"], ["silence"]):
+        raise refuse(
+            422, "`--filter` goes with `--on <signal>` or `--silence <signal>`"
+        )
+    if (body.silence_for or body.check_at) and given != ["silence"]:
+        raise refuse(422, "`--for` and `--check-at` go with `--silence <signal>`")
+    if body.silence is not None:
+        return _silence(body)
     if body.on is not None:
         return OnSignal(on=body.on, filter=parse_filter(body.filter))
     if body.at is not None:

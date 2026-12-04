@@ -6,6 +6,9 @@ filter matches on, and a gist for the run it wakes. The ledger records `task.*`
 signals as tasks change, the session manager's observer records `item.<type>`, and the
 loop records `task.overdue` (`sweep_overdue`).
 
+A `silence` routine does not gather: a matching signal only restarts its window
+(`silent_since`).
+
 An `on <signal>` routine gathers signals in its **inbox**. The first one matching opens a
 window of `GATHER_SECONDS` (the routine's `next_fire_at`); when the loop fires the routine
 it gets every signal gathered, in one run (`take`).
@@ -247,15 +250,25 @@ class Signals:
         listening = conn.execute(
             sa.select(routines_table.c.id, routines_table.c.trigger).where(
                 routines_table.c.state == "active",
-                sa.func.json_extract(routines_table.c.trigger, "$.type") == "on",
+                sa.func.json_extract(routines_table.c.trigger, "$.type").in_(
+                    ("on", "silence")
+                ),
             )
         ).all()
         matched = False
         for routine in listening:
             wants = routine.trigger
-            if wants["on"] != type_ or routine.id == cause:
+            if wants.get("on", wants.get("silence")) != type_ or routine.id == cause:
                 continue
             if any(subject.get(k) != v for k, v in wants.get("filter", {}).items()):
+                continue
+            if wants["type"] == "silence":
+                # Heard: the silence starts over. Nothing to gather, nothing to wake.
+                conn.execute(
+                    sa.update(routines_table)
+                    .where(routines_table.c.id == routine.id)
+                    .values(silent_since=_iso(now))
+                )
                 continue
             matched = True
             conn.execute(

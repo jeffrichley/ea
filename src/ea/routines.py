@@ -72,16 +72,17 @@ class AtTrigger(BaseModel):
 
 
 MIN_INTERVAL = timedelta(minutes=15)
+DEFAULT_CHECK_AT = "09:00"
 SLOT_SCAN_LIMIT = 2000  # slots looked at for one inside the active hours
 _INTERVAL = re.compile(r"(\d+)([smhd])")
 _UNITS = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days"}
 
 
-def parse_interval(text: str) -> timedelta:
+def parse_interval(text: str, flag: str = "--every") -> timedelta:
     """An interval like `30m`, `2h` or `1d`; refuse anything else."""
     match = _INTERVAL.fullmatch(text.strip())
     if match is None:
-        raise refuse(422, "an interval looks like `30m`, `2h` or `1d`: fix `--every`")
+        raise refuse(422, f"an interval looks like `30m`, `2h` or `1d`: fix `{flag}`")
     return timedelta(**{_UNITS[match.group(2)]: int(match.group(1))})
 
 
@@ -247,6 +248,72 @@ class OnSignal(BaseModel):
         return None
 
 
+class SilenceTrigger(BaseModel):
+    """Fires at a check time when nothing matching has happened for the whole window.
+
+    "Matching" is a signal type (`silence`) and a `filter` on its subject, as for
+    `OnSignal`. The routine keeps when the silence began (`silent_since`, a column):
+    when it was added, when a matching signal last arrived (`Signals.record` resets it),
+    or when it last fired. Its times are the daily `check_at` wall-clock times in a
+    timezone; at each, the loop fires it only if `window` has passed since the silence
+    began (`Routines.silent`), so it fires once per window and a missed check follows the
+    routine's catch-up policy like any schedule.
+    """
+
+    type: Literal["silence"] = "silence"
+    silence: str
+    filter: dict[str, str] = Field(default_factory=dict)
+    window: timedelta
+    check_at: list[str] = Field(default_factory=lambda: [DEFAULT_CHECK_AT])
+    tz: str | None = None
+
+    def zone(self) -> ZoneInfo:
+        """The zone the check times are read in."""
+        return _zone(self.tz)
+
+    def times(self) -> list[time]:
+        """The check times of the day, earliest first; refuse one that is not `HH:MM`."""
+        try:
+            parsed = {time.fromisoformat(t) for t in self.check_at}
+        except ValueError:
+            raise refuse(
+                422, "check times look like `09:00,17:30`: fix `--check-at`"
+            ) from None
+        if not parsed or any(t.second or t.microsecond or t.tzinfo for t in parsed):
+            raise refuse(422, "check times look like `09:00,17:30`: fix `--check-at`")
+        return sorted(parsed)
+
+    def check(self) -> None:
+        """Refuse a silence that cannot be watched: bad window, signal, filter or times."""
+        if self.window <= timedelta(0):
+            raise refuse(422, "a silence lasts more than zero: lengthen `--for`")
+        require_filter(self.silence, self.filter)
+        self.times()
+        self.zone()
+
+    def first_fire(self, now: datetime) -> datetime | None:
+        """The first check time after now."""
+        return self.next_fire(now, now)
+
+    def next_fire(self, fired: datetime, now: datetime) -> datetime | None:
+        """The first check time after both `fired` and `now`."""
+        after = max(fired, now)
+        zone = self.zone()
+        day = after.astimezone(zone).date()
+        for offset in range(0, 3):  # today, tomorrow, and one more for a skipped hour
+            for at in self.times():
+                wall = datetime.combine(day + timedelta(days=offset), at)
+                slot = wall.replace(tzinfo=zone).astimezone(UTC)
+                if slot > after:
+                    return slot
+        return None  # unreachable: the times repeat every day
+
+
+def parse_check_at(text: str) -> list[str]:
+    """Read `--check-at`: times like `09:00,17:30`."""
+    return [t.strip() for t in text.split(",") if t.strip()]
+
+
 class CatchUp(BaseModel):
     """What a routine does about fires it missed (the machine slept or the daemon was off).
 
@@ -277,18 +344,19 @@ class Missed:
     late_by: timedelta
 
 
-Trigger = AtTrigger | EveryTrigger | CronTrigger | OnSignal
+Trigger = AtTrigger | EveryTrigger | CronTrigger | SilenceTrigger | OnSignal
 TRIGGERS: dict[str, type[Trigger]] = {
     "at": AtTrigger,
     "every": EveryTrigger,
     "cron": CronTrigger,
+    "silence": SilenceTrigger,
     "on": OnSignal,
 }
 
 
 def is_repeating(trigger: Trigger) -> bool:
-    """Whether the trigger fires again on a schedule: every, cron (not a signal)."""
-    return isinstance(trigger, EveryTrigger | CronTrigger)
+    """Whether the trigger fires again on a schedule: every, cron, silence (not a signal)."""
+    return isinstance(trigger, EveryTrigger | CronTrigger | SilenceTrigger)
 
 
 def next_slot(
@@ -619,8 +687,7 @@ class Routines:
 
     def create(self, new: NewRoutine) -> Routine:
         """Add a routine, or refuse one that breaks the rules."""
-        if isinstance(new.trigger, OnSignal):
-            require_filter(new.trigger.on, new.trigger.filter)
+        self._check_signal_trigger(new.trigger)
         if isinstance(new.job, RunJob):
             self._check_instructions(new)
         elif isinstance(new.job, RemindJob) and not new.job.title.strip():
@@ -669,11 +736,21 @@ class Routines:
                     state=ACTIVE,
                     consecutive_failures=0,
                     next_fire_at=_iso(first) if first else None,
+                    silent_since=stamp
+                    if isinstance(new.trigger, SilenceTrigger)
+                    else None,
                     created_at=stamp,
                     updated_at=stamp,
                 )
             )
         return self.require(routine_id)
+
+    @staticmethod
+    def _check_signal_trigger(trigger: Trigger) -> None:
+        if isinstance(trigger, OnSignal):
+            require_filter(trigger.on, trigger.filter)
+        if isinstance(trigger, SilenceTrigger):
+            trigger.check()
 
     def _check_schedule(self, new: NewRoutine) -> None:
         trigger = new.trigger
@@ -699,7 +776,7 @@ class Routines:
         assert isinstance(job, RunJob)
         if job.playbook is not None:
             self._check_playbook(new.owner, job.playbook)
-        elif is_repeating(new.trigger):
+        elif is_repeating(new.trigger) and not isinstance(new.trigger, SilenceTrigger):
             raise refuse(
                 422,
                 "a repeating routine follows a playbook in your home: "
@@ -845,6 +922,29 @@ class Routines:
                 break
             slot, count = following, count + 1
         return Missed(count, now - slot)
+
+    def silent(self, routine: Routine) -> bool:
+        """Whether a silence routine's window has passed with nothing matching: time to fire."""
+        trigger = routine.trigger
+        assert isinstance(trigger, SilenceTrigger)
+        with self._engine.connect() as conn:
+            since = conn.execute(
+                sa.select(routines_table.c.silent_since).where(
+                    routines_table.c.id == routine.id
+                )
+            ).scalar()
+        if since is None:
+            return True
+        return self._store.now() - datetime.fromisoformat(since) >= trigger.window
+
+    def restart_silence(self, routine: Routine) -> None:
+        """Begin a silence routine's next window now: it fired, so it waits a whole one."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.update(routines_table)
+                .where(routines_table.c.id == routine.id)
+                .values(silent_since=_iso(self._store.now()))
+            )
 
     def hold_for_limit(self, routine: Routine, until: datetime) -> bool:
         """Pause a due routine until the usage limit resets; it keeps its fire time.

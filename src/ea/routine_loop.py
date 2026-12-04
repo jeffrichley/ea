@@ -35,6 +35,7 @@ from ea.routines import (
     OnSignal,
     Routine,
     Routines,
+    SilenceTrigger,
 )
 from ea.scripts import ScriptResult, run_script
 from ea.signals import Signal
@@ -171,6 +172,12 @@ class RoutineLoop:
         """
         if missed is not None and not routine.catchup.runs(missed.late_by):
             return 0 if self._routines.claim_fire(routine) else None
+        if isinstance(routine.trigger, SilenceTrigger):
+            # A check time: fire only if the whole window passed with nothing matching,
+            # and then wait a whole new one.
+            if not self._routines.silent(routine):
+                return 0 if self._routines.claim_fire(routine) else None
+            self._routines.restart_silence(routine)
         if routine.check_script is not None:
             self._begin_check(routine)  # a catch-up run counts as ran, quiet or not
             return 1
