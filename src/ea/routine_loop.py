@@ -19,6 +19,7 @@ from collections.abc import Callable
 
 from ea.ledger import Ledger
 from ea.push import PushService
+from ea.routine_failures import RoutineFailures
 from ea.routines import FireContext, Routine, Routines
 
 log = logging.getLogger(__name__)
@@ -36,6 +37,7 @@ class RoutineLoop:
         kick: Callable[[], None],
         max_sleep: float = MAX_SLEEP_SECONDS,
         push: PushService | None = None,
+        failures: RoutineFailures | None = None,
     ) -> None:
         """Fire `routines`' jobs against `ledger`; `kick` nudges the worker manager."""
         self._routines = routines
@@ -43,6 +45,9 @@ class RoutineLoop:
         self._kick = kick
         self._max_sleep = max_sleep
         self._push = push
+        self._failures = failures
+        if failures is not None:
+            failures.wake = self.wake
         self._wake = asyncio.Event()
         self._running: asyncio.AbstractEventLoop | None = None
         self._threads: list[threading.Thread] = []
@@ -115,13 +120,22 @@ class RoutineLoop:
             self._routines.agents_root,
             self._background,
             self._routines.thread_exists,
+            **self._outcome_hooks(),
         )
         try:
             routine.job.fire(routine, ctx)
-        except Exception:
-            # One broken routine must not stop the loop; failure routing is #97.
+        except Exception as error:
+            # One broken routine must not stop the loop; it counts as a failed run.
             log.exception("routine %s failed to fire", routine.id)
+            if self._failures is not None:
+                self._failures.failed(routine.id, f"{type(error).__name__}: {error}")
         return True
+
+    def _outcome_hooks(self) -> dict[str, Callable[..., None]]:
+        """The `FireContext` callbacks that report a job's outcome, if failures are wired."""
+        if self._failures is None:
+            return {}
+        return {"succeeded": self._failures.succeeded, "failed": self._failures.failed}
 
     def sleep_for(self) -> float:
         """Seconds to wait before the earliest next fire, at most the cap."""

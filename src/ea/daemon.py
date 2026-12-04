@@ -43,6 +43,7 @@ from ea.limits import UsageLimits
 from ea.push import FakePushSender, Presence, PushSender, PushService, WebPushSender
 from ea.push_api import push_router
 from ea.routine_api import routine_router
+from ea.routine_failures import RoutineFailures
 from ea.routine_loop import RoutineLoop
 from ea.routine_output import Delivery
 from ea.routines import Routines
@@ -321,12 +322,23 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     ledger = Ledger(store, _on_task_change(sessions))
     routines = Routines(store, agents_root)
     delivery = Delivery(store, routines, ledger, sessions.append)
+    failures = RoutineFailures(routines, ledger)
     workers = WorkerManager(
-        ledger, launcher, tokens, agents_root, sessions.append, limits, push, delivery
+        ledger,
+        launcher,
+        tokens,
+        agents_root,
+        sessions.append,
+        limits,
+        push,
+        delivery,
+        failures,
     )
     asks = AskService(store, ledger, sessions, workers, push)
     routines = Routines(store, agents_root)
-    routine_loop = RoutineLoop(routines, ledger, workers.kick, push=push)
+    routine_loop = RoutineLoop(
+        routines, ledger, workers.kick, push=push, failures=failures
+    )
     dispatching = _dispatching(workers, dispatch_every)
 
     @contextlib.asynccontextmanager

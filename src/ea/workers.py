@@ -39,6 +39,7 @@ from ea.ledger import (
 )
 from ea.limits import REJECTED, UsageLimits
 from ea.push import PushService
+from ea.routine_failures import RoutineFailures
 from ea.routine_output import QUIET_GIST, Delivery
 from ea.store import GIST_MAX, Item, make_gist
 from ea.tokens import TokenRegistry
@@ -87,6 +88,7 @@ class WorkerManager:
         limits: UsageLimits | None = None,
         push: PushService | None = None,
         delivery: Delivery | None = None,
+        failures: RoutineFailures | None = None,
     ) -> None:
         """Wire the manager; `append(thread, type, gist, body, author)` saves an item."""
         self._ledger = ledger
@@ -97,6 +99,7 @@ class WorkerManager:
         self._limits = limits
         self._push = push
         self._delivery = delivery
+        self._failures = failures
         self._lock = asyncio.Lock()
         self._ending: set[str] = set()
         self._tasks: set[asyncio.Task[None]] = set()
@@ -136,9 +139,14 @@ class WorkerManager:
             return
         if task_id is None:
             return
-        if self._ledger.require(task_id).routine_id is not None:
+        task = self._ledger.require(task_id)
+        if task.routine_id is not None:
             # A routine's run is never sent again: the next fire starts a fresh one.
             self._ledger.fail(task_id, "the run never reported back")
+            if self._failures is not None:
+                self._failures.failed(
+                    task.routine_id, "the run never reported back", run_id
+                )
         else:
             self._ledger.reopen_after_lost_run(task_id)
 
@@ -255,11 +263,22 @@ class WorkerManager:
             self._ledger.reopen_after_lost_run(task.id)
         elif reason is not None:
             self._ledger.fail(task.id, f"the run {reason}")
-            self._tell(
-                task, run_id, f"{task.assignee}'s run on {task.name} {reason}", outcome
-            )
-        elif outcome == DONE and self._delivery is not None:
-            self._delivery.deliver(task, run_id)
+            counted = task.routine_id is not None and self._failures is not None
+            if counted:
+                self._failures.failed(task.routine_id, detail or reason, run_id)
+            if not (counted and task.thread_id is None):
+                # A routine's failure with no thread reaches Home as its routine's card.
+                self._tell(
+                    task,
+                    run_id,
+                    f"{task.assignee}'s run on {task.name} {reason}",
+                    outcome,
+                )
+        elif outcome == DONE:
+            if task.routine_id is not None and self._failures is not None:
+                self._failures.succeeded(task.routine_id)
+            if self._delivery is not None:
+                self._delivery.deliver(task, run_id)
         elif outcome == "blocked":
             now = self._ledger.require(task.id)
             why = now.block_reason or "no reason given"

@@ -283,6 +283,10 @@ class FireContext:
     agents_root: Path | None = None
     background: Callable[[Callable[[], None]], None] = _inline
     thread_exists: Callable[[str], bool] = lambda _thread_id: True
+    # A job that ends in this fire says how: `succeeded(routine_id)`, or
+    # `failed(routine_id, why, run_id)`. Wired to `RoutineFailures` by the loop.
+    succeeded: Callable[[str], None] = lambda _routine_id: None
+    failed: Callable[[str, str, str | None], None] = lambda _id, _why, _run: None
 
 
 class RunJob(BaseModel):
@@ -377,13 +381,10 @@ class CommandJob(BaseModel):
         run = ctx.ledger.record_command_run(
             routine.owner, started, result.outcome, result.gist
         )
-        if result.outcome != OK:
-            ctx.ledger.add_notice(
-                routine.owner,
-                make_gist(f"Routine {routine.name} failed: {result.gist}"),
-                urgent=False,
-                run_id=run.id,
-            )
+        if result.outcome == OK:
+            ctx.succeeded(routine.id)
+        else:
+            ctx.failed(routine.id, result.gist or result.outcome, run.id)
 
 
 Job = RunJob | RemindJob | CommandJob
@@ -815,10 +816,77 @@ class Routines:
         self._set_state(
             routine,
             frm=PAUSED,
-            values={"state": ACTIVE, "pause_reason": None, "next_fire_at": next_fire},
+            values={
+                "state": ACTIVE,
+                "pause_reason": None,
+                "next_fire_at": next_fire,
+                "consecutive_failures": 0,
+            },
             refusal=f"{routine.name} is {routine.state}: only a paused routine resumes",
         )
         return self.require(routine.id)
+
+    def note_success(self, routine_id: str) -> None:
+        """A run succeeded: the routine's consecutive failures start over."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.update(routines_table)
+                .where(
+                    routines_table.c.id == routine_id,
+                    routines_table.c.consecutive_failures > 0,
+                )
+                .values(consecutive_failures=0)
+            )
+
+    def note_failure(self, routine_id: str) -> Routine | None:
+        """A run failed: count it (one statement, so none is lost) and return the routine.
+
+        None if the routine is gone.
+        """
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.update(routines_table)
+                .where(routines_table.c.id == routine_id)
+                .values(
+                    consecutive_failures=routines_table.c.consecutive_failures + 1
+                )
+            )
+        return self.get(routine_id)
+
+    def schedule_retry(self, routine: Routine, delay: timedelta) -> bool:
+        """Fire a one-shot again after `delay`, though it was spent. False if it is gone."""
+        now = self._store.now()
+        with self._engine.begin() as conn:
+            taken = conn.execute(
+                sa.update(routines_table)
+                .where(
+                    routines_table.c.id == routine.id,
+                    routines_table.c.state.in_((ACTIVE, SPENT)),
+                )
+                .values(
+                    state=ACTIVE,
+                    next_fire_at=_iso(now + delay),
+                    updated_at=_iso(now),
+                )
+            )
+        return taken.rowcount == 1
+
+    def auto_pause(self, routine: Routine, reason: str) -> bool:
+        """Hold an active routine the daemon gave up on, saying why. False if not active."""
+        with self._engine.begin() as conn:
+            taken = conn.execute(
+                sa.update(routines_table)
+                .where(
+                    routines_table.c.id == routine.id,
+                    routines_table.c.state == ACTIVE,
+                )
+                .values(
+                    state=PAUSED,
+                    pause_reason=reason,
+                    updated_at=_iso(self._store.now()),
+                )
+            )
+        return taken.rowcount == 1
 
     def _set_state(
         self,

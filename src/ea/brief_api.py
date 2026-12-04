@@ -46,6 +46,8 @@ class HomeNoticeOut(BaseModel):
     gist: str
     urgent: bool
     created_at: str
+    routine_id: str | None = None
+    count: int = 1
 
 
 class BriefOut(BaseModel):
@@ -70,6 +72,8 @@ def _failures(ledger: Ledger) -> list[FailureOut]:
     """Blocked tasks whose last run failed or hit a cap, naming what happened."""
     failed = []
     for task in ledger.tasks(status=BLOCKED):
+        if task.routine_id is not None:
+            continue  # a routine's failures reach Home as its routine's one card
         runs = [r for r in ledger.list_runs(task.id) if r.ended_at is not None]
         last = runs[-1] if runs else None
         if last is None or last.outcome not in FAILURES:
@@ -127,7 +131,12 @@ def brief_router(
             failures=failures,
             notices=[
                 HomeNoticeOut(
-                    id=n.id, gist=n.gist, urgent=n.urgent, created_at=n.created_at
+                    id=n.id,
+                    gist=n.gist,
+                    urgent=n.urgent,
+                    created_at=n.created_at,
+                    routine_id=n.routine_id,
+                    count=n.count,
                 )
                 for n in ledger.home_notices()
                 if n.task_id not in failed
