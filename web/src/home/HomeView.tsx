@@ -20,6 +20,7 @@ import { SectionHeader } from "../components/SectionHeader/SectionHeader";
 import { Toast } from "../components/Toast/Toast";
 import { useAgent } from "../items/agents";
 import { CardActions, CardNote, ItemCard } from "../items/ItemCard/ItemCard";
+import { DoneControl } from "../ledger/DoneControl";
 import { clockTime, dayTime } from "../items/time";
 import { ThreadItem } from "../items/ThreadItem/ThreadItem";
 import type { Route } from "../shell/route";
@@ -129,7 +130,15 @@ function Failure({
   );
 }
 
-function Held({ task, go }: { task: TaskOut; go: (route: Route) => void }) {
+function Held({
+  task,
+  go,
+  onClosed,
+}: {
+  task: TaskOut;
+  go: (route: Route) => void;
+  onClosed: () => void;
+}) {
   return (
     <ItemCard
       agentId={task.requester}
@@ -144,6 +153,7 @@ function Held({ task, go }: { task: TaskOut; go: (route: Route) => void }) {
       {task.brief !== "" && <CardNote>{task.brief}</CardNote>}
       {task.due !== null && <CardNote>Due {dayTime(task.due)}</CardNote>}
       <CardActions>
+        <DoneControl task={task} onClosed={onClosed} />
         <Button
           variant="ghost"
           size="sm"
@@ -311,7 +321,7 @@ export function HomeView({ go }: { go: (route: Route) => void }) {
                 />
               ))}
               {brief.held.map((task) => (
-                <Held key={task.id} task={task} go={go} />
+                <Held key={task.id} task={task} go={go} onClosed={refresh} />
               ))}
               {brief.notices.map((notice) => (
                 <Notice

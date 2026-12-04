@@ -424,3 +424,87 @@ test("a failure card goes once marked Got it, without touching the task", async 
   });
   expect(seen).toEqual(["f1"]);
 });
+
+function heldTask() {
+  return task({
+    id: "h1",
+    name: "Call the plumber",
+    assignee: "principal",
+    requester: "assistant",
+    status: "open",
+  });
+}
+
+test("Done on a held task closes it with no note and the card leaves", async () => {
+  briefIs(brief({ held: [heldTask()] }));
+  const sent: unknown[] = [];
+  server.use(
+    http.post("*/tasks/h1/done", async ({ request }) => {
+      sent.push(await request.json());
+      briefIs(brief());
+      return HttpResponse.json(heldTask());
+    }),
+  );
+  render(<App />);
+  const card = await within(
+    await screen.findByRole("region", { name: "Needs you" }),
+  ).findByRole("article", { name: /Call the plumber/ });
+
+  await userEvent.click(within(card).getByRole("button", { name: "Done" }));
+  await userEvent.click(
+    within(card).getByRole("button", { name: "Mark done" }),
+  );
+
+  await waitFor(() => {
+    expect(screen.queryByText("Call the plumber")).toBeNull();
+  });
+  expect(sent).toEqual([{ note: null }]);
+});
+
+test("Done reveals a note box with the cursor in it, and the note is sent", async () => {
+  briefIs(brief({ held: [heldTask()] }));
+  const sent: unknown[] = [];
+  server.use(
+    http.post("*/tasks/h1/done", async ({ request }) => {
+      sent.push(await request.json());
+      return HttpResponse.json(heldTask());
+    }),
+  );
+  render(<App />);
+  const card = await within(
+    await screen.findByRole("region", { name: "Needs you" }),
+  ).findByRole("article", { name: /Call the plumber/ });
+
+  await userEvent.click(within(card).getByRole("button", { name: "Done" }));
+  const note = within(card).getByRole("textbox", { name: /note/i });
+  expect(note).toHaveFocus();
+  await userEvent.type(note, "he comes Tuesday");
+  await userEvent.click(
+    within(card).getByRole("button", { name: "Mark done" }),
+  );
+
+  await waitFor(() => {
+    expect(sent).toEqual([{ note: "he comes Tuesday" }]);
+  });
+});
+
+test("a task the daemon refuses to close says so and stays", async () => {
+  briefIs(brief({ held: [heldTask()] }));
+  server.use(
+    http.post("*/tasks/h1/done", () =>
+      HttpResponse.json({ detail: "already done" }, { status: 403 }),
+    ),
+  );
+  render(<App />);
+  const card = await within(
+    await screen.findByRole("region", { name: "Needs you" }),
+  ).findByRole("article", { name: /Call the plumber/ });
+
+  await userEvent.click(within(card).getByRole("button", { name: "Done" }));
+  await userEvent.click(
+    within(card).getByRole("button", { name: "Mark done" }),
+  );
+
+  expect(await screen.findByText(/didn’t go through/)).toBeVisible();
+  expect(screen.getByText("Call the plumber")).toBeVisible();
+});
