@@ -22,10 +22,18 @@ def _line(routine: dict[str, Any]) -> str:
 
 
 @routine_app.command("add")
-def add(
+def add(  # noqa: PLR0913, PLR0917 -- one option per thing a routine is
     at: str = typer.Option(..., "--at", help="When it fires, like 2026-12-05T09:00Z."),
     prompt: str | None = typer.Option(
         None, "--prompt", help="What the worker session does, at most 500 characters."
+    ),
+    command: str | None = typer.Option(
+        None,
+        "--command",
+        help="Instead of --prompt: a script in your home to run with no model.",
+    ),
+    timeout: float | None = typer.Option(
+        None, "--timeout", help="Seconds a --command may run; default 60."
     ),
     remind: str | None = typer.Option(
         None,
@@ -37,11 +45,18 @@ def add(
     ),
     as_json: bool = JSON,
 ) -> None:
-    """Add a one-shot routine for you: a worker session does the prompt, or a reminder fires."""
+    """Add a one-shot routine for you: a worker session does the prompt, a reminder fires, or a script runs."""
     routine = call(
         "POST",
         "/agent/routines",
-        body={"at": at, "prompt": prompt, "remind": remind, "name": name},
+        body={
+            "at": at,
+            "prompt": prompt,
+            "remind": remind,
+            "command": command,
+            "timeout": timeout,
+            "name": name,
+        },
     )
     typer.echo(json.dumps(routine) if as_json else routine["id"])
 

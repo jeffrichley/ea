@@ -28,7 +28,7 @@ class RoutineMachine(RuleBasedStateMachine):
         self.clock = ManualClock()
         self.store = Store(db, clock=self.clock)
         self.ledger = Ledger(self.store)
-        self.routines = Routines(self.store)
+        self.routines = Routines(self.store, Path(self._dir.name) / "agents")
         self.loop = RoutineLoop(self.routines, self.ledger, lambda: None)
         self.routine = self.routines.create(
             NewRoutine(

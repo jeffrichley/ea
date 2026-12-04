@@ -659,6 +659,30 @@ class Ledger:
             )
         return result.rowcount == 1
 
+    def record_command_run(
+        self, agent: str, started_at: datetime, outcome: str, error_gist: str | None
+    ) -> Run:
+        """Record a finished command run: a script with no model, so no task or tokens."""
+        run_id = uuid.uuid4().hex
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.insert(runs_table).values(
+                    id=run_id,
+                    task_id=None,
+                    agent=agent,
+                    kind="command",
+                    trigger="routine",
+                    started_at=started_at.isoformat(),
+                    ended_at=self._now(),
+                    turns=0,
+                    input_tokens=0,
+                    output_tokens=0,
+                    outcome=outcome,
+                    error_gist=error_gist,
+                )
+            )
+        return self.require_run(run_id)
+
     def stale_runs(self) -> list[Run]:
         """Return runs still unfinished past their task's redelivery timeout."""
         now = self._store.now()

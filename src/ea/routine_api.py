@@ -14,7 +14,16 @@ from pydantic import BaseModel
 from ea.api_common import refuse
 from ea.ledger import ASSISTANT
 from ea.routine_loop import RoutineLoop
-from ea.routines import AtTrigger, NewRoutine, RemindJob, Routine, Routines, RunJob
+from ea.routines import (
+    AtTrigger,
+    CommandJob,
+    Job,
+    NewRoutine,
+    RemindJob,
+    Routine,
+    Routines,
+    RunJob,
+)
 from ea.task_api import parse_time
 from ea.tokens import AgentSession
 
@@ -40,12 +49,33 @@ class RoutineOut(BaseModel):
 
 
 class NewRoutineBody(BaseModel):
-    """What `ea routine add` sends: a one-shot, with an inline prompt or a reminder."""
+    """What `ea routine add` sends: a one-shot: an inline prompt, a reminder or a command."""
 
     at: str
     prompt: str | None = None
     remind: str | None = None
+    command: str | None = None
+    timeout: float | None = None
     name: str | None = None
+
+
+def _job(body: NewRoutineBody) -> Job:
+    given = [x for x in (body.prompt, body.remind, body.command) if x is not None]
+    if len(given) != 1:
+        raise refuse(
+            422,
+            "pass one of `--prompt <what to do>`, `--remind <title>` "
+            "or `--command <script>`",
+        )
+    if body.command is not None:
+        if body.timeout is None:
+            return CommandJob(script=body.command)
+        if body.timeout <= 0:
+            raise refuse(422, "--timeout must be above zero")
+        return CommandJob(script=body.command, timeout=body.timeout)
+    if body.remind is not None:
+        return RemindJob(title=body.remind)
+    return RunJob(prompt=body.prompt or "")
 
 
 def routine_out(routine: Routine) -> RoutineOut:
@@ -82,15 +112,7 @@ def routine_router(  # noqa: C901 - one nested route per verb
     async def add(body: NewRoutineBody, session: acting) -> RoutineOut:
         when = parse_time(body.at, "--at")
         assert when is not None  # `at` is required
-        if (body.prompt is None) == (body.remind is None):
-            raise refuse(
-                422, "pass one of `--prompt <what to do>` or `--remind <title>`"
-            )
-        job = (
-            RemindJob(title=body.remind)
-            if body.remind is not None
-            else RunJob(prompt=body.prompt or "")
-        )
+        job = _job(body)
         routine = routines.create(
             NewRoutine(
                 owner=session.agent,

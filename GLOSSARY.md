@@ -148,6 +148,10 @@ _Avoid_: Event, trigger event, notification
 A cheap test a **Routine** runs before waking any agent, deciding whether there is anything to do; a quiet check ends the fire with nothing shown.
 _Avoid_: Probe, guard, condition
 
+**Command job**:
+A **Routine**'s job that runs a script from its owner's home with no model and no secrets; it is recorded as a **Run** of its own kind, and a failure or timeout reaches the principal on Home.
+_Avoid_: Cron job, shell job
+
 **Reminder**:
 A **Routine** that, when it fires, puts a task for the principal on the **Ledger** and notifies them; no agent runs.
 _Avoid_: Alarm, nudge

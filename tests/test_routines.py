@@ -109,7 +109,11 @@ async def test_a_restart_picks_up_where_it_left_off(make_bench):
     bench.clock.advance(60)
     bench.loop.fire_due()
 
-    restarted = RoutineLoop(Routines(bench.store), bench.ledger, bench.workers.kick)
+    restarted = RoutineLoop(
+        Routines(bench.store, bench.routines.agents_root),
+        bench.ledger,
+        bench.workers.kick,
+    )
     assert restarted.fire_due() == 0  # the fired one is not fired again
     bench.clock.advance(7200)
     assert restarted.fire_due() == 1
