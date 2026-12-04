@@ -361,7 +361,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         ask_router(asks, session_dependency(tokens)),
         answer_router(asks),
         brief_router(store, ledger, presence),
-        push_router(store),
+        push_router(store, push),
         routine_router(routines, routine_loop, ledger, session_dependency(tokens)),
     ):
         app.include_router(router)
