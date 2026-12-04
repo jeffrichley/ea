@@ -34,7 +34,6 @@ from ea.routine_triggers import (
     OnSignal,
     SilenceTrigger,
     Trigger,
-    is_repeating,
     parse_check_at,
     parse_hours,
     parse_interval,
@@ -272,8 +271,6 @@ def routine_router(  # noqa: C901 - one nested route per verb
         else:
             output = NoOutput()
         job = _job(body)
-        if isinstance(job, RemindJob) and is_repeating(trigger):
-            raise refuse(422, "a reminder is a one-shot: use `--at`")
         routine = routines.create(
             NewRoutine(
                 owner=session.agent,

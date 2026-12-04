@@ -97,7 +97,7 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
     remind: str | None = typer.Option(
         None,
         "--remind",
-        help="Instead of --prompt: a task with this title for the principal, and a push.",
+        help="Instead of --prompt: a task with this title for the principal, and a push, at each fire.",
     ),
     catchup: str | None = typer.Option(
         None,
@@ -137,8 +137,9 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
     --on <signal> fires on each signal (never on signals your own runs cause), with
     --filter key=value to narrow them.
 
-    A repeating routine (--every, --cron) follows a playbook in your home; a one-shot
-    (--at) may carry an inline prompt, be a reminder (--remind) or run a script.
+    A repeating routine (--every, --cron) with a prompt follows a playbook in your home;
+    a one-shot (--at) may carry an inline prompt. Any trigger may be a reminder
+    (--remind: one task for the principal at each fire) or run a script (--command).
     """
     body: dict[str, object] = {
         "at": at,

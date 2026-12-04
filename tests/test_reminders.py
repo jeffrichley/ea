@@ -104,6 +104,50 @@ def test_a_reminder_starts_no_session_and_records_its_fire_as_a_reminder_run(
     assert run.task_id == daemon.ledger.tasks()[0].id
 
 
+def reminds(ea, *schedule):
+    result = ea("routine", "add", "--json", *schedule, "--remind", "stretch")
+    assert result.exit_code == 0, result.output
+    return json.loads(result.output)
+
+
+def fire_nth(ea, clock, seconds, runs):
+    clock.advance(seconds)
+    ea.daemon.app.state.routine_loop.wake()
+    wait_for(lambda: len(ea.daemon.ledger.list_runs()) == runs)
+
+
+@pytest.mark.parametrize(
+    "schedule",
+    [
+        ("--every", "1h"),
+        ("--cron", "0 * * * *"),
+        ("--silence", "task.done", "--for", "1d"),
+    ],
+)
+def test_a_repeating_reminder_puts_a_task_for_the_principal_at_each_fire(
+    reminding, clock, schedule
+):
+    reminds(reminding, *schedule)
+    day = 24 * 3600
+
+    fire_nth(reminding, clock, 2 * day, 1)
+    fire_nth(reminding, clock, day, 2)
+
+    tasks = reminding.daemon.ledger.tasks()
+    assert [t.assignee for t in tasks] == ["principal", "principal"]
+    assert len({t.due for t in tasks}) == 2  # one task for each slot, never doubled
+
+
+def test_a_reminder_run_by_hand_does_not_swallow_its_scheduled_fire(reminding, clock):
+    routine = reminds(reminding, "--every", "1h")
+
+    assert reminding("routine", "run", routine["id"]).exit_code == 0
+    wait_for(lambda: len(reminding.daemon.ledger.list_runs()) == 1)
+    fire_nth(reminding, clock, 3600, 2)
+
+    assert len(reminding.daemon.ledger.tasks()) == 2
+
+
 def test_a_crash_between_claiming_the_fire_and_running_it_still_reminds_once(
     make_bench, monkeypatch
 ):

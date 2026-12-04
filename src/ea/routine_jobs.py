@@ -46,6 +46,7 @@ class FireContext:
     note: str = ""  # what the routine's Check found, for a worker's prompt
     signals: tuple[Signal, ...] = ()  # what an `on` routine was woken by, oldest first
     depth: int = 0  # how deep the signal chain is that woke it
+    by_hand: bool = False  # `ea routine run`: not the scheduled fire
 
 
 def _with_signals(prompt: str, signals: tuple[Signal, ...]) -> str:
@@ -114,7 +115,7 @@ class RemindJob(BaseModel):
 
     def fire(self, routine: "Routine", ctx: FireContext) -> None:
         """Make the task, record the run, push; skip all three if this fire was made."""
-        slot = routine.fire_time() or ctx.now
+        slot = ctx.now if ctx.by_hand else routine.fire_time() or ctx.now
         if any(
             t.routine_id == routine.id and t.due == slot.isoformat()
             for t in ctx.ledger.tasks(assignee=PRINCIPAL)

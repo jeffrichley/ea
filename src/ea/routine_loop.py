@@ -188,7 +188,7 @@ class RoutineLoop:
 
         False if it was skipped because its last run is still going.
         """
-        return self._fire(routine, "run by hand")
+        return self._fire(routine, "run by hand", by_hand=True)
 
     def _begin_check(self, routine: Routine) -> None:
         """Start the routine's check off the loop; its result is acted on by `_finish_checks`.
@@ -290,7 +290,9 @@ class RoutineLoop:
         if routine.job.claim_after_fire:
             self._routines.claim_fire(routine)
 
-    def _fire(self, routine: Routine, why: str, note: str = "") -> bool:
+    def _fire(
+        self, routine: Routine, why: str, note: str = "", *, by_hand: bool = False
+    ) -> bool:
         """Run the job unless a worker run of the routine is going: then log a skip.
 
         An on-signal routine's job gets the signals gathered for it, and does not run
@@ -314,6 +316,7 @@ class RoutineLoop:
             succeeded=self._failures.succeeded,
             failed=self._failures.failed,
             note=note,
+            by_hand=by_hand,
         )
         if isinstance(routine.trigger, OnSignal):
             run_on = self._gathered(routine)
