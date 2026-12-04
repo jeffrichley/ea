@@ -35,22 +35,31 @@ class Verdict:
     state: Any = None
 
 
-def read_verdict(result: ScriptResult) -> Verdict | str:
-    """The check's verdict, or one line saying why its run counts as an error."""
+@dataclass(frozen=True)
+class CheckError:
+    """Why a check's run counts as an error: one line."""
+
+    why: str
+
+
+def read_verdict(result: ScriptResult) -> Verdict | CheckError:
+    """The check's verdict, or the error its run counts as."""
     if result.outcome != OK:
-        return result.gist or result.outcome
+        return CheckError(result.gist or result.outcome)
     try:
         data = json.loads(result.stdout)
     except ValueError:
-        return "the check did not print JSON: print {fire, state, note}"
+        return CheckError("the check did not print JSON: print {fire, state, note}")
     if not isinstance(data, dict) or not isinstance(data.get("fire"), bool):
-        return "the check's JSON needs a true/false `fire`"
+        return CheckError("the check's JSON needs a true/false `fire`")
     note = data.get("note", "")
     if not isinstance(note, str):
-        return "the check's `note` must be text"
+        return CheckError("the check's `note` must be text")
     has_state = "state" in data
     if has_state and len(json.dumps(data["state"]).encode()) > STATE_MAX_BYTES:
-        return f"the check's state is over {STATE_MAX_BYTES // 1024} KB: keep less"
+        return CheckError(
+            f"the check's state is over {STATE_MAX_BYTES // 1024} KB: keep less"
+        )
     return Verdict(data["fire"], note, has_state, data.get("state"))
 
 

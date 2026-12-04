@@ -252,8 +252,8 @@ class RoutineLoop:
 
     def _decide(self, current: Routine, snapshot: Routine, result: ScriptResult) -> int:
         verdict = checks.read_verdict(result)
-        if isinstance(verdict, str):
-            errors = self._routines.record_check(current, ERROR, error=verdict)
+        if isinstance(verdict, checks.CheckError):
+            errors = self._routines.record_check(current, ERROR, error=verdict.why)
             if errors >= checks.ERRORS_BEFORE_CARD:
                 # One card, its count kept in place, as for a routine's failed runs.
                 self._ledger.raise_routine_card(
@@ -261,7 +261,7 @@ class RoutineLoop:
                     current.id,
                     make_gist(
                         f"Check of routine {current.name} failed "
-                        f"{errors} times in a row: {verdict}"
+                        f"{errors} times in a row: {verdict.why}"
                     ),
                     errors,
                     kind="check",
