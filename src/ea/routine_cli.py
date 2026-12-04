@@ -22,20 +22,53 @@ def _line(routine: dict[str, Any]) -> str:
 
 
 @routine_app.command("add")
-def add(
-    at: str = typer.Option(..., "--at", help="When it fires, like 2026-12-05T09:00Z."),
-    prompt: str = typer.Option(
-        ..., "--prompt", help="What the worker session does, at most 500 characters."
+def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
+    at: str | None = typer.Option(
+        None, "--at", help="Fire once, at a time like 2026-12-05T09:00Z."
+    ),
+    every: str | None = typer.Option(
+        None, "--every", help="Repeat on an interval like 30m, 2h or 1d (at least 15m)."
+    ),
+    cron: str | None = typer.Option(
+        None, "--cron", help='Repeat by a cron expression like "0 7 * * *".'
+    ),
+    tz: str | None = typer.Option(
+        None,
+        "--tz",
+        help="Timezone for --cron, like Europe/London. Default: the system's.",
+    ),
+    hours: str | None = typer.Option(
+        None, "--hours", help="Active hours for a repeating routine, like 09:00-17:00."
+    ),
+    playbook: str | None = typer.Option(
+        None, "--playbook", help="A playbook in your home, like playbooks/morning.md."
+    ),
+    prompt: str | None = typer.Option(
+        None,
+        "--prompt",
+        help="A one-shot's inline instructions, at most 500 characters.",
     ),
     name: str | None = typer.Option(
         None, "--name", help="Default: the prompt's start."
     ),
     as_json: bool = JSON,
 ) -> None:
-    """Add a one-shot routine for you: at that time a worker session does the prompt."""
-    routine = call(
-        "POST", "/agent/routines", body={"at": at, "prompt": prompt, "name": name}
-    )
+    """Add a routine for you: when it fires, a worker session does the playbook or prompt.
+
+    A repeating routine (--every, --cron) follows a playbook in your home; a one-shot
+    (--at) may carry an inline prompt instead.
+    """
+    body: dict[str, object] = {
+        "at": at,
+        "every": every,
+        "cron": cron,
+        "tz": tz,
+        "hours": hours,
+        "playbook": playbook,
+        "prompt": prompt,
+        "name": name,
+    }
+    routine = call("POST", "/agent/routines", body=body)
     typer.echo(json.dumps(routine) if as_json else routine["id"])
 
 

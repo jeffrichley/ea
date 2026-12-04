@@ -14,7 +14,18 @@ from pydantic import BaseModel
 from ea.api_common import refuse
 from ea.ledger import ASSISTANT
 from ea.routine_loop import RoutineLoop
-from ea.routines import AtTrigger, NewRoutine, Routine, Routines, RunJob
+from ea.routines import (
+    AtTrigger,
+    CronTrigger,
+    EveryTrigger,
+    NewRoutine,
+    Routine,
+    Routines,
+    RunJob,
+    Trigger,
+    parse_hours,
+    parse_interval,
+)
 from ea.task_api import parse_time
 from ea.tokens import AgentSession
 
@@ -29,6 +40,7 @@ class RoutineOut(BaseModel):
     trigger: dict[str, Any]
     job: dict[str, Any]
     output: dict[str, Any]
+    active_hours: dict[str, Any] | None
     state: str
     pause_reason: str | None
     consecutive_failures: int
@@ -39,11 +51,35 @@ class RoutineOut(BaseModel):
 
 
 class NewRoutineBody(BaseModel):
-    """What `ea routine add` sends: a one-shot with an inline prompt."""
+    """What `ea routine add` sends: one of `at`, `every` or `cron`, and what to do."""
 
-    at: str
-    prompt: str
+    at: str | None = None
+    every: str | None = None
+    cron: str | None = None
+    tz: str | None = None
+    hours: str | None = None
+    prompt: str | None = None
+    playbook: str | None = None
     name: str | None = None
+
+
+def _trigger(body: NewRoutineBody) -> Trigger:
+    """The trigger the body names; refuse none or several."""
+    given = [k for k in ("at", "every", "cron") if getattr(body, k) is not None]
+    if len(given) != 1:
+        raise refuse(422, "give one of `--at`, `--every` or `--cron`")
+    if body.tz is not None and given != ["cron"]:
+        raise refuse(
+            422, "`--tz` goes with `--cron`: the system timezone is used otherwise"
+        )
+    if body.at is not None:
+        when = parse_time(body.at, "--at")
+        assert when is not None  # given
+        return AtTrigger(at=when)
+    if body.every is not None:
+        return EveryTrigger(every=parse_interval(body.every))
+    assert body.cron is not None  # given
+    return CronTrigger(expr=body.cron, tz=body.tz)
 
 
 def routine_out(routine: Routine) -> RoutineOut:
@@ -56,6 +92,9 @@ def routine_out(routine: Routine) -> RoutineOut:
         trigger=routine.trigger.model_dump(mode="json"),
         job=routine.job.model_dump(mode="json"),
         output=routine.output.model_dump(mode="json"),
+        active_hours=routine.active_hours.model_dump(mode="json")
+        if routine.active_hours
+        else None,
         state=routine.state,
         pause_reason=routine.pause_reason,
         consecutive_failures=routine.consecutive_failures,
@@ -77,15 +116,15 @@ def routine_router(
 
     @router.post("", response_model=RoutineOut, status_code=201)
     async def add(body: NewRoutineBody, session: acting) -> RoutineOut:
-        when = parse_time(body.at, "--at")
-        assert when is not None  # `at` is required
+        trigger = _trigger(body)
         routine = routines.create(
             NewRoutine(
                 owner=session.agent,
-                trigger=AtTrigger(at=when),
-                job=RunJob(prompt=body.prompt),
+                trigger=trigger,
+                job=RunJob(prompt=body.prompt, playbook=body.playbook),
                 thread_id=session.thread_id,
                 name=body.name,
+                active_hours=parse_hours(body.hours, body.tz) if body.hours else None,
             )
         )
         loop.wake()

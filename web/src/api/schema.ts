@@ -941,15 +941,25 @@ export interface components {
         };
         /**
          * NewRoutineBody
-         * @description What `ea routine add` sends: a one-shot with an inline prompt.
+         * @description What `ea routine add` sends: one of `at`, `every` or `cron`, and what to do.
          */
         NewRoutineBody: {
             /** At */
-            at: string;
+            at?: string | null;
+            /** Cron */
+            cron?: string | null;
+            /** Every */
+            every?: string | null;
+            /** Hours */
+            hours?: string | null;
             /** Name */
             name?: string | null;
+            /** Playbook */
+            playbook?: string | null;
             /** Prompt */
-            prompt: string;
+            prompt?: string | null;
+            /** Tz */
+            tz?: string | null;
         };
         /**
          * NewSubscription
@@ -1041,6 +1051,10 @@ export interface components {
          * @description A routine.
          */
         RoutineOut: {
+            /** Active Hours */
+            active_hours: {
+                [key: string]: unknown;
+            } | null;
             /** Consecutive Failures */
             consecutive_failures: number;
             /** Created At */

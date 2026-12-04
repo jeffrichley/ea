@@ -36,6 +36,7 @@ def test_add_makes_a_routine_owned_by_the_calling_agent_in_its_thread(assistant)
     assert routine["job"] == {
         "type": "run",
         "prompt": "call the plumber back",
+        "playbook": None,
         "max_turns": None,
         "max_seconds": None,
     }

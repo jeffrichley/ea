@@ -16,13 +16,19 @@ States: `active` (will fire at `next_fire_at`), `paused` (held, with a reason), 
 Every refusal is raised through `refuse`, one line naming the next command.
 """
 
+import os
+import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
+from itertools import pairwise
+from pathlib import Path
 from typing import Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import sqlalchemy as sa
+from cronsim import CronSim, CronSimError
 from pydantic import BaseModel
 from sqlalchemy.engine import Row
 
@@ -61,8 +67,199 @@ class AtTrigger(BaseModel):
         return None
 
 
-Trigger = AtTrigger  # grows into a union as trigger types arrive
-TRIGGERS: dict[str, type[AtTrigger]] = {"at": AtTrigger}
+MIN_INTERVAL = timedelta(minutes=15)
+SLOT_SCAN_LIMIT = 2000  # slots looked at for one inside the active hours
+_INTERVAL = re.compile(r"(\d+)([smhd])")
+_UNITS = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days"}
+
+
+def parse_interval(text: str) -> timedelta:
+    """An interval like `30m`, `2h` or `1d`; refuse anything else."""
+    match = _INTERVAL.fullmatch(text.strip())
+    if match is None:
+        raise refuse(422, "an interval looks like `30m`, `2h` or `1d`: fix `--every`")
+    return timedelta(**{_UNITS[match.group(2)]: int(match.group(1))})
+
+
+def system_timezone() -> ZoneInfo:
+    """The machine's timezone: `TZ`, else `/etc/localtime`'s zone, else UTC."""
+    name = os.environ.get("TZ", "").lstrip(":")
+    if not name:
+        link = Path("/etc/localtime")
+        target = str(link.resolve()) if link.exists() else ""
+        name = target.partition("zoneinfo/")[2]
+    try:
+        return ZoneInfo(name or "UTC")
+    except (ZoneInfoNotFoundError, ValueError):
+        return ZoneInfo("UTC")
+
+
+def _zone(tz: str | None) -> ZoneInfo:
+    if tz is None:
+        return system_timezone()
+    try:
+        return ZoneInfo(tz)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise refuse(
+            422, f"no timezone {tz}: pass a name like `--tz Europe/London`"
+        ) from None
+
+
+class EveryTrigger(BaseModel):
+    """Fires on a fixed interval, counted from the moment it was added."""
+
+    type: Literal["every"] = "every"
+    every: timedelta
+    tz: str | None = None
+
+    def zone(self) -> ZoneInfo:
+        """The zone active hours are read in: the system's."""
+        return _zone(self.tz)
+
+    def first_fire(self, now: datetime) -> datetime | None:
+        """One interval from now."""
+        return now + self.every
+
+    def next_fire(self, fired: datetime, now: datetime) -> datetime | None:
+        """The first slot on the interval after both `fired` and `now`."""
+        after = max(fired, now)
+        elapsed = (after - fired) // self.every
+        return fired + (elapsed + 1) * self.every
+
+
+class CronTrigger(BaseModel):
+    """Fires by a five-field cron expression, read on the wall clock of a timezone.
+
+    The system timezone unless `tz` pins one. A slot the clocks skip (spring) fires
+    once, at the shifted time; a slot they repeat (autumn) fires at its first pass.
+    """
+
+    type: Literal["cron"] = "cron"
+    expr: str
+    tz: str | None = None
+
+    def zone(self) -> ZoneInfo:
+        """The zone the expression is read in."""
+        return _zone(self.tz)
+
+    def check(self) -> None:
+        """Refuse an expression that is not cron, or that fires too often."""
+        try:
+            CronSim(self.expr, datetime(2026, 1, 1))
+        except CronSimError:
+            raise refuse(
+                422, f"`{self.expr}` is not a cron expression: fix `--cron`"
+            ) from None
+        self.zone()
+        slots = []
+        after = datetime(2026, 1, 1, tzinfo=UTC)
+        for _ in range(10):
+            slot = self.next_fire(after, after)
+            assert slot is not None
+            slots.append(slot)
+            after = slot
+        gaps = [b - a for a, b in pairwise(slots)]
+        if min(gaps) < MIN_INTERVAL:
+            raise refuse(
+                422, "a routine fires at most every 15 minutes: widen `--cron`"
+            )
+
+    def first_fire(self, now: datetime) -> datetime | None:
+        """The first slot after now."""
+        return self.next_fire(now, now)
+
+    def next_fire(self, fired: datetime, now: datetime) -> datetime | None:
+        """The first slot after both `fired` and `now`."""
+        after = max(fired, now)
+        zone = self.zone()
+        # Walk the wall clock, from before `after` so a slot in a skipped hour (which
+        # fires later than its wall time) is still seen; keep the first one past it.
+        wall = after.astimezone(zone).replace(tzinfo=None) - timedelta(hours=3)
+        for wall_slot in CronSim(self.expr, wall):
+            slot = wall_slot.replace(tzinfo=zone).astimezone(UTC)
+            if slot > after:
+                return slot
+        return None  # unreachable: CronSim yields for good
+
+
+class ActiveHours(BaseModel):
+    """A daily window, `HH:MM` to `HH:MM`, that may wrap midnight; fires outside it move."""
+
+    start: str
+    end: str
+    tz: str | None = None
+
+    def _bounds(self) -> tuple[time, time]:
+        try:
+            return time.fromisoformat(self.start), time.fromisoformat(self.end)
+        except ValueError:
+            raise refuse(
+                422, "active hours look like `09:00-17:00`: fix `--hours`"
+            ) from None
+
+    def check(self) -> None:
+        """Refuse hours that cannot be read or are empty."""
+        start, end = self._bounds()
+        _zone(self.tz)
+        if start == end:
+            raise refuse(
+                422, "active hours start and end at different times: fix `--hours`"
+            )
+
+    def contains(self, moment: datetime, fallback: ZoneInfo) -> bool:
+        """Whether `moment` falls inside the window, read in `tz` (else `fallback`)."""
+        start, end = self._bounds()
+        wall = moment.astimezone(_zone(self.tz) if self.tz else fallback).time()
+        if start < end:
+            return start <= wall < end
+        return wall >= start or wall < end
+
+
+def parse_hours(text: str, tz: str | None = None) -> ActiveHours:
+    """Active hours from `09:00-17:00`."""
+    start, _, end = text.partition("-")
+    hours = ActiveHours(start=start.strip(), end=end.strip(), tz=tz)
+    hours.check()
+    return hours
+
+
+Trigger = AtTrigger | EveryTrigger | CronTrigger
+TRIGGERS: dict[str, type[Trigger]] = {
+    "at": AtTrigger,
+    "every": EveryTrigger,
+    "cron": CronTrigger,
+}
+
+
+def is_repeating(trigger: Trigger) -> bool:
+    """Whether the trigger fires again after it fires."""
+    return not isinstance(trigger, AtTrigger)
+
+
+def next_slot(
+    trigger: Trigger,
+    hours: ActiveHours | None,
+    fired: datetime,
+    now: datetime,
+    *,
+    inclusive: bool = False,
+) -> datetime | None:
+    """The slot after `fired` and `now` that is inside the active hours, or None.
+
+    With `inclusive`, `fired` is itself a slot and counts if it is inside the hours.
+
+    None is also the answer for a one-shot, and for a schedule that never meets the
+    hours within a generous look ahead.
+    """
+    slot = fired if inclusive else trigger.next_fire(fired, now)
+    if hours is None or isinstance(trigger, AtTrigger):
+        return slot
+    zone = trigger.zone()
+    for _ in range(SLOT_SCAN_LIMIT):
+        if slot is None or hours.contains(slot, zone):
+            return slot
+        slot = trigger.next_fire(slot, slot)
+    return None
 
 
 # --- jobs ----------------------------------------------------------------------
@@ -78,12 +275,24 @@ class FireContext:
 
 
 class RunJob(BaseModel):
-    """Puts a task for the routine's owner on the ledger, so a worker session does it."""
+    """Puts a task for the routine's owner on the ledger, so a worker session does it.
+
+    The instructions are an inline `prompt` (a one-shot's short follow-up) or a
+    `playbook`, a path inside the owner's home, so a repeating routine's instructions
+    are versioned in git with the rest of the home.
+    """
 
     type: Literal["run"] = "run"
-    prompt: str
+    prompt: str | None = None
+    playbook: str | None = None
     max_turns: int | None = None
     max_seconds: float | None = None
+
+    def brief(self) -> str:
+        """What the task tells the worker to do."""
+        if self.playbook:
+            return f"Follow your playbook: read `{self.playbook}` in your home first."
+        return self.prompt or ""
 
     def fire(self, routine: "Routine", ctx: FireContext) -> None:
         """Put the task on the ledger, linked to the routine, in the routine's thread."""
@@ -92,7 +301,7 @@ class RunJob(BaseModel):
                 name=routine.name,
                 assignee=routine.owner,
                 requester=routine.owner,
-                brief=self.prompt,
+                brief=self.brief(),
                 thread_id=routine.thread_id,
                 routine_id=routine.id,
                 max_turns=self.max_turns,
@@ -133,6 +342,7 @@ class Routine:
     trigger: Trigger
     job: Job
     output: Output
+    active_hours: ActiveHours | None
     state: str
     pause_reason: str | None
     consecutive_failures: int
@@ -156,6 +366,9 @@ def _routine(row: Row[Any]) -> Routine:
         trigger=_parse(TRIGGERS, m["trigger"]),
         job=_parse(JOBS, m["job"]),
         output=_parse(OUTPUTS, m["output"]),
+        active_hours=ActiveHours.model_validate(m["active_hours"])
+        if m["active_hours"]
+        else None,
         state=m["state"],
         pause_reason=m["pause_reason"],
         consecutive_failures=m["consecutive_failures"],
@@ -176,14 +389,16 @@ class NewRoutine:
     thread_id: str | None = None
     name: str | None = None
     output: Output = field(default_factory=NoOutput)
+    active_hours: ActiveHours | None = None
 
 
 class Routines:
     """Routines over the daemon's store; time comes from the store's clock."""
 
-    def __init__(self, store: Store) -> None:
-        """Keep routines in `store`."""
+    def __init__(self, store: Store, agents_root: Path | None = None) -> None:
+        """Keep routines in `store`; playbooks are looked for in `agents_root`'s homes."""
         self._store = store
+        self._agents_root = agents_root
         self._engine = store.engine
 
     def now(self) -> datetime:
@@ -192,14 +407,22 @@ class Routines:
 
     def create(self, new: NewRoutine) -> Routine:
         """Add a routine, or refuse one that breaks the rules."""
-        if isinstance(new.job, RunJob):
-            self._check_prompt(new.job.prompt)
         now = self._store.now()
+        if isinstance(new.job, RunJob):
+            self._check_instructions(new)
+        self._check_schedule(new)
         first = new.trigger.first_fire(now)
+        if first and new.active_hours:
+            first = next_slot(
+                new.trigger, new.active_hours, first, first, inclusive=True
+            )
+        if first is None:
+            raise refuse(
+                422,
+                "no fire of this schedule falls inside the active hours: fix `--hours`",
+            )
         routine_id = uuid.uuid4().hex
-        name = (new.name or "").strip() or make_gist(
-            new.job.prompt if isinstance(new.job, RunJob) else new.job.type
-        )[:NAME_MAX]
+        name = (new.name or "").strip() or make_gist(new.job.brief())[:NAME_MAX]
         stamp = _iso(now)
         with self._engine.begin() as conn:
             conn.execute(
@@ -211,6 +434,9 @@ class Routines:
                     trigger=new.trigger.model_dump(mode="json"),
                     job=new.job.model_dump(mode="json"),
                     output=new.output.model_dump(mode="json"),
+                    active_hours=new.active_hours.model_dump(mode="json")
+                    if new.active_hours
+                    else None,
                     state=ACTIVE,
                     consecutive_failures=0,
                     next_fire_at=_iso(first) if first else None,
@@ -219,6 +445,54 @@ class Routines:
                 )
             )
         return self.require(routine_id)
+
+    def _check_schedule(self, new: NewRoutine) -> None:
+        trigger = new.trigger
+        if isinstance(trigger, EveryTrigger):
+            trigger.zone()
+            if trigger.every < MIN_INTERVAL:
+                raise refuse(
+                    422,
+                    "a routine repeats at most every 15 minutes: lengthen `--every`",
+                )
+        if isinstance(trigger, CronTrigger):
+            trigger.check()
+        if new.active_hours is not None:
+            if not is_repeating(trigger):
+                raise refuse(
+                    422,
+                    "active hours need a repeating routine: drop `--hours` or use `--every`",
+                )
+            new.active_hours.check()
+
+    def _check_instructions(self, new: NewRoutine) -> None:
+        job = new.job
+        assert isinstance(job, RunJob)
+        if job.playbook is not None:
+            self._check_playbook(new.owner, job.playbook)
+        elif is_repeating(new.trigger):
+            raise refuse(
+                422,
+                "a repeating routine follows a playbook in your home: "
+                "pass `--playbook <path>`",
+            )
+        if job.prompt is not None and job.playbook is not None:
+            raise refuse(422, "give `--playbook` or `--prompt`, not both")
+        if job.playbook is None:
+            self._check_prompt(job.prompt or "")
+
+    def _check_playbook(self, owner: str, playbook: str) -> None:
+        found = False
+        if self._agents_root is not None:
+            home = (self._agents_root / owner).resolve()
+            path = (home / playbook).resolve()
+            found = path.is_relative_to(home) and path.is_file()
+        if not found:
+            raise refuse(
+                422,
+                f"no playbook {playbook} in your home: "
+                "write it there, then pass its path with `--playbook`",
+            )
 
     @staticmethod
     def _check_prompt(prompt: str) -> None:
@@ -317,7 +591,9 @@ class Routines:
             return False
         now = self._store.now()
         fired = datetime.fromisoformat(routine.next_fire_at)
-        following = routine.trigger.next_fire(fired, now)
+        following = next_slot(routine.trigger, routine.active_hours, fired, now)
+        if following is None and is_repeating(routine.trigger):
+            return self._pause_unschedulable(routine, now)
         with self._engine.begin() as conn:
             taken = conn.execute(
                 sa.update(routines_table)
@@ -329,6 +605,26 @@ class Routines:
                 .values(
                     next_fire_at=_iso(following) if following else None,
                     state=ACTIVE if following else SPENT,
+                    last_fired_at=_iso(now),
+                    updated_at=_iso(now),
+                )
+            )
+        return taken.rowcount == 1
+
+    def _pause_unschedulable(self, routine: Routine, now: datetime) -> bool:
+        """Hold a repeating routine whose schedule no longer meets its active hours."""
+        with self._engine.begin() as conn:
+            taken = conn.execute(
+                sa.update(routines_table)
+                .where(
+                    routines_table.c.id == routine.id,
+                    routines_table.c.state == ACTIVE,
+                    routines_table.c.next_fire_at == routine.next_fire_at,
+                )
+                .values(
+                    next_fire_at=None,
+                    state=PAUSED,
+                    pause_reason="no slot inside its active hours",
                     last_fired_at=_iso(now),
                     updated_at=_iso(now),
                 )
