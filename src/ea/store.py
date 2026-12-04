@@ -15,6 +15,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal
 
@@ -172,6 +173,21 @@ settings_table = sa.Table(
     sa.Column("key", sa.String, primary_key=True),
     sa.Column("value", sa.String, nullable=False),
 )
+
+ACTIVE = "active"  # a routine that will fire at its `next_fire_at`
+PAUSED = "paused"  # held, with a reason
+SPENT = "spent"  # a one-shot that has fired
+
+
+class TriggerType(StrEnum):
+    """The tag of each kind of trigger, as stored in a routine's trigger JSON."""
+
+    AT = "at"
+    EVERY = "every"
+    CRON = "cron"
+    ON = "on"
+    SILENCE = "silence"
+
 
 routines_table = sa.Table(
     "routines",

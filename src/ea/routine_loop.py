@@ -30,10 +30,10 @@ from ea.push import PushService
 from ea.routine_failures import RoutineFailures
 from ea.routine_jobs import FireContext
 from ea.routine_triggers import MISSED_AFTER, Missed, OnSignal, SilenceTrigger
-from ea.routines import PAUSED, Routine, Routines
+from ea.routines import Routine, Routines
 from ea.scripts import ScriptResult, run_script
 from ea.signals import Signal
-from ea.store import make_gist
+from ea.store import PAUSED, make_gist
 from ea.tokens import TokenRegistry
 from ea.wake import WakeSummaries
 
@@ -139,7 +139,7 @@ class RoutineLoop:
         for routine in self._routines.due():
             if (
                 held_until is not None
-                and routine.job.type == "run"
+                and routine.job.uses_model
                 and self._routines.hold_for_limit(routine, held_until)
             ):
                 continue
@@ -177,7 +177,7 @@ class RoutineLoop:
             return 1
         # A job that must not lose a fire runs first and claims after, so a crash
         # in between repeats it (the job skips a fire it already made).
-        after = getattr(routine.job, "claim_after_fire", False)
+        after = routine.job.claim_after_fire
         ran = self._fire(routine, "its time came") if after else False
         if not self._routines.claim_fire(routine):
             return None
@@ -200,10 +200,10 @@ class RoutineLoop:
         """
         if routine.id in self._checking:
             return
-        if not getattr(routine.job, "claim_after_fire", False):
+        if not routine.job.claim_after_fire:
             if not self._routines.claim_fire(routine):
                 return
-            if routine.job.type == "run" and self._ledger.routine_going(routine.id):
+            if routine.job.uses_model and self._ledger.routine_going(routine.id):
                 self._routines.log_skip(
                     routine, "skipped, the previous run was still going (its time came)"
                 )
@@ -289,7 +289,7 @@ class RoutineLoop:
         """
         if isinstance(routine.trigger, OnSignal):
             self._ledger.signals.take(routine.id)
-        if getattr(routine.job, "claim_after_fire", False):
+        if routine.job.claim_after_fire:
             self._routines.claim_fire(routine)
 
     def _fire(self, routine: Routine, why: str, note: str = "") -> bool:
@@ -299,7 +299,7 @@ class RoutineLoop:
         for a scheduled fire that gathered none.
         """
         signals = self._ledger.signals
-        if routine.job.type == "run" and self._ledger.routine_going(routine.id):
+        if routine.job.uses_model and self._ledger.routine_going(routine.id):
             self._routines.log_skip(
                 routine, f"skipped, the previous run was still going ({why})"
             )

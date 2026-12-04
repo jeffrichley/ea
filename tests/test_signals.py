@@ -13,8 +13,9 @@ from ea.launcher import FakeLauncher, TextDelta
 from ea.ledger import NewTask
 from ea.routine_jobs import RunJob
 from ea.routine_triggers import OnSignal
-from ea.routines import ACTIVE, NewRoutine
+from ea.routines import NewRoutine
 from ea.signals import GATHER_SECONDS
+from ea.store import ACTIVE
 
 pytestmark = pytest.mark.anyio
 

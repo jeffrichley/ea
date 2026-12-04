@@ -55,12 +55,8 @@ from ea.routine_triggers import (
 )
 from ea.scripts import script_in_home
 from ea.signals import require_filter
-from ea.store import Store, make_gist, routines_table
+from ea.store import ACTIVE, PAUSED, SPENT, Store, make_gist, routines_table
 from ea.timeutil import iso
-
-ACTIVE = "active"
-PAUSED = "paused"
-SPENT = "spent"
 
 SKIPS_KEPT = 20
 PROMPT_MAX = 500

@@ -25,8 +25,10 @@ from ea.routine_jobs import (
 from ea.routine_loop import RoutineLoop
 from ea.routine_triggers import (
     DEFAULT_CHECK_AT,
+    TRIGGERS,
     AtTrigger,
     CatchUp,
+    CatchUpPolicy,
     CronTrigger,
     EveryTrigger,
     OnSignal,
@@ -158,11 +160,7 @@ def _silence(body: NewRoutineBody) -> SilenceTrigger:
 
 def _trigger(body: NewRoutineBody) -> Trigger:
     """The trigger the body names; refuse none or several."""
-    given = [
-        k
-        for k in ("at", "every", "cron", "silence", "on")
-        if getattr(body, k) is not None
-    ]
+    given = [k for k in TRIGGERS if getattr(body, k) is not None]
     if len(given) != 1:
         raise refuse(
             422,
@@ -197,10 +195,14 @@ def _trigger(body: NewRoutineBody) -> Trigger:
 
 def _catchup(body: NewRoutineBody) -> CatchUp:
     """The catch-up policy `--catchup` and `--stale-after` ask for, or refuse."""
-    if body.catchup not in (None, "once", "skip"):
-        raise refuse(422, "--catchup is `once` or `skip`: pass one of the two")
+    try:
+        policy = CatchUpPolicy(body.catchup or CatchUpPolicy.ONCE)
+    except ValueError:
+        raise refuse(
+            422, "--catchup is `once` or `skip`: pass one of the two"
+        ) from None
     return CatchUp(
-        policy="skip" if body.catchup == "skip" else "once",
+        policy=policy,
         stale_after=parse_interval(body.stale_after) if body.stale_after else None,
     )
 

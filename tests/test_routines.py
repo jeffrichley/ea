@@ -14,8 +14,8 @@ from ea.ledger import BLOCKED, redelivery_timeout
 from ea.routine_jobs import RunJob, ThreadOutput
 from ea.routine_loop import RoutineLoop
 from ea.routine_triggers import AtTrigger
-from ea.routines import ACTIVE, PAUSED, SPENT, NewRoutine, Routines
-from ea.store import Store, alembic_config, migrate
+from ea.routines import NewRoutine, Routines
+from ea.store import ACTIVE, PAUSED, SPENT, Store, alembic_config, migrate
 from helpers import ManualClock, until
 
 pytestmark = pytest.mark.anyio

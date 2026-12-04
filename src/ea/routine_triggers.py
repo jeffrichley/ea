@@ -8,6 +8,7 @@ loop do not change. `next_slot` is the one place a trigger and active hours meet
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
+from enum import StrEnum
 from itertools import pairwise
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -17,13 +18,14 @@ from pydantic import BaseModel, Field
 
 from ea.api_common import refuse
 from ea.signals import require_filter
+from ea.store import TriggerType
 from ea.timeutil import system_timezone
 
 
 class AtTrigger(BaseModel):
     """Fires once, at a time."""
 
-    type: Literal["at"] = "at"
+    type: Literal[TriggerType.AT] = TriggerType.AT
     at: datetime
 
     def first_fire(self, now: datetime) -> datetime | None:  # noqa: ARG002 - the shared shape
@@ -64,7 +66,7 @@ def _zone(tz: str | None) -> ZoneInfo:
 class EveryTrigger(BaseModel):
     """Fires on a fixed interval, counted from the moment it was added."""
 
-    type: Literal["every"] = "every"
+    type: Literal[TriggerType.EVERY] = TriggerType.EVERY
     every: timedelta
     tz: str | None = None
 
@@ -90,7 +92,7 @@ class CronTrigger(BaseModel):
     once, at the shifted time; a slot they repeat (autumn) fires at its first pass.
     """
 
-    type: Literal["cron"] = "cron"
+    type: Literal[TriggerType.CRON] = TriggerType.CRON
     expr: str
     tz: str | None = None
 
@@ -186,7 +188,7 @@ class OnSignal(BaseModel):
     is gathered (see `ea.signals`), and the routine stays active between bursts.
     """
 
-    type: Literal["on"] = "on"
+    type: Literal[TriggerType.ON] = TriggerType.ON
     on: str
     filter: dict[str, str] = Field(default_factory=dict)
 
@@ -211,7 +213,7 @@ class SilenceTrigger(BaseModel):
     routine's catch-up policy like any schedule.
     """
 
-    type: Literal["silence"] = "silence"
+    type: Literal[TriggerType.SILENCE] = TriggerType.SILENCE
     silence: str
     filter: dict[str, str] = Field(default_factory=dict)
     window: timedelta
@@ -265,6 +267,13 @@ def parse_check_at(text: str) -> list[str]:
     return [t.strip() for t in text.split(",") if t.strip()]
 
 
+class CatchUpPolicy(StrEnum):
+    """What a routine does about the fires it missed."""
+
+    ONCE = "once"
+    SKIP = "skip"
+
+
 class CatchUp(BaseModel):
     """What a routine does about fires it missed (the machine slept or the daemon was off).
 
@@ -273,12 +282,12 @@ class CatchUp(BaseModel):
     one-shot ignores all of this: it always runs.
     """
 
-    policy: Literal["once", "skip"] = "once"
+    policy: CatchUpPolicy = CatchUpPolicy.ONCE
     stale_after: timedelta | None = None
 
     def runs(self, late_by: timedelta) -> bool:
         """Whether a catch-up run is made for a missed fire that is `late_by` overdue."""
-        if self.policy == "skip":
+        if self.policy == CatchUpPolicy.SKIP:
             return False
         return self.stale_after is None or late_by <= self.stale_after
 
@@ -297,11 +306,11 @@ class Missed:
 
 Trigger = AtTrigger | EveryTrigger | CronTrigger | SilenceTrigger | OnSignal
 TRIGGERS: dict[str, type[Trigger]] = {
-    "at": AtTrigger,
-    "every": EveryTrigger,
-    "cron": CronTrigger,
-    "silence": SilenceTrigger,
-    "on": OnSignal,
+    TriggerType.AT: AtTrigger,
+    TriggerType.EVERY: EveryTrigger,
+    TriggerType.CRON: CronTrigger,
+    TriggerType.SILENCE: SilenceTrigger,
+    TriggerType.ON: OnSignal,
 }
 
 

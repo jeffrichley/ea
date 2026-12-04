@@ -65,6 +65,8 @@ class RunJob(BaseModel):
     """
 
     type: Literal["run"] = "run"
+    uses_model: ClassVar[bool] = True
+    claim_after_fire: ClassVar[bool] = False
     prompt: str | None = None
     playbook: str | None = None
     max_turns: int | None = None
@@ -106,6 +108,7 @@ class RemindJob(BaseModel):
     """
 
     type: Literal["remind"] = "remind"
+    uses_model: ClassVar[bool] = False
     title: str
     claim_after_fire: ClassVar[bool] = True
 
@@ -136,6 +139,8 @@ class CommandJob(BaseModel):
     """Runs a script from the owner's home with no model; a failure reaches the principal."""
 
     type: Literal["command"] = "command"
+    uses_model: ClassVar[bool] = False
+    claim_after_fire: ClassVar[bool] = False
     script: str
     timeout: float = DEFAULT_TIMEOUT_SECONDS
 

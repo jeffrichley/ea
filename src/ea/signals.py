@@ -37,7 +37,9 @@ import sqlalchemy as sa
 
 from ea.api_common import refuse
 from ea.store import (
+    ACTIVE,
     Store,
+    TriggerType,
     make_gist,
     routines_table,
     signal_inbox_table,
@@ -246,9 +248,9 @@ class Signals:
         now = self._store.now()
         listening = conn.execute(
             sa.select(routines_table.c.id, routines_table.c.trigger).where(
-                routines_table.c.state == "active",
+                routines_table.c.state == ACTIVE,
                 sa.func.json_extract(routines_table.c.trigger, "$.type").in_(
-                    ("on", "silence")
+                    (TriggerType.ON, TriggerType.SILENCE)
                 ),
             )
         ).all()
@@ -259,7 +261,7 @@ class Signals:
                 continue
             if any(subject.get(k) != v for k, v in wants.get("filter", {}).items()):
                 continue
-            if wants["type"] == "silence":
+            if wants["type"] == TriggerType.SILENCE:
                 # Heard: the silence starts over. Nothing to gather, nothing to wake.
                 conn.execute(
                     sa.update(routines_table)
