@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import uvicorn
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, model_validator
@@ -276,8 +276,9 @@ def _mark_actor(tokens: TokenRegistry) -> Callable[..., Any]:
     Signals recorded while serving it are then attributed to that task's routine.
     """
 
-    async def mark(authorization: Annotated[str | None, Header()] = None) -> None:
-        session = tokens.lookup((authorization or "").removeprefix("Bearer ").strip())
+    async def mark(request: Request) -> None:
+        header = request.headers.get("authorization", "")
+        session = tokens.lookup(header.removeprefix("Bearer ").strip())
         if session is not None and session.task_id is not None:
             set_acting(session.task_id)
 
