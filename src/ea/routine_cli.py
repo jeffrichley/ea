@@ -5,6 +5,7 @@ A thin client over the daemon's `/agent/routines` API, with the token and exit c
 """
 
 import json
+import re
 from typing import Any
 
 import typer
@@ -25,6 +26,105 @@ FILTER = typer.Option(
 def _line(routine: dict[str, Any]) -> str:
     when = routine["next_fire_at"] or "-"
     return f"{routine['id']} {routine['state']} {routine['owner']} {when} {routine['name']}"
+
+
+def _fields(found: dict[str, Any]) -> list[tuple[str, str]]:
+    """The labelled lines `show` prints, in order; a field that is unset has none."""
+    catchup = found.get("catchup") or {}
+    hours = found.get("active_hours")
+    fields: list[tuple[str, str | None]] = [
+        ("trigger", _trigger(found["trigger"])),
+        ("job", _job(found["job"])),
+        ("check", found.get("check_script")),
+        (
+            "catch-up",
+            catchup.get("policy")
+            if catchup.get("policy") != "once" or catchup.get("stale_after")
+            else None,
+        ),
+        ("stale after", _interval(catchup.get("stale_after"))),
+        ("active hours", f"{hours['start']}-{hours['end']}" if hours else None),
+        ("timezone", (hours or {}).get("tz") or found["trigger"].get("tz")),
+        ("output", _output(found["output"])),
+        ("pause_reason", found["pause_reason"]),
+        (
+            "consecutive failures",
+            str(found["consecutive_failures"])
+            if found["consecutive_failures"]
+            else None,
+        ),
+        ("last_fired_at", found["last_fired_at"]),
+    ]
+    return [(label, text) for label, text in fields if text]
+
+
+def _interval(value: str | None) -> str | None:
+    """An ISO 8601 duration like `PT2H` or `P1DT30M` as `2h` or `1d30m`."""
+    if not value:
+        return None
+    match = re.fullmatch(
+        r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?", value
+    )
+    if not match:
+        return value
+    parts = zip(match.groups(), "dhms", strict=True)
+    return (
+        "".join(
+            f"{n.rstrip('0').rstrip('.') if '.' in n else n}{u}" for n, u in parts if n
+        )
+        or value
+    )
+
+
+def _trigger(trigger: dict[str, Any]) -> str:
+    kind = trigger["type"]
+    if kind == "every":
+        return f"every {_interval(trigger['every'])}"
+    if kind == "cron":
+        return f"cron {trigger['expr']}"
+    if kind == "at":
+        return f"at {trigger['at']}"
+    extra = "".join(f" {k}={v}" for k, v in (trigger.get("filter") or {}).items())
+    if kind == "on":
+        return f"on {trigger['on']}{extra}"
+    if kind == "silence":
+        times = ",".join(trigger["check_at"])
+        return (
+            f"silence {trigger['silence']}{extra} for {_interval(trigger['window'])}, "
+            f"checked at {times}"
+        )
+    return json.dumps(trigger)
+
+
+def _job(job: dict[str, Any]) -> str:
+    kind = job["type"]
+    if kind == "run":
+        what = (
+            f"playbook {job['playbook']}"
+            if job.get("playbook")
+            else f"prompt {job['prompt']!r}"
+        )
+        caps = [
+            f"{label} {job[key]:g}"
+            for key, label in (
+                ("max_turns", "max turns"),
+                ("max_seconds", "max seconds"),
+            )
+            if job.get(key)
+        ]
+        return ", ".join([f"run {what}", *caps])
+    if kind == "command":
+        return f"command {job['script']}, timeout {job['timeout']:g}s"
+    if kind == "remind":
+        return f"remind {job['title']!r}"
+    return json.dumps(job)
+
+
+def _output(output: dict[str, Any]) -> str:
+    if output["type"] == "thread":
+        title = f" ({output['title']})" if output.get("title") else ""
+        return f"thread {output['thread_id']}{title}"
+    return str(output["type"])
 
 
 @routine_app.command("add")
@@ -198,11 +298,8 @@ def show(
         typer.echo(json.dumps(found))
         return
     typer.echo(_line(found))
-    for key in ("trigger", "job", "output"):
-        typer.echo(f"{key}: {json.dumps(found[key])}")
-    for key in ("pause_reason", "last_fired_at"):
-        if found[key]:
-            typer.echo(f"{key}: {found[key]}")
+    for label, text in _fields(found):
+        typer.echo(f"{label}: {text}")
     last = found.get("last_check")
     if last:
         detail = f" ({last['error']})" if last["error"] else ""
