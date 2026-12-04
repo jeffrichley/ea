@@ -181,6 +181,8 @@ routines_table = sa.Table(
     sa.Column("catchup", sa.JSON),
     sa.Column("active_hours", sa.JSON),
     sa.Column("check_state", sa.JSON),
+    # Fires skipped because the last run was still going: [{"at", "reason"}], newest last.
+    sa.Column("skips", sa.JSON),
     sa.Column("state", sa.String, nullable=False),
     sa.Column("pause_reason", sa.String),
     sa.Column("consecutive_failures", sa.Integer, nullable=False),

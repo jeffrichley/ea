@@ -17,7 +17,7 @@ import logging
 from collections.abc import Callable
 
 from ea.ledger import Ledger
-from ea.routines import FireContext, Routines
+from ea.routines import FireContext, Routine, Routines
 
 log = logging.getLogger(__name__)
 
@@ -58,14 +58,30 @@ class RoutineLoop:
         for routine in self._routines.due():
             if not self._routines.claim_fire(routine):
                 continue
-            fired += 1
-            ctx = FireContext(self._ledger, self._routines.now(), self._kick)
-            try:
-                routine.job.fire(routine, ctx)
-            except Exception:
-                # One broken routine must not stop the loop; failure routing is #97.
-                log.exception("routine %s failed to fire", routine.id)
+            fired += self._fire(routine, "its time came")
         return fired
+
+    def run_now(self, routine: Routine) -> bool:
+        """Fire the routine now, leaving its next scheduled fire where it is.
+
+        False if it was skipped because its last run is still going.
+        """
+        return self._fire(routine, "run by hand")
+
+    def _fire(self, routine: Routine, why: str) -> bool:
+        """Run the job unless the routine's last run is still going: then log a skip."""
+        if self._ledger.routine_going(routine.id):
+            self._routines.log_skip(
+                routine, f"skipped, the previous run was still going ({why})"
+            )
+            return False
+        ctx = FireContext(self._ledger, self._routines.now(), self._kick)
+        try:
+            routine.job.fire(routine, ctx)
+        except Exception:
+            # One broken routine must not stop the loop; failure routing is #97.
+            log.exception("routine %s failed to fire", routine.id)
+        return True
 
     def sleep_for(self) -> float:
         """Seconds to wait before the earliest next fire, at most the cap."""

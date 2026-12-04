@@ -34,6 +34,7 @@ ACTIVE = "active"
 PAUSED = "paused"
 SPENT = "spent"
 
+SKIPS_KEPT = 20
 PROMPT_MAX = 500
 NAME_MAX = 60
 
@@ -140,6 +141,7 @@ class Routine:
     last_fired_at: str | None
     created_at: str
     updated_at: str
+    skips: list[dict[str, str]] = field(default_factory=list)
 
 
 def _parse(registry: dict[str, Any], data: dict[str, Any]) -> Any:  # noqa: ANN401 -- one of the registry's models
@@ -163,6 +165,7 @@ def _routine(row: Row[Any]) -> Routine:
         last_fired_at=m["last_fired_at"],
         created_at=m["created_at"],
         updated_at=m["updated_at"],
+        skips=m["skips"] or [],
     )
 
 
@@ -334,3 +337,66 @@ class Routines:
                 )
             )
         return taken.rowcount == 1
+
+    def pause(self, routine: Routine, by: str) -> Routine:
+        """Hold an active routine so it never fires, saying who paused it."""
+        self._set_state(
+            routine,
+            frm=ACTIVE,
+            values={"state": PAUSED, "pause_reason": f"paused by {by}"},
+            refusal=f"{routine.name} is {routine.state}: only an active routine pauses",
+        )
+        return self.require(routine.id)
+
+    def resume(self, routine: Routine) -> Routine:
+        """Let a paused routine fire again.
+
+        A fire time that passed while it was paused is not replayed for a repeating
+        routine (it moves on to its next slot); a one-shot still fires, once, at once.
+        """
+        now = self._store.now()
+        next_fire = routine.next_fire_at
+        if next_fire is not None:
+            slot = datetime.fromisoformat(next_fire)
+            if slot <= now:
+                following = routine.trigger.next_fire(slot, now)
+                next_fire = _iso(following) if following else next_fire
+        self._set_state(
+            routine,
+            frm=PAUSED,
+            values={"state": ACTIVE, "pause_reason": None, "next_fire_at": next_fire},
+            refusal=f"{routine.name} is {routine.state}: only a paused routine resumes",
+        )
+        return self.require(routine.id)
+
+    def _set_state(
+        self,
+        routine: Routine,
+        frm: str,
+        values: dict[str, Any],
+        refusal: str,
+    ) -> None:
+        with self._engine.begin() as conn:
+            changed = conn.execute(
+                sa.update(routines_table)
+                .where(routines_table.c.id == routine.id, routines_table.c.state == frm)
+                .values(updated_at=_iso(self._store.now()), **values)
+            )
+        if changed.rowcount != 1:
+            raise refuse(409, refusal)
+
+    def log_skip(self, routine: Routine, reason: str) -> None:
+        """Record that a fire was skipped, on the routine, newest last."""
+        now = _iso(self._store.now())
+        with self._engine.begin() as conn:
+            current = conn.execute(
+                sa.select(routines_table.c.skips).where(
+                    routines_table.c.id == routine.id
+                )
+            ).scalar()
+            skips = [*(current or []), {"at": now, "reason": reason}][-SKIPS_KEPT:]
+            conn.execute(
+                sa.update(routines_table)
+                .where(routines_table.c.id == routine.id)
+                .values(skips=skips)
+            )
