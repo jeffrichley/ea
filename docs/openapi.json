@@ -1150,6 +1150,24 @@
         "title": "OptionBody",
         "type": "object"
       },
+      "PrincipalDoneBody": {
+        "description": "The optional note the principal closes their own task with.",
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "title": "PrincipalDoneBody",
+        "type": "object"
+      },
       "PushKey": {
         "description": "The daemon's VAPID public key, for `pushManager.subscribe`.",
         "properties": {
@@ -4331,6 +4349,55 @@
           }
         },
         "summary": "Answer Held"
+      }
+    },
+    "/tasks/{task_id}/done": {
+      "post": {
+        "operationId": "done_tasks__task_id__done_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrincipalDoneBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Done"
       }
     },
     "/threads": {

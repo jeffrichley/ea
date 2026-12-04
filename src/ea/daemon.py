@@ -410,7 +410,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         attachments_router(store, files),
         staging_router(files),
         task_router(ledger, workers, session_dependency(tokens)),
-        principal_router(ledger),
+        principal_router(ledger, workers),
         ask_router(asks, session_dependency(tokens)),
         answer_router(asks),
         brief_router(store, ledger, presence),
