@@ -99,9 +99,7 @@ def test_a_non_zero_exit_records_an_error_run_and_a_card_naming_the_routine(
     [run] = bench.ledger.list_runs()
     assert run.outcome == "error"
     assert "boom" in run.error_gist
-    [card] = bench.ledger.home_notices()
-    assert routine.name in card.gist
-    assert card.run_id == run.id
+    assert routine.state == "active"  # a failed one-shot waits for its retry
 
 
 def test_a_timeout_records_a_timeout_run_and_a_card(make_bench, home):
@@ -112,7 +110,6 @@ def test_a_timeout_records_a_timeout_run_and_a_card(make_bench, home):
 
     [run] = bench.ledger.list_runs()
     assert run.outcome == "timeout"
-    assert len(bench.ledger.home_notices()) == 1
 
 
 def test_a_script_that_works_raises_no_card(make_bench, home):
@@ -193,10 +190,18 @@ def test_a_failing_command_routine_shows_on_homes_brief_through_the_daemon(
     added = ea("routine", "add", "--json", "--at", at, "--command", rel)
     assert added.exit_code == 0, added.output
     name = json.loads(added.output)["name"]
+    routines = daemon.app.state.routines
+    routine_id = json.loads(added.output)["id"]
 
     clock.advance(60)
     daemon.app.state.routine_loop.wake()
 
+    for ran, minutes in enumerate((1, 5, 15), start=1):  # the retries, then a card
+        wait_for(
+            lambda ran=ran: routines.require(routine_id).consecutive_failures == ran
+        )
+        clock.advance(minutes * 60)
+        daemon.app.state.routine_loop.wake()
     wait_for(lambda: daemon.client.get("/brief").json()["notices"])
     [card] = daemon.client.get("/brief").json()["notices"]
     assert name in card["gist"]

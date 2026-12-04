@@ -262,7 +262,7 @@ async def test_a_chain_of_signals_stops_at_the_depth_cap_with_a_card(make_bench)
 
     assert reactions(bench, fourth) == []
     [card] = bench.ledger.home_notices()
-    assert card.urgent
+    assert card.routine_id == fourth.id
 
 
 async def test_the_depth_cap_is_one_setting(make_bench):

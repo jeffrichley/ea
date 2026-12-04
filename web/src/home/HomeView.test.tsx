@@ -232,6 +232,7 @@ test("an unthreaded notice is a card that goes once seen", async () => {
           gist: "The lease expired",
           urgent: true,
           created_at: "2026-01-01T09:00:00+00:00",
+          count: 1,
         },
       ],
     }),

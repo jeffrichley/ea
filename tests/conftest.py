@@ -20,6 +20,7 @@ from ea.launcher import FakeLauncher
 from ea.ledger import Ledger
 from ea.limits import UsageLimits
 from ea.push import FakePushSender, PushMessage
+from ea.routine_failures import RoutineFailures
 from ea.routine_loop import RoutineLoop
 from ea.routine_output import Delivery
 from ea.routines import Routines
@@ -345,6 +346,7 @@ def make_bench(tmp_path):
 
         limits = UsageLimits(store)
         routines = Routines(store, tmp_path / "agents")
+        failures = RoutineFailures(routines, ledger)
         workers = WorkerManager(
             ledger,
             launcher,
@@ -353,9 +355,12 @@ def make_bench(tmp_path):
             append,
             limits,
             delivery=Delivery(store, routines, ledger, append),
+            failures=failures,
         )
         routines = Routines(store, tmp_path / "agents")
-        loop = RoutineLoop(routines, ledger, workers.kick, tokens=tokens)
+        loop = RoutineLoop(
+            routines, ledger, workers.kick, tokens=tokens, failures=failures
+        )
         return Bench(
             store,
             ledger,

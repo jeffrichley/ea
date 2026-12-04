@@ -266,6 +266,7 @@ def routine_router(  # noqa: C901 - one nested route per verb
     @router.post("/{ref}/resume", response_model=RoutineOut)
     async def resume(ref: str, session: acting) -> RoutineOut:
         routine = routines.resume(controlled(ref, session, "resume"))
+        ledger.dismiss_routine_cards(routine.id)  # what they said no longer holds
         loop.wake()
         return routine_out(routine)
 

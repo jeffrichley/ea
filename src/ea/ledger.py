@@ -138,6 +138,9 @@ class Notice:
     urgent: bool
     created_at: str
     delivered_at: str | None
+    routine_id: str | None = None
+    count: int = 1
+    kind: str = "failure"
 
 
 @dataclass(frozen=True)
@@ -851,6 +854,76 @@ class Ledger:
             )
         if found.rowcount == 0:
             raise refuse(404, f"no notice {notice_id}")
+
+    def raise_routine_card(  # noqa: PLR0913 -- a card is these fields
+        self,
+        agent: str,
+        routine_id: str,
+        gist: str,
+        count: int,
+        *,
+        run_id: str | None = None,
+        kind: str = "failure",
+    ) -> Notice:
+        """Show a routine's failure on Home: one card per routine, updated in place.
+
+        `kind` names what failed ("failure" of runs, "check" of its check), so each
+        has its own card. An unseen card of the routine and kind takes the new gist and count and is raised to
+        the top again; with none (never made, or Jeff dismissed it) a new one is made.
+        """
+        now = self._now()
+        with self._engine.begin() as conn:
+            open_card = conn.execute(
+                sa.select(notices_table.c.id)
+                .where(
+                    notices_table.c.routine_id == routine_id,
+                    notices_table.c.kind == kind,
+                    notices_table.c.thread_id.is_(None),
+                    notices_table.c.delivered_at.is_(None),
+                )
+                .order_by(notices_table.c.created_at.desc())
+            ).scalar()
+            if open_card is not None:
+                conn.execute(
+                    sa.update(notices_table)
+                    .where(notices_table.c.id == open_card)
+                    .values(gist=gist, count=count, run_id=run_id, created_at=now)
+                )
+                return self._notice_in(conn, open_card)
+            card_id = uuid.uuid4().hex
+            conn.execute(
+                sa.insert(notices_table).values(
+                    id=card_id,
+                    agent=agent,
+                    run_id=run_id,
+                    gist=gist,
+                    urgent=False,
+                    created_at=now,
+                    routine_id=routine_id,
+                    count=count,
+                    kind=kind,
+                )
+            )
+            return self._notice_in(conn, card_id)
+
+    @staticmethod
+    def _notice_in(conn: sa.Connection, notice_id: str) -> Notice:
+        row = conn.execute(
+            sa.select(notices_table).where(notices_table.c.id == notice_id)
+        ).one()
+        return Notice(**row._mapping)
+
+    def dismiss_routine_cards(self, routine_id: str) -> None:
+        """Mark a routine's failure cards seen: what they said no longer holds."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.update(notices_table)
+                .where(
+                    notices_table.c.routine_id == routine_id,
+                    notices_table.c.delivered_at.is_(None),
+                )
+                .values(delivered_at=self._now())
+            )
 
     def is_urgent(self, task: Task) -> bool:
         """Whether a failure of this task cannot wait: it is due within a day."""

@@ -130,6 +130,10 @@ notices_table = sa.Table(
     sa.Column("urgent", sa.Boolean, nullable=False),
     sa.Column("created_at", sa.String, nullable=False),
     sa.Column("delivered_at", sa.String),
+    # A routine's failure card on Home: one per routine, its count kept in place.
+    sa.Column("routine_id", sa.String),
+    sa.Column("count", sa.Integer, nullable=False, server_default="1"),
+    sa.Column("kind", sa.String, nullable=False, server_default="failure"),
 )
 
 rate_limits_table = sa.Table(

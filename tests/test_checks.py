@@ -202,6 +202,20 @@ def test_three_errors_in_a_row_raise_a_card_and_two_do_not(make_bench, home):
     assert routine.name in card.gist
 
 
+def test_more_errors_update_the_one_card_count_instead_of_adding_cards(
+    make_bench, home
+):
+    bench = make_bench(FakeLauncher())
+    routine = add(bench, script(home, "c.sh", "exit 1"))
+
+    for _ in range(5):
+        again(bench, routine)
+        fire(bench)
+
+    [card] = bench.ledger.home_notices()
+    assert card.count == 5
+
+
 def test_a_good_check_resets_the_error_count(make_bench, home):
     bench = make_bench(FakeLauncher())
     bad = script(home, "bad.sh", "exit 1")

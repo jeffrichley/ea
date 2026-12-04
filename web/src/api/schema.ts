@@ -932,12 +932,19 @@ export interface components {
          * @description A notice tied to no thread.
          */
         HomeNoticeOut: {
+            /**
+             * Count
+             * @default 1
+             */
+            count: number;
             /** Created At */
             created_at: string;
             /** Gist */
             gist: string;
             /** Id */
             id: string;
+            /** Routine Id */
+            routine_id?: string | null;
             /** Urgent */
             urgent: boolean;
         };

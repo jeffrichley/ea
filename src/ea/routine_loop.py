@@ -20,11 +20,13 @@ import threading
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime
+from typing import Any
 
 from ea import checks
-from ea.ledger import ASSISTANT, Ledger
+from ea.ledger import Ledger
 from ea.limits import UsageLimits
 from ea.push import PushService
+from ea.routine_failures import RoutineFailures
 from ea.routines import (
     MISSED_AFTER,
     PAUSED,
@@ -55,6 +57,7 @@ class RoutineLoop:
         kick: Callable[[], None],
         max_sleep: float = MAX_SLEEP_SECONDS,
         push: PushService | None = None,
+        failures: RoutineFailures | None = None,
         tokens: TokenRegistry | None = None,
         limits: UsageLimits | None = None,
     ) -> None:
@@ -64,6 +67,9 @@ class RoutineLoop:
         self._kick = kick
         self._max_sleep = max_sleep
         self._push = push
+        self._failures = failures
+        if failures is not None:
+            failures.wake = self.wake
         self._limits = limits
         self._wakes = WakeSummaries(routines.store)
         self._last_pass: datetime | None = None
@@ -247,14 +253,17 @@ class RoutineLoop:
         verdict = checks.read_verdict(result)
         if isinstance(verdict, str):
             errors = self._routines.record_check(current, checks.FAILED, error=verdict)
-            if errors == checks.ERRORS_BEFORE_CARD:
-                self._ledger.add_notice(
+            if errors >= checks.ERRORS_BEFORE_CARD:
+                # One card, its count kept in place, as for a routine's failed runs.
+                self._ledger.raise_routine_card(
                     current.owner,
+                    current.id,
                     make_gist(
                         f"Check of routine {current.name} failed "
                         f"{errors} times in a row: {verdict}"
                     ),
-                    urgent=False,
+                    errors,
+                    kind="check",
                 )
             self._claim_late(snapshot)
             return 0
@@ -303,7 +312,8 @@ class RoutineLoop:
             self._routines.agents_root,
             self._background,
             self._routines.thread_exists,
-            note,
+            note=note,
+            **self._outcome_hooks(),
         )
         if isinstance(routine.trigger, OnSignal):
             run_on = self._gathered(routine)
@@ -316,9 +326,11 @@ class RoutineLoop:
             )
         try:
             routine.job.fire(routine, ctx)
-        except Exception:
-            # One broken routine must not stop the loop; failure routing is #97.
+        except Exception as error:
+            # One broken routine must not stop the loop; it counts as a failed run.
             log.exception("routine %s failed to fire", routine.id)
+            if self._failures is not None:
+                self._failures.failed(routine.id, f"{type(error).__name__}: {error}")
         return True
 
     def _gathered(self, routine: Routine) -> list[Signal]:
@@ -330,15 +342,23 @@ class RoutineLoop:
         signals = self._ledger.signals
         run_on, too_deep = signals.take(routine.id)
         if too_deep:
-            self._ledger.add_notice(
-                ASSISTANT,
+            self._ledger.raise_routine_card(
+                routine.owner,
+                routine.id,
                 make_gist(
                     f"{routine.name} did not fire on {too_deep[0].type}: signals from "
                     f"its own work chain deeper than {signals.depth_cap()}"
                 ),
-                urgent=True,
+                len(too_deep),
+                kind="signal depth",
             )
         return run_on
+
+    def _outcome_hooks(self) -> dict[str, Any]:
+        """The `FireContext` callbacks that report a job's outcome, if failures are wired."""
+        if self._failures is None:
+            return {}
+        return {"succeeded": self._failures.succeeded, "failed": self._failures.failed}
 
     def sleep_for(self) -> float:
         """Seconds to wait before the earliest next fire, at most the cap."""

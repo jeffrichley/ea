@@ -475,6 +475,11 @@
       "HomeNoticeOut": {
         "description": "A notice tied to no thread.",
         "properties": {
+          "count": {
+            "default": 1,
+            "title": "Count",
+            "type": "integer"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -486,6 +491,17 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "routine_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Routine Id"
           },
           "urgent": {
             "title": "Urgent",
