@@ -261,6 +261,19 @@ class Ledger:
         with self._engine.connect() as conn:
             return self._load(conn, where)
 
+    def routine_going(self, routine_id: str) -> bool:
+        """Whether a routine has a run going: a task of its own open or running."""
+        with self._engine.connect() as conn:
+            return (
+                conn.execute(
+                    sa.select(sa.literal(1)).where(
+                        tasks_table.c.routine_id == routine_id,
+                        tasks_table.c.status.in_((OPEN, RUNNING)),
+                    )
+                ).first()
+                is not None
+            )
+
     def open_blockers(self, task_id: str) -> list[str]:
         """Return the ids of the task's blockers that are not closed."""
         stmt = (

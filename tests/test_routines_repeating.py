@@ -29,11 +29,21 @@ def local(year, month, day, hour=0, minute=0, zone=NEW_YORK):
 
 @pytest.fixture
 def make_bench(make_bench):
-    """The bench, with a loop whose worker nudge does nothing: these tests fire only."""
+    """The bench, with a loop whose worker nudge finishes the task at once.
+
+    These tests are about when routines fire, so each run ends the moment it starts
+    (a run still going would make the next fire a skipped overlap).
+    """
 
     def make():
         bench = make_bench()
-        bench.loop = RoutineLoop(bench.routines, bench.ledger, lambda: None)
+
+        def finish_all():
+            for task in bench.ledger.tasks():
+                if task.status != "done":
+                    bench.ledger.done(task, "ok", [])
+
+        bench.loop = RoutineLoop(bench.routines, bench.ledger, finish_all)
         return bench
 
     return make
