@@ -220,6 +220,7 @@ def test_a_failed_run_in_a_thread_is_pushed(make_daemon):
 
     [message] = wait_for(daemon.pushed)
     assert "report" in message.body
+    assert message.urgency == "high"
 
 
 def test_a_failed_run_with_no_thread_is_pushed(make_daemon):
@@ -234,6 +235,7 @@ def test_a_failed_run_with_no_thread_is_pushed(make_daemon):
 
     [message] = wait_for(daemon.pushed)
     assert "report" in message.body
+    assert message.urgency == "high"
 
 
 def test_a_task_an_agent_blocked_itself_is_not_pushed(make_daemon):
@@ -379,28 +381,6 @@ def test_an_agent_cannot_raise_a_pushs_urgency_through_what_it_posts(
     )
 
     assert urgencies(daemon) == ["normal"]
-
-
-def test_a_failed_run_of_an_urgent_task_is_pushed_high(make_daemon):
-    def crash(request):
-        raise RuntimeError("the worker crashes")
-
-    daemon = make_daemon(FakeLauncher(crash))
-    subscribe(daemon)
-    thread = daemon.store.create_thread("a topic", "assistant")
-    daemon.ledger.create(
-        NewTask(
-            name="report",
-            assignee="researcher",
-            requester="assistant",
-            thread_id=thread.id,
-            due=daemon.store.now(),
-        )
-    )
-
-    wait_for(daemon.pushed)
-
-    assert urgencies(daemon) == ["high"]
 
 
 def test_the_push_carries_only_the_items_gist(daemon, agent_cli):

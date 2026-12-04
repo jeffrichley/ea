@@ -263,7 +263,7 @@ class WorkerManager:
         )
         if task.thread_id is None and outcome != "blocked" and self._push:
             # No thread item to push for: a failure still reaches the principal.
-            self._push.heads_up("A run failed", gist, urgent=urgent, url="#/home")
+            self._push.heads_up("A run failed", gist, urgent=True, url="#/home")
         if task.thread_id is not None:
             kind = "cap_hit" if outcome.startswith("cap_") else "run_failed"
             if outcome == "blocked":

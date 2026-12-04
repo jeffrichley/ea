@@ -170,8 +170,8 @@ class PushService:
             # Someone is waiting on the answer, so a phone shouldn't hold it back.
             return PushMessage(ASK_TITLES[item.type], item.gist, url, "high")
         if item.type == "event" and body.get("kind") in FAILURE_KINDS:
-            urgency = "high" if body.get("urgent") else "normal"
-            return PushMessage("A run failed", item.gist, url, urgency)
+            # Work stopped until someone looks, so a phone shouldn't hold it back.
+            return PushMessage("A run failed", item.gist, url, "high")
         if item.type != "message" or item.author in (PRINCIPAL, "daemon"):
             return None
         if "opened_by" in body:
