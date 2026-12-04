@@ -24,6 +24,7 @@ import sqlalchemy as sa
 from sqlalchemy.engine import Connection, Row
 
 from ea.api_common import refuse
+from ea.signals import Signals
 from ea.store import (
     GIST_MAX,
     Store,
@@ -97,6 +98,7 @@ class Task:
     created_at: str
     updated_at: str
     blocked_by: tuple[str, ...] = ()
+    signal_depth: int = 0
 
 
 @dataclass(frozen=True)
@@ -155,6 +157,7 @@ class NewTask:
     max_seconds: float | None = None
     model: str | None = None
     routine_id: str | None = None
+    signal_depth: int = 0
 
 
 @dataclass(frozen=True)
@@ -180,12 +183,17 @@ class Ledger:
     """Tasks, their blocked-by edges, runs and notices, over the daemon's store."""
 
     def __init__(
-        self, store: Store, on_change: Callable[[Task], None] | None = None
+        self,
+        store: Store,
+        on_change: Callable[[Task], None] | None = None,
+        signals: Signals | None = None,
     ) -> None:
         """Keep tasks in `store`, stamping times from its clock.
 
-        `on_change` hears every task after it changes.
+        `on_change` hears every task after it changes. Tasks created, assigned, done
+        or blocked are recorded as signals (`signals`, else one over `store`).
         """
+        self.signals = signals or Signals(store)
         self._store = store
         self._engine = store.engine
         self._on_change = on_change
@@ -330,6 +338,7 @@ class Ledger:
                     max_seconds=new.max_seconds,
                     model=new.model,
                     routine_id=new.routine_id,
+                    signal_depth=new.signal_depth,
                     created_at=now,
                     updated_at=now,
                 )
@@ -340,7 +349,9 @@ class Ledger:
                         task_id=task_id, blocker_id=blocker
                     )
                 )
-        return self.require(task_id)
+        task = self.require(task_id)
+        self.signals.task("task.created", task)
+        return task
 
     @staticmethod
     def _check_new(new: NewTask, name: str) -> None:
@@ -484,7 +495,9 @@ class Ledger:
                 "block without --on, or create the task it should wait for",
             )
         self.add_blocker(task.id, on.id)
-        return self._update(task.id, status=OPEN, block_reason=reason)
+        waiting = self._update(task.id, status=OPEN, block_reason=reason)
+        self.signals.task("task.blocked", waiting)
+        return waiting
 
     def assign(self, task: Task, assignee: str, due: datetime | None) -> Task:
         """Hand the task to another assignee; it is open again, so it may start."""
@@ -512,7 +525,9 @@ class Ledger:
         }
         if due is not None:
             values["due"] = due.isoformat()
-        return self._update(task.id, **values)
+        moved = self._update(task.id, **values)
+        self.signals.task("task.assigned", moved)
+        return moved
 
     def cancel(self, task: Task) -> Task:
         """Close the task without a result."""
@@ -529,6 +544,10 @@ class Ledger:
         task = self.require(task_id)
         if self._on_change is not None:
             self._on_change(task)
+        if task.status == DONE and values.get("status") == DONE:
+            self.signals.task("task.done", task)
+        elif task.status == BLOCKED and values.get("status") == BLOCKED:
+            self.signals.task("task.blocked", task)
         return task
 
     def fail(self, task_id: str, reason: str) -> Task:

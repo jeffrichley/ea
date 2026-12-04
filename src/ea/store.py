@@ -81,6 +81,8 @@ tasks_table = sa.Table(
     sa.Column("max_seconds", sa.Float),
     sa.Column("model", sa.String),
     sa.Column("routine_id", sa.ForeignKey("routines.id", ondelete="SET NULL")),
+    # How deep a signal chain the task's routine run sits in; 0 for any other task.
+    sa.Column("signal_depth", sa.Integer, nullable=False, server_default="0"),
     sa.Column("created_at", sa.String, nullable=False),
     sa.Column("updated_at", sa.String, nullable=False),
 )
@@ -188,6 +190,37 @@ routines_table = sa.Table(
     sa.Column("last_fired_at", sa.String),
     sa.Column("created_at", sa.String, nullable=False),
     sa.Column("updated_at", sa.String, nullable=False),
+)
+
+signals_table = sa.Table(
+    "signals",
+    metadata,
+    sa.Column("seq", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("id", sa.String, nullable=False, unique=True),
+    # "task.done", "item.message", ...; the Integrations spec adds "mail.received" etc.
+    sa.Column("type", sa.String, nullable=False, index=True),
+    sa.Column("subject", sa.JSON, nullable=False),
+    sa.Column("gist", sa.String, nullable=False),
+    # The routine whose run caused the signal, if one did: it never fires on it.
+    sa.Column("cause_routine_id", sa.String),
+    sa.Column("depth", sa.Integer, nullable=False),
+    sa.Column("created_at", sa.String, nullable=False, index=True),
+)
+
+# A signal waiting for a routine to gather it into a run.
+signal_inbox_table = sa.Table(
+    "signal_inbox",
+    metadata,
+    sa.Column(
+        "routine_id",
+        sa.ForeignKey("routines.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    sa.Column(
+        "signal_seq",
+        sa.ForeignKey("signals.seq", ondelete="CASCADE"),
+        primary_key=True,
+    ),
 )
 
 Clock = Callable[[], datetime]
