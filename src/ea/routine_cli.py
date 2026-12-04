@@ -84,6 +84,16 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
     timeout: float | None = typer.Option(
         None, "--timeout", help="Seconds a --command may run; default 60."
     ),
+    max_turns: int | None = typer.Option(
+        None,
+        "--max-turns",
+        help="With --prompt or --playbook: cap each run's turns (default 100).",
+    ),
+    max_seconds: float | None = typer.Option(
+        None,
+        "--max-seconds",
+        help="With --prompt or --playbook: cap each run's time (default 900, 15 minutes).",
+    ),
     remind: str | None = typer.Option(
         None,
         "--remind",
@@ -146,6 +156,8 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
         "remind": remind,
         "command": command,
         "timeout": timeout,
+        "max_turns": max_turns,
+        "max_seconds": max_seconds,
         "name": name,
         "output": output,
         "catchup": catchup,

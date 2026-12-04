@@ -88,6 +88,8 @@ class NewRoutineBody(BaseModel):
     remind: str | None = None
     command: str | None = None
     timeout: float | None = None
+    max_turns: int | None = None
+    max_seconds: float | None = None
     name: str | None = None
     output: str | None = None
     catchup: str | None = None
@@ -132,6 +134,16 @@ def _job(body: NewRoutineBody) -> Job:
             "pass one of `--prompt <what to do>` (or `--playbook <path>`), "
             "`--remind <title>` or `--command <script>`",
         )
+    caps = {"max-turns": body.max_turns, "max-seconds": body.max_seconds}
+    for flag, value in caps.items():
+        if value is not None and value <= 0:
+            raise refuse(422, f"--{flag} must be above zero")
+    if any(v is not None for v in caps.values()) and not (body.prompt or body.playbook):
+        raise refuse(
+            422,
+            "`--max-turns` and `--max-seconds` cap a worker's run: "
+            "use them with `--prompt` or `--playbook`",
+        )
     if body.command is not None:
         if body.timeout is None:
             return CommandJob(script=body.command)
@@ -140,7 +152,12 @@ def _job(body: NewRoutineBody) -> Job:
         return CommandJob(script=body.command, timeout=body.timeout)
     if body.remind is not None:
         return RemindJob(title=body.remind)
-    return RunJob(prompt=body.prompt, playbook=body.playbook)
+    return RunJob(
+        prompt=body.prompt,
+        playbook=body.playbook,
+        max_turns=body.max_turns,
+        max_seconds=body.max_seconds,
+    )
 
 
 def _silence(body: NewRoutineBody) -> SilenceTrigger:

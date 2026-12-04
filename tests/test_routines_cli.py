@@ -49,6 +49,35 @@ def test_add_makes_a_routine_owned_by_the_calling_agent_in_its_thread(assistant)
     assert routine["next_fire_at"] == "2030-01-02T09:00:00+00:00"
 
 
+def test_a_run_routines_caps_are_set_per_routine_and_reach_its_task(
+    make_daemon, agent_cli
+):
+    clock = ManualClock()
+    daemon = make_daemon(FakeLauncher(lambda r: [TextDelta("x")]), clock=clock)
+    thread = daemon.store.create_thread("a topic", "assistant")
+    ea = agent_cli(daemon, daemon.tokens.issue("assistant", thread.id))
+    routine = add(
+        ea, "--at", "2026-01-01T01:00Z", "--prompt", "x",
+        "--max-turns", "7", "--max-seconds", "120",
+    )  # fmt: skip
+
+    assert (routine["job"]["max_turns"], routine["job"]["max_seconds"]) == (7, 120)
+    clock.advance(3600)
+    daemon.app.state.routine_loop.wake()
+    [task] = wait_for(daemon.ledger.tasks)
+    assert (task.max_turns, task.max_seconds) == (7, 120)
+
+
+def test_caps_that_are_not_above_zero_or_do_not_fit_the_job_are_refused(assistant):
+    base = ("routine", "add", "--at", "2030-01-02T09:00Z")
+
+    zero = assistant(*base, "--prompt", "x", "--max-turns", "0")
+    remind = assistant(*base, "--remind", "x", "--max-seconds", "60")
+
+    assert zero.exit_code == exitcodes.USAGE
+    assert remind.exit_code == exitcodes.USAGE
+
+
 def test_list_shows_routines_and_show_one_by_id(assistant):
     first = add(assistant, "--at", "2030-01-02T09:00Z", "--prompt", "one")
     add(assistant, "--at", "2030-01-03T09:00Z", "--prompt", "two")

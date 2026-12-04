@@ -1066,6 +1066,10 @@ export interface components {
             filter: string[];
             /** Hours */
             hours?: string | null;
+            /** Max Seconds */
+            max_seconds?: number | null;
+            /** Max Turns */
+            max_turns?: number | null;
             /** Name */
             name?: string | null;
             /** On */
