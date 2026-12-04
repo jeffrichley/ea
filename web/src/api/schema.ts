@@ -958,6 +958,8 @@ export interface components {
             playbook?: string | null;
             /** Prompt */
             prompt?: string | null;
+            /** Remind */
+            remind?: string | null;
             /** Tz */
             tz?: string | null;
         };

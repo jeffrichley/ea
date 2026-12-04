@@ -48,15 +48,20 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
         "--prompt",
         help="A one-shot's inline instructions, at most 500 characters.",
     ),
+    remind: str | None = typer.Option(
+        None,
+        "--remind",
+        help="Instead of --prompt: a task with this title for the principal, and a push.",
+    ),
     name: str | None = typer.Option(
         None, "--name", help="Default: the prompt's start."
     ),
     as_json: bool = JSON,
 ) -> None:
-    """Add a routine for you: when it fires, a worker session does the playbook or prompt.
+    """Add a routine for you: a worker session does the playbook or prompt, or a reminder fires.
 
     A repeating routine (--every, --cron) follows a playbook in your home; a one-shot
-    (--at) may carry an inline prompt instead.
+    (--at) may carry an inline prompt or be a reminder (--remind) instead.
     """
     body: dict[str, object] = {
         "at": at,
@@ -66,6 +71,7 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
         "hours": hours,
         "playbook": playbook,
         "prompt": prompt,
+        "remind": remind,
         "name": name,
     }
     routine = call("POST", "/agent/routines", body=body)

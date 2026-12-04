@@ -19,10 +19,12 @@ from ea.routines import (
     CronTrigger,
     EveryTrigger,
     NewRoutine,
+    RemindJob,
     Routine,
     Routines,
     RunJob,
     Trigger,
+    is_repeating,
     parse_hours,
     parse_interval,
 )
@@ -60,6 +62,7 @@ class NewRoutineBody(BaseModel):
     hours: str | None = None
     prompt: str | None = None
     playbook: str | None = None
+    remind: str | None = None
     name: str | None = None
 
 
@@ -117,11 +120,21 @@ def routine_router(
     @router.post("", response_model=RoutineOut, status_code=201)
     async def add(body: NewRoutineBody, session: acting) -> RoutineOut:
         trigger = _trigger(body)
+        if body.remind is not None:
+            if body.prompt is not None or body.playbook is not None:
+                raise refuse(
+                    422, "give `--remind` or `--prompt`/`--playbook`, not both"
+                )
+            if is_repeating(trigger):
+                raise refuse(422, "a reminder is a one-shot: use `--at`")
+            job: RunJob | RemindJob = RemindJob(title=body.remind)
+        else:
+            job = RunJob(prompt=body.prompt, playbook=body.playbook)
         routine = routines.create(
             NewRoutine(
                 owner=session.agent,
                 trigger=trigger,
-                job=RunJob(prompt=body.prompt, playbook=body.playbook),
+                job=job,
                 thread_id=session.thread_id,
                 name=body.name,
                 active_hours=parse_hours(body.hours, body.tz) if body.hours else None,

@@ -708,6 +708,17 @@
             ],
             "title": "Prompt"
           },
+          "remind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remind"
+          },
           "tz": {
             "anyOf": [
               {
