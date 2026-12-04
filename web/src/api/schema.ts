@@ -941,15 +941,19 @@ export interface components {
         };
         /**
          * NewRoutineBody
-         * @description What `ea routine add` sends: a one-shot with an inline prompt.
+         * @description What `ea routine add` sends: a one-shot, with an inline prompt or a command.
          */
         NewRoutineBody: {
             /** At */
             at: string;
+            /** Command */
+            command?: string | null;
             /** Name */
             name?: string | null;
             /** Prompt */
-            prompt: string;
+            prompt?: string | null;
+            /** Timeout */
+            timeout?: number | null;
         };
         /**
          * NewSubscription

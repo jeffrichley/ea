@@ -20,6 +20,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Literal
 
 import sqlalchemy as sa
@@ -28,6 +29,7 @@ from sqlalchemy.engine import Row
 
 from ea.api_common import refuse
 from ea.ledger import Ledger, NewTask
+from ea.scripts import DEFAULT_TIMEOUT_SECONDS, OK, run_script, script_in_home
 from ea.store import Store, make_gist, routines_table
 
 ACTIVE = "active"
@@ -68,13 +70,22 @@ TRIGGERS: dict[str, type[AtTrigger]] = {"at": AtTrigger}
 # --- jobs ----------------------------------------------------------------------
 
 
+def _inline(work: Callable[[], None]) -> None:
+    work()
+
+
 @dataclass(frozen=True)
 class FireContext:
-    """What a job may touch when it fires: the ledger, the clock, a nudge to workers."""
+    """What a job may touch when it fires: the ledger, the clock, a nudge to workers.
+
+    `background` runs slow work (a script) off the loop; `agents_root` holds the homes.
+    """
 
     ledger: Ledger
     now: datetime
     kick: Callable[[], None]
+    agents_root: Path | None = None
+    background: Callable[[Callable[[], None]], None] = _inline
 
 
 class RunJob(BaseModel):
@@ -102,8 +113,40 @@ class RunJob(BaseModel):
         ctx.kick()
 
 
-Job = RunJob
-JOBS: dict[str, type[RunJob]] = {"run": RunJob}
+class CommandJob(BaseModel):
+    """Runs a script from the owner's home with no model; a failure reaches the principal."""
+
+    type: Literal["command"] = "command"
+    script: str
+    timeout: float = DEFAULT_TIMEOUT_SECONDS
+
+    def fire(self, routine: "Routine", ctx: FireContext) -> None:
+        """Run the script off the loop, then record the run and card a failure."""
+        ctx.background(lambda: self._run(routine, ctx))
+
+    def _run(self, routine: "Routine", ctx: FireContext) -> None:
+        assert ctx.agents_root is not None  # the daemon wires it with the loop
+        started = ctx.now
+        result = run_script(
+            ctx.agents_root / routine.owner, routine.owner, self.script, self.timeout
+        )
+        run = ctx.ledger.record_command_run(
+            routine.owner, started, result.outcome, result.gist
+        )
+        if result.outcome != OK:
+            ctx.ledger.add_notice(
+                routine.owner,
+                make_gist(f"Routine {routine.name} failed: {result.gist}"),
+                urgent=False,
+                run_id=run.id,
+            )
+
+
+Job = RunJob | CommandJob
+JOBS: dict[str, type[RunJob] | type[CommandJob]] = {
+    "run": RunJob,
+    "command": CommandJob,
+}
 
 
 # --- outputs -------------------------------------------------------------------
@@ -181,9 +224,10 @@ class NewRoutine:
 class Routines:
     """Routines over the daemon's store; time comes from the store's clock."""
 
-    def __init__(self, store: Store) -> None:
-        """Keep routines in `store`."""
+    def __init__(self, store: Store, agents_root: Path) -> None:
+        """Keep routines in `store`; `agents_root` holds the agents' homes."""
         self._store = store
+        self.agents_root = agents_root
         self._engine = store.engine
 
     def now(self) -> datetime:
@@ -194,11 +238,13 @@ class Routines:
         """Add a routine, or refuse one that breaks the rules."""
         if isinstance(new.job, RunJob):
             self._check_prompt(new.job.prompt)
+        else:
+            script_in_home(self.agents_root / new.owner, new.job.script)
         now = self._store.now()
         first = new.trigger.first_fire(now)
         routine_id = uuid.uuid4().hex
         name = (new.name or "").strip() or make_gist(
-            new.job.prompt if isinstance(new.job, RunJob) else new.job.type
+            new.job.prompt if isinstance(new.job, RunJob) else new.job.script
         )[:NAME_MAX]
         stamp = _iso(now)
         with self._engine.begin() as conn:

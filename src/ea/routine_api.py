@@ -14,7 +14,15 @@ from pydantic import BaseModel
 from ea.api_common import refuse
 from ea.ledger import ASSISTANT
 from ea.routine_loop import RoutineLoop
-from ea.routines import AtTrigger, NewRoutine, Routine, Routines, RunJob
+from ea.routines import (
+    AtTrigger,
+    CommandJob,
+    Job,
+    NewRoutine,
+    Routine,
+    Routines,
+    RunJob,
+)
 from ea.task_api import parse_time
 from ea.tokens import AgentSession
 
@@ -39,11 +47,30 @@ class RoutineOut(BaseModel):
 
 
 class NewRoutineBody(BaseModel):
-    """What `ea routine add` sends: a one-shot with an inline prompt."""
+    """What `ea routine add` sends: a one-shot, with an inline prompt or a command."""
 
     at: str
-    prompt: str
+    prompt: str | None = None
+    command: str | None = None
+    timeout: float | None = None
     name: str | None = None
+
+
+def _job(body: NewRoutineBody) -> Job:
+    if (body.prompt is None) == (body.command is None):
+        raise refuse(
+            422,
+            "a routine does one thing: pass `--prompt <what to do>` "
+            "or `--command <script>`, not both",
+        )
+    if body.command is not None:
+        if body.timeout is None:
+            return CommandJob(script=body.command)
+        if body.timeout <= 0:
+            raise refuse(422, "--timeout must be above zero")
+        return CommandJob(script=body.command, timeout=body.timeout)
+    assert body.prompt is not None  # one of the two is set
+    return RunJob(prompt=body.prompt)
 
 
 def routine_out(routine: Routine) -> RoutineOut:
@@ -83,7 +110,7 @@ def routine_router(
             NewRoutine(
                 owner=session.agent,
                 trigger=AtTrigger(at=when),
-                job=RunJob(prompt=body.prompt),
+                job=_job(body),
                 thread_id=session.thread_id,
                 name=body.name,
             )
