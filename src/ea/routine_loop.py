@@ -17,7 +17,8 @@ import logging
 from collections.abc import Callable
 
 from ea.ledger import Ledger
-from ea.routines import FireContext, Routines
+from ea.push import PushService
+from ea.routines import FireContext, Routine, Routines
 
 log = logging.getLogger(__name__)
 
@@ -33,12 +34,14 @@ class RoutineLoop:
         ledger: Ledger,
         kick: Callable[[], None],
         max_sleep: float = MAX_SLEEP_SECONDS,
+        push: PushService | None = None,
     ) -> None:
         """Fire `routines`' jobs against `ledger`; `kick` nudges the worker manager."""
         self._routines = routines
         self._ledger = ledger
         self._kick = kick
         self._max_sleep = max_sleep
+        self._push = push
         self._wake = asyncio.Event()
         self._running: asyncio.AbstractEventLoop | None = None
 
@@ -56,21 +59,44 @@ class RoutineLoop:
         """Fire every routine whose time has come; return how many fired."""
         fired = 0
         for routine in self._routines.due():
+            # A job that must not lose a fire runs first and claims after, so a crash
+            # in between repeats it (the job skips a fire it already made).
+            after = getattr(routine.job, "claim_after_fire", False)
+            ran = self._fire(routine, "its time came") if after else False
             if not self._routines.claim_fire(routine):
                 continue
-            fired += 1
-            ctx = FireContext(
-                self._ledger,
-                self._routines.now(),
-                self._kick,
-                self._routines.thread_exists,
-            )
-            try:
-                routine.job.fire(routine, ctx)
-            except Exception:
-                # One broken routine must not stop the loop; failure routing is #97.
-                log.exception("routine %s failed to fire", routine.id)
+            if not after:
+                ran = self._fire(routine, "its time came")
+            fired += ran
         return fired
+
+    def run_now(self, routine: Routine) -> bool:
+        """Fire the routine now, leaving its next scheduled fire where it is.
+
+        False if it was skipped because its last run is still going.
+        """
+        return self._fire(routine, "run by hand")
+
+    def _fire(self, routine: Routine, why: str) -> bool:
+        """Run the job unless a worker run of the routine is going: then log a skip."""
+        if routine.job.type == "run" and self._ledger.routine_going(routine.id):
+            self._routines.log_skip(
+                routine, f"skipped, the previous run was still going ({why})"
+            )
+            return False
+        ctx = FireContext(
+            self._ledger,
+            self._routines.now(),
+            self._kick,
+            self._push,
+            self._routines.thread_exists,
+        )
+        try:
+            routine.job.fire(routine, ctx)
+        except Exception:
+            # One broken routine must not stop the loop; failure routing is #97.
+            log.exception("routine %s failed to fire", routine.id)
+        return True
 
     def sleep_for(self) -> float:
         """Seconds to wait before the earliest next fire, at most the cap."""

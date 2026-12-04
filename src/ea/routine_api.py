@@ -18,6 +18,7 @@ from ea.routines import (
     AtTrigger,
     NewRoutine,
     NoOutput,
+    RemindJob,
     Routine,
     Routines,
     RunJob,
@@ -45,13 +46,15 @@ class RoutineOut(BaseModel):
     last_fired_at: str | None
     created_at: str
     updated_at: str
+    skips: list[dict[str, str]]
 
 
 class NewRoutineBody(BaseModel):
-    """What `ea routine add` sends: a one-shot with an inline prompt."""
+    """What `ea routine add` sends: a one-shot, with an inline prompt or a reminder."""
 
     at: str
-    prompt: str
+    prompt: str | None = None
+    remind: str | None = None
     name: str | None = None
     output: str | None = None
 
@@ -102,10 +105,11 @@ def routine_out(routine: Routine) -> RoutineOut:
         last_fired_at=routine.last_fired_at,
         created_at=routine.created_at,
         updated_at=routine.updated_at,
+        skips=routine.skips,
     )
 
 
-def routine_router(
+def routine_router(  # noqa: C901 - one nested route per verb
     routines: Routines,
     loop: RoutineLoop,
     ledger: Ledger,
@@ -125,11 +129,20 @@ def routine_router(
             output = ThreadOutput(thread_id=session.thread_id)  # where it was set up
         else:
             output = NoOutput()
+        if (body.prompt is None) == (body.remind is None):
+            raise refuse(
+                422, "pass one of `--prompt <what to do>` or `--remind <title>`"
+            )
+        job = (
+            RemindJob(title=body.remind)
+            if body.remind is not None
+            else RunJob(prompt=body.prompt or "")
+        )
         routine = routines.create(
             NewRoutine(
                 owner=session.agent,
                 trigger=AtTrigger(at=when),
-                job=RunJob(prompt=body.prompt),
+                job=job,
                 thread_id=session.thread_id,
                 name=body.name,
                 output=output,
@@ -152,15 +165,43 @@ def routine_router(
         runs = [run_out(r) for r in ledger.routine_runs(routine.id)]
         return RoutineDetail(**routine_out(routine).model_dump(), runs=runs)
 
-    @router.delete("/{ref}", response_model=RoutineOut)
-    async def remove(ref: str, session: acting) -> RoutineOut:
+    def controlled(ref: str, session: AgentSession, verb: str) -> Routine:
         routine = routines.resolve(ref)
         if session.agent not in (routine.owner, ASSISTANT):
             raise refuse(
                 403,
                 f"{routine.name} is {routine.owner}'s: "
-                f"ask them, or ask the {ASSISTANT} to run `ea routine rm {routine.id}`",
+                f"ask them, or ask the {ASSISTANT} to run "
+                f"`ea routine {verb} {routine.id}`",
             )
+        return routine
+
+    @router.post("/{ref}/pause", response_model=RoutineOut)
+    async def pause(ref: str, session: acting) -> RoutineOut:
+        routine = routines.pause(controlled(ref, session, "pause"), by=session.agent)
+        loop.wake()
+        return routine_out(routine)
+
+    @router.post("/{ref}/resume", response_model=RoutineOut)
+    async def resume(ref: str, session: acting) -> RoutineOut:
+        routine = routines.resume(controlled(ref, session, "resume"))
+        loop.wake()
+        return routine_out(routine)
+
+    @router.post("/{ref}/run", response_model=RoutineOut)
+    async def run(ref: str, session: acting) -> RoutineOut:
+        routine = controlled(ref, session, "run")
+        if not loop.run_now(routine):
+            raise refuse(
+                409,
+                f"{routine.name} is still running: skipped, "
+                f"`ea routine show {routine.id}` lists it",
+            )
+        return routine_out(routines.require(routine.id))
+
+    @router.delete("/{ref}", response_model=RoutineOut)
+    async def remove(ref: str, session: acting) -> RoutineOut:
+        routine = controlled(ref, session, "rm")
         routines.remove(routine)
         loop.wake()
         return routine_out(routine)

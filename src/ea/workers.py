@@ -134,7 +134,12 @@ class WorkerManager:
             run_id, RunEnd("lost", error_gist="the run never reported back")
         ):
             return
-        if task_id is not None:
+        if task_id is None:
+            return
+        if self._ledger.require(task_id).routine_id is not None:
+            # A routine's run is never sent again: the next fire starts a fresh one.
+            self._ledger.fail(task_id, "the run never reported back")
+        else:
             self._ledger.reopen_after_lost_run(task_id)
 
     def end_session(self, token: str) -> None:
@@ -229,7 +234,7 @@ class WorkerManager:
     ) -> None:
         reason = FAILURES.get(outcome)
         detail = error or (f"the run {reason}" if reason else None)
-        self._ledger.end_run(
+        fenced = self._ledger.end_run(
             run_id,
             RunEnd(
                 outcome,
@@ -243,6 +248,8 @@ class WorkerManager:
                 model=result.model if result else None,
             ),
         )
+        if not fenced:
+            return  # the run was already ended (written off as lost): it is fenced
         if outcome == "limited":
             # Not a failure: the task is sent again once the limit resets.
             self._ledger.reopen_after_lost_run(task.id)

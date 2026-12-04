@@ -22,10 +22,15 @@ def _line(routine: dict[str, Any]) -> str:
 
 
 @routine_app.command("add")
-def add(
+def add(  # noqa: PLR0913, PLR0917 - one typer option per flag
     at: str = typer.Option(..., "--at", help="When it fires, like 2026-12-05T09:00Z."),
-    prompt: str = typer.Option(
-        ..., "--prompt", help="What the worker session does, at most 500 characters."
+    prompt: str | None = typer.Option(
+        None, "--prompt", help="What the worker session does, at most 500 characters."
+    ),
+    remind: str | None = typer.Option(
+        None,
+        "--remind",
+        help="Instead of --prompt: a task with this title for the principal, and a push.",
     ),
     name: str | None = typer.Option(
         None, "--name", help="Default: the prompt's start."
@@ -39,11 +44,17 @@ def add(
     ),
     as_json: bool = JSON,
 ) -> None:
-    """Add a one-shot routine for you: at that time a worker session does the prompt."""
+    """Add a one-shot routine for you: a worker session does the prompt, or a reminder fires."""
     routine = call(
         "POST",
         "/agent/routines",
-        body={"at": at, "prompt": prompt, "name": name, "output": output},
+        body={
+            "at": at,
+            "prompt": prompt,
+            "remind": remind,
+            "name": name,
+            "output": output,
+        },
     )
     typer.echo(json.dumps(routine) if as_json else routine["id"])
 
@@ -83,6 +94,8 @@ def show(
             f"run {run['started_at']} {run['outcome']} "
             f"delivery: {run['delivery'] or '-'}{note}"
         )
+    for skip in found["skips"]:
+        typer.echo(f"{skip['at']} {skip['reason']}")
 
 
 @routine_app.command("rm")
@@ -90,3 +103,24 @@ def rm(routine: str = typer.Argument(..., help="Id or name.")) -> None:
     """Remove a routine; tasks it already made stay."""
     removed = call("DELETE", f"/agent/routines/{routine}")
     typer.echo(f"removed {removed['id']}")
+
+
+@routine_app.command("pause")
+def pause(routine: str = typer.Argument(..., help="Id or name.")) -> None:
+    """Hold a routine: it never fires until resumed. Show says who paused it."""
+    held = call("POST", f"/agent/routines/{routine}/pause")
+    typer.echo(f"paused {held['id']}")
+
+
+@routine_app.command("resume")
+def resume(routine: str = typer.Argument(..., help="Id or name.")) -> None:
+    """Let a paused routine fire again."""
+    freed = call("POST", f"/agent/routines/{routine}/resume")
+    typer.echo(f"resumed {freed['id']}")
+
+
+@routine_app.command("run")
+def run(routine: str = typer.Argument(..., help="Id or name.")) -> None:
+    """Fire a routine now; its next scheduled fire stays. Skipped if it is running."""
+    fired = call("POST", f"/agent/routines/{routine}/run")
+    typer.echo(f"ran {fired['id']}")
