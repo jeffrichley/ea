@@ -121,11 +121,11 @@ The install's one list of tasks, handed between agents and between the principal
 _Avoid_: Queue, inbox, to-do list
 
 **Task**:
-One entry on the **Ledger**: it has a name, a kind, an assignee (an agent or the principal), a requester, blocked-by edges to other tasks, and, once closed, a result **Gist**. A task closes as done or cancelled and never reopens: a redo is a new task. A task for an agent starts that agent's **Worker session** once nothing blocks it.
+One entry on the **Ledger**: it has a name, a kind, an assignee (an agent or the principal), a requester, blocked-by edges to other tasks, and, once closed, a result **Gist**. A task closes as done or cancelled and never reopens: a redo is a new task. A task for an agent starts that agent's **Worker session** once nothing blocks it. The principal closes a task assigned to them with Done, from Home or the Ledger, and may add a note: the requester gets a **Notice** saying it is done, with the note, and the result gist is the note.
 _Avoid_: Job, ticket, to-do
 
 **Notice**:
-What the daemon tells an agent, to reach it at its next turn without waking it (a run failed, a task was blocked). A notice tied to a thread is injected, once, at that thread's holder's next chat turn by the `notices` hook; one tied to no thread is kept for Home. Not an **Event**, which is an item in a thread; a failure produces both.
+What the daemon tells an agent, to reach it at its next turn without waking it (a run failed, a task was blocked, the principal closed a task the agent asked of them). A notice tied to a thread is injected, once, at that thread's holder's next chat turn by the `notices` hook; one tied to no thread is kept for Home. Not an **Event**, which is an item in a thread; a failure produces both.
 _Avoid_: Alert, notification
 
 **Gist**:
