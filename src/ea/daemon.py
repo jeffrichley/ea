@@ -44,6 +44,7 @@ from ea.push import FakePushSender, Presence, PushSender, PushService, WebPushSe
 from ea.push_api import push_router
 from ea.routine_api import routine_router
 from ea.routine_loop import RoutineLoop
+from ea.routine_output import Delivery
 from ea.routines import Routines
 from ea.sdk_launcher import SdkLauncher
 from ea.sessions import SessionManager, SessionSettings, item_data
@@ -344,11 +345,12 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         _observing(push, signals),
     )
     ledger = Ledger(store, _on_task_change(sessions), signals)
+    routines = Routines(store, agents_root)
+    delivery = Delivery(store, routines, ledger, sessions.append)
     workers = WorkerManager(
-        ledger, launcher, tokens, agents_root, sessions.append, limits, push
+        ledger, launcher, tokens, agents_root, sessions.append, limits, push, delivery
     )
     asks = AskService(store, ledger, sessions, workers, push)
-    routines = Routines(store)
     routine_loop = RoutineLoop(routines, ledger, workers.kick, push=push)
     signals.on_match = routine_loop.wake
     dispatching = _dispatching(workers, dispatch_every)
@@ -392,7 +394,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         answer_router(asks),
         brief_router(store, ledger, presence),
         push_router(store),
-        routine_router(routines, routine_loop, session_dependency(tokens)),
+        routine_router(routines, routine_loop, ledger, session_dependency(tokens)),
     ):
         app.include_router(router)
 

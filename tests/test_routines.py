@@ -12,7 +12,16 @@ from alembic import command
 from ea.launcher import FakeLauncher, TextDelta
 from ea.ledger import BLOCKED, redelivery_timeout
 from ea.routine_loop import RoutineLoop
-from ea.routines import ACTIVE, PAUSED, SPENT, AtTrigger, NewRoutine, Routines, RunJob
+from ea.routines import (
+    ACTIVE,
+    PAUSED,
+    SPENT,
+    AtTrigger,
+    NewRoutine,
+    Routines,
+    RunJob,
+    ThreadOutput,
+)
 from ea.store import Store, alembic_config, migrate
 from helpers import ManualClock, until
 
@@ -27,6 +36,7 @@ def add(bench, seconds, prompt="check the boiler", owner="researcher", **job):
             trigger=AtTrigger(at=bench.clock.at(seconds)),
             job=RunJob(prompt=prompt, **job),
             thread_id=thread.id,
+            output=ThreadOutput(thread_id=thread.id),
         )
     )
 
@@ -109,7 +119,11 @@ async def test_a_restart_picks_up_where_it_left_off(make_bench):
     bench.clock.advance(60)
     bench.loop.fire_due()
 
-    restarted = RoutineLoop(Routines(bench.store), bench.ledger, bench.workers.kick)
+    restarted = RoutineLoop(
+        Routines(bench.store, bench.routines.agents_root),
+        bench.ledger,
+        bench.workers.kick,
+    )
     assert restarted.fire_due() == 0  # the fired one is not fired again
     bench.clock.advance(7200)
     assert restarted.fire_due() == 1

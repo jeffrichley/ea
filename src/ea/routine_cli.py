@@ -28,7 +28,7 @@ def _line(routine: dict[str, Any]) -> str:
 
 
 @routine_app.command("add")
-def add(  # noqa: PLR0913, PLR0917 -- one option per trigger and job setting
+def add(  # noqa: PLR0913, PLR0917 -- one option per thing a routine is
     at: str | None = typer.Option(
         None, "--at", help="When it fires, like 2026-12-05T09:00Z."
     ),
@@ -42,6 +42,14 @@ def add(  # noqa: PLR0913, PLR0917 -- one option per trigger and job setting
     prompt: str | None = typer.Option(
         None, "--prompt", help="What the worker session does, at most 500 characters."
     ),
+    command: str | None = typer.Option(
+        None,
+        "--command",
+        help="Instead of --prompt: a script in your home to run with no model.",
+    ),
+    timeout: float | None = typer.Option(
+        None, "--timeout", help="Seconds a --command may run; default 60."
+    ),
     remind: str | None = typer.Option(
         None,
         "--remind",
@@ -50,9 +58,16 @@ def add(  # noqa: PLR0913, PLR0917 -- one option per trigger and job setting
     name: str | None = typer.Option(
         None, "--name", help="Default: the prompt's start."
     ),
+    output: str | None = typer.Option(
+        None,
+        "--output",
+        help="Where results go: 'thread <id>' (quote it, or thread:<id>), 'new' "
+        "(a thread per run with something to say) or 'none'. "
+        "Default: the thread you are in.",
+    ),
     as_json: bool = JSON,
 ) -> None:
-    """Add a routine for you: a worker session does the prompt, or a reminder fires.
+    """Add a routine for you: a worker session does the prompt, a reminder fires, or a script runs.
 
     Fires once at --at, or on each --on signal (never on signals your own runs cause).
     """
@@ -65,7 +80,10 @@ def add(  # noqa: PLR0913, PLR0917 -- one option per trigger and job setting
             "filter": filter_ or [],
             "prompt": prompt,
             "remind": remind,
+            "command": command,
+            "timeout": timeout,
             "name": name,
+            "output": output,
         },
     )
     typer.echo(json.dumps(routine) if as_json else routine["id"])
@@ -100,6 +118,12 @@ def show(
     for key in ("pause_reason", "last_fired_at"):
         if found[key]:
             typer.echo(f"{key}: {found[key]}")
+    for run in found["runs"]:
+        note = f" ({run['delivery_error']})" if run["delivery_error"] else ""
+        typer.echo(
+            f"run {run['started_at']} {run['outcome']} "
+            f"delivery: {run['delivery'] or '-'}{note}"
+        )
     for skip in found["skips"]:
         typer.echo(f"{skip['at']} {skip['reason']}")
 

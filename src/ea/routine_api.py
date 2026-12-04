@@ -12,17 +12,22 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from ea.api_common import refuse
-from ea.ledger import ASSISTANT
+from ea.ledger import ASSISTANT, Ledger, Run
 from ea.routine_loop import RoutineLoop
 from ea.routines import (
     AtTrigger,
+    CommandJob,
+    Job,
     NewRoutine,
+    NoOutput,
     OnSignal,
     RemindJob,
     Routine,
     Routines,
     RunJob,
+    ThreadOutput,
     Trigger,
+    parse_output,
 )
 from ea.signals import parse_filter
 from ea.task_api import parse_time
@@ -57,7 +62,58 @@ class NewRoutineBody(BaseModel):
     filter: list[str] = []
     prompt: str | None = None
     remind: str | None = None
+    command: str | None = None
+    timeout: float | None = None
     name: str | None = None
+    output: str | None = None
+
+
+class RoutineRunOut(BaseModel):
+    """One run of a routine: how it ended and whether its result was delivered."""
+
+    id: str
+    started_at: str
+    ended_at: str | None
+    outcome: str
+    delivery: str | None
+    delivery_error: str | None
+
+
+class RoutineDetail(RoutineOut):
+    """A routine with its runs, oldest first."""
+
+    runs: list[RoutineRunOut]
+
+
+def run_out(run: Run) -> RoutineRunOut:
+    """A run as `ea routine show` carries it."""
+    return RoutineRunOut(
+        id=run.id,
+        started_at=run.started_at,
+        ended_at=run.ended_at,
+        outcome=run.outcome,
+        delivery=run.delivery,
+        delivery_error=run.delivery_error,
+    )
+
+
+def _job(body: NewRoutineBody) -> Job:
+    given = [x for x in (body.prompt, body.remind, body.command) if x is not None]
+    if len(given) != 1:
+        raise refuse(
+            422,
+            "pass one of `--prompt <what to do>`, `--remind <title>` "
+            "or `--command <script>`",
+        )
+    if body.command is not None:
+        if body.timeout is None:
+            return CommandJob(script=body.command)
+        if body.timeout <= 0:
+            raise refuse(422, "--timeout must be above zero")
+        return CommandJob(script=body.command, timeout=body.timeout)
+    if body.remind is not None:
+        return RemindJob(title=body.remind)
+    return RunJob(prompt=body.prompt or "")
 
 
 def _trigger(body: NewRoutineBody) -> Trigger:
@@ -95,6 +151,7 @@ def routine_out(routine: Routine) -> RoutineOut:
 def routine_router(  # noqa: C901 - one nested route per verb
     routines: Routines,
     loop: RoutineLoop,
+    ledger: Ledger,
     current_session: Callable[..., AgentSession],
 ) -> APIRouter:
     """Routes for agents to manage routines, under `/agent/routines`."""
@@ -103,15 +160,13 @@ def routine_router(  # noqa: C901 - one nested route per verb
 
     @router.post("", response_model=RoutineOut, status_code=201)
     async def add(body: NewRoutineBody, session: acting) -> RoutineOut:
-        if (body.prompt is None) == (body.remind is None):
-            raise refuse(
-                422, "pass one of `--prompt <what to do>` or `--remind <title>`"
-            )
-        job = (
-            RemindJob(title=body.remind)
-            if body.remind is not None
-            else RunJob(prompt=body.prompt or "")
-        )
+        if body.output is not None:
+            output = parse_output(body.output)
+        elif session.thread_id is not None:
+            output = ThreadOutput(thread_id=session.thread_id)  # where it was set up
+        else:
+            output = NoOutput()
+        job = _job(body)
         routine = routines.create(
             NewRoutine(
                 owner=session.agent,
@@ -119,6 +174,7 @@ def routine_router(  # noqa: C901 - one nested route per verb
                 job=job,
                 thread_id=session.thread_id,
                 name=body.name,
+                output=output,
             )
         )
         loop.wake()
@@ -131,10 +187,12 @@ def routine_router(  # noqa: C901 - one nested route per verb
         return [routine_out(r) for r in routines.list_all(owner)]
 
     @router.get(
-        "/{ref}", response_model=RoutineOut, dependencies=[Depends(current_session)]
+        "/{ref}", response_model=RoutineDetail, dependencies=[Depends(current_session)]
     )
-    async def show(ref: str) -> RoutineOut:
-        return routine_out(routines.resolve(ref))
+    async def show(ref: str) -> RoutineDetail:
+        routine = routines.resolve(ref)
+        runs = [run_out(r) for r in ledger.routine_runs(routine.id)]
+        return RoutineDetail(**routine_out(routine).model_dump(), runs=runs)
 
     def controlled(ref: str, session: AgentSession, verb: str) -> Routine:
         routine = routines.resolve(ref)

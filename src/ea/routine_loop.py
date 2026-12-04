@@ -14,6 +14,7 @@ moves the clock and calls `fire_due`.
 import asyncio
 import contextlib
 import logging
+import threading
 from collections.abc import Callable
 from dataclasses import replace
 
@@ -47,6 +48,7 @@ class RoutineLoop:
         self._push = push
         self._wake = asyncio.Event()
         self._running: asyncio.AbstractEventLoop | None = None
+        self._threads: list[threading.Thread] = []
 
     def wake(self) -> None:
         """Look at the routines again now: one was added or removed.
@@ -57,6 +59,25 @@ class RoutineLoop:
             self._wake.set()
         else:
             self._running.call_soon_threadsafe(self._wake.set)
+
+    def _background(self, work: Callable[[], None]) -> None:
+        """Run slow work (a script) on its own thread, so the loop keeps firing."""
+
+        def guarded() -> None:
+            try:
+                work()
+            except Exception:
+                log.exception("a routine's background job failed")
+
+        thread = threading.Thread(target=guarded, daemon=True)
+        self._threads = [t for t in self._threads if t.is_alive()]
+        self._threads.append(thread)
+        thread.start()
+
+    def join(self, timeout: float | None = None) -> None:
+        """Wait for the background jobs started so far: for tests."""
+        for thread in list(self._threads):
+            thread.join(timeout)
 
     def fire_due(self) -> int:
         """Fire every routine whose time has come; return how many fired."""
@@ -94,7 +115,15 @@ class RoutineLoop:
             )
             signals.regather(routine.id)  # what it gathered waits for the next window
             return False
-        ctx = FireContext(self._ledger, self._routines.now(), self._kick, self._push)
+        ctx = FireContext(
+            self._ledger,
+            self._routines.now(),
+            self._kick,
+            self._push,
+            self._routines.agents_root,
+            self._background,
+            self._routines.thread_exists,
+        )
         if isinstance(routine.trigger, OnSignal):
             run_on = self._gathered(routine)
             if not run_on and why == "its time came":
