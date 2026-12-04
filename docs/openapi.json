@@ -629,7 +629,7 @@
         "type": "object"
       },
       "NewRoutineBody": {
-        "description": "What `ea routine add` sends: a trigger (`at`, or `on` with a `filter`), and a job.",
+        "description": "What `ea routine add` sends: one of `at`, `every`, `cron` or `on`, and what to do.",
         "properties": {
           "at": {
             "anyOf": [
@@ -653,6 +653,28 @@
             ],
             "title": "Command"
           },
+          "cron": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cron"
+          },
+          "every": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Every"
+          },
           "filter": {
             "default": [],
             "items": {
@@ -660,6 +682,17 @@
             },
             "title": "Filter",
             "type": "array"
+          },
+          "hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hours"
           },
           "name": {
             "anyOf": [
@@ -694,6 +727,17 @@
             ],
             "title": "Output"
           },
+          "playbook": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playbook"
+          },
           "prompt": {
             "anyOf": [
               {
@@ -726,6 +770,17 @@
               }
             ],
             "title": "Timeout"
+          },
+          "tz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tz"
           }
         },
         "title": "NewRoutineBody",
@@ -992,6 +1047,18 @@
       "RoutineDetail": {
         "description": "A routine with its runs, oldest first.",
         "properties": {
+          "active_hours": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Hours"
+          },
           "consecutive_failures": {
             "title": "Consecutive Failures",
             "type": "integer"
@@ -1105,6 +1172,7 @@
           "trigger",
           "job",
           "output",
+          "active_hours",
           "state",
           "pause_reason",
           "consecutive_failures",
@@ -1121,6 +1189,18 @@
       "RoutineOut": {
         "description": "A routine.",
         "properties": {
+          "active_hours": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Hours"
+          },
           "consecutive_failures": {
             "title": "Consecutive Failures",
             "type": "integer"
@@ -1227,6 +1307,7 @@
           "trigger",
           "job",
           "output",
+          "active_hours",
           "state",
           "pause_reason",
           "consecutive_failures",

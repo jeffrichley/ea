@@ -1011,30 +1011,40 @@ export interface components {
         };
         /**
          * NewRoutineBody
-         * @description What `ea routine add` sends: a trigger (`at`, or `on` with a `filter`), and a job.
+         * @description What `ea routine add` sends: one of `at`, `every`, `cron` or `on`, and what to do.
          */
         NewRoutineBody: {
             /** At */
             at?: string | null;
             /** Command */
             command?: string | null;
+            /** Cron */
+            cron?: string | null;
+            /** Every */
+            every?: string | null;
             /**
              * Filter
              * @default []
              */
             filter: string[];
+            /** Hours */
+            hours?: string | null;
             /** Name */
             name?: string | null;
             /** On */
             on?: string | null;
             /** Output */
             output?: string | null;
+            /** Playbook */
+            playbook?: string | null;
             /** Prompt */
             prompt?: string | null;
             /** Remind */
             remind?: string | null;
             /** Timeout */
             timeout?: number | null;
+            /** Tz */
+            tz?: string | null;
         };
         /**
          * NewSubscription
@@ -1146,6 +1156,10 @@ export interface components {
          * @description A routine with its runs, oldest first.
          */
         RoutineDetail: {
+            /** Active Hours */
+            active_hours: {
+                [key: string]: unknown;
+            } | null;
             /** Consecutive Failures */
             consecutive_failures: number;
             /** Created At */
@@ -1192,6 +1206,10 @@ export interface components {
          * @description A routine.
          */
         RoutineOut: {
+            /** Active Hours */
+            active_hours: {
+                [key: string]: unknown;
+            } | null;
             /** Consecutive Failures */
             consecutive_failures: number;
             /** Created At */

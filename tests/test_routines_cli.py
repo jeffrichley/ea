@@ -38,6 +38,7 @@ def test_add_makes_a_routine_owned_by_the_calling_agent_in_its_thread(assistant)
     assert routine["job"] == {
         "type": "run",
         "prompt": "call the plumber back",
+        "playbook": None,
         "max_turns": None,
         "max_seconds": None,
     }
@@ -223,6 +224,9 @@ def test_add_on_a_signal_makes_a_routine_that_waits_for_it(assistant):
         ["--on", "task.done", "--filter", "colour=red"],
         ["--on", "task.done", "--filter", "no-equals-sign"],
         ["--on", "task.done", "--at", "2030-01-02T09:00Z"],
+        ["--on", "task.done", "--every", "30m"],
+        ["--on", "task.done", "--hours", "09:00-17:00"],
+        ["--at", "2030-01-02T09:00Z", "--filter", "assignee=x"],
         [],
     ],
 )

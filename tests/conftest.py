@@ -354,6 +354,7 @@ def make_bench(tmp_path):
             limits,
             delivery=Delivery(store, routines, ledger, append),
         )
+        routines = Routines(store, tmp_path / "agents")
         loop = RoutineLoop(routines, ledger, workers.kick)
         return Bench(
             store,
