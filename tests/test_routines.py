@@ -11,17 +11,10 @@ from alembic import command
 
 from ea.launcher import FakeLauncher, TextDelta
 from ea.ledger import BLOCKED, redelivery_timeout
+from ea.routine_jobs import RunJob, ThreadOutput
 from ea.routine_loop import RoutineLoop
-from ea.routines import (
-    ACTIVE,
-    PAUSED,
-    SPENT,
-    AtTrigger,
-    NewRoutine,
-    Routines,
-    RunJob,
-    ThreadOutput,
-)
+from ea.routine_triggers import AtTrigger
+from ea.routines import ACTIVE, PAUSED, SPENT, NewRoutine, Routines
 from ea.store import Store, alembic_config, migrate
 from helpers import ManualClock, until
 

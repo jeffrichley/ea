@@ -7,7 +7,9 @@ import pytest
 from ea import exitcodes
 from ea.launcher import FakeLauncher, Hang, TextDelta
 from ea.ledger import NewTask
-from ea.routines import NewRoutine, OnSignal, RunJob
+from ea.routine_jobs import RunJob
+from ea.routine_triggers import OnSignal
+from ea.routines import NewRoutine
 from helpers import ManualClock, wait_for
 
 

@@ -11,7 +11,9 @@ from fastapi import HTTPException
 
 from ea.launcher import FakeLauncher, TextDelta
 from ea.ledger import NewTask
-from ea.routines import ACTIVE, NewRoutine, OnSignal, RunJob
+from ea.routine_jobs import RunJob
+from ea.routine_triggers import OnSignal
+from ea.routines import ACTIVE, NewRoutine
 from ea.signals import GATHER_SECONDS
 
 pytestmark = pytest.mark.anyio

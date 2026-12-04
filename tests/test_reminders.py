@@ -107,7 +107,9 @@ def test_a_reminder_starts_no_session_and_records_its_fire_as_a_reminder_run(
 def test_a_crash_between_claiming_the_fire_and_running_it_still_reminds_once(
     make_bench, monkeypatch
 ):
-    from ea.routines import AtTrigger, NewRoutine, RemindJob
+    from ea.routine_jobs import RemindJob
+    from ea.routine_triggers import AtTrigger
+    from ea.routines import NewRoutine
 
     bench = make_bench()
     bench.routines.create(

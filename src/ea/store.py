@@ -180,7 +180,7 @@ routines_table = sa.Table(
     sa.Column("name", sa.String, nullable=False),
     sa.Column("owner", sa.String, nullable=False, index=True),
     sa.Column("thread_id", sa.ForeignKey("threads.id")),
-    # trigger, job and output are JSON objects tagged by "type"; see ea.routines.
+    # trigger, job and output are JSON objects tagged by "type"; see ea.routine_triggers and ea.routine_jobs.
     sa.Column("trigger", sa.JSON, nullable=False),
     sa.Column("job", sa.JSON, nullable=False),
     sa.Column("output", sa.JSON, nullable=False),

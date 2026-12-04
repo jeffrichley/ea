@@ -18,7 +18,8 @@ from collections.abc import Callable
 from datetime import timedelta
 
 from ea.ledger import Ledger
-from ea.routines import Routine, Routines, is_repeating
+from ea.routine_triggers import is_repeating
+from ea.routines import Routine, Routines
 from ea.store import make_gist
 
 RETRY_DELAYS = (timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=15))

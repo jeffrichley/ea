@@ -7,7 +7,9 @@ import pytest
 
 from ea.launcher import FakeLauncher, RateLimit, Result, TextDelta
 from ea.limits import REJECTED
-from ea.routines import AtTrigger, CommandJob, EveryTrigger, NewRoutine, RunJob
+from ea.routine_jobs import CommandJob, RunJob
+from ea.routine_triggers import AtTrigger, EveryTrigger
+from ea.routines import NewRoutine
 
 pytestmark = pytest.mark.anyio
 

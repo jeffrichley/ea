@@ -10,8 +10,10 @@ from datetime import timedelta
 import pytest
 
 from ea import exitcodes
+from ea.routine_jobs import RunJob
 from ea.routine_loop import RoutineLoop
-from ea.routines import CatchUp, NewRoutine, RunJob, SilenceTrigger
+from ea.routine_triggers import CatchUp, SilenceTrigger
+from ea.routines import NewRoutine
 from helpers import ManualClock
 
 pytestmark = pytest.mark.anyio

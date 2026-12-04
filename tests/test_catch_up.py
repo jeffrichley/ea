@@ -9,16 +9,10 @@ import pytest
 from ea import exitcodes
 from ea.launcher import FakeLauncher, RateLimit, TextDelta
 from ea.push import FakePushSender, Presence, PushService
+from ea.routine_jobs import RemindJob, RunJob
 from ea.routine_loop import RoutineLoop
-from ea.routines import (
-    AtTrigger,
-    CatchUp,
-    CronTrigger,
-    EveryTrigger,
-    NewRoutine,
-    RemindJob,
-    RunJob,
-)
+from ea.routine_triggers import AtTrigger, CatchUp, CronTrigger, EveryTrigger
+from ea.routines import NewRoutine
 from ea.store import PushSubscription
 from ea.wake import WakeSummaries
 from helpers import ManualClock, wait_for

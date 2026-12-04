@@ -12,7 +12,9 @@ import sqlalchemy as sa
 
 from ea import exitcodes
 from ea.launcher import FakeLauncher
-from ea.routines import AtTrigger, CommandJob, NewRoutine, RemindJob, RunJob
+from ea.routine_jobs import CommandJob, RemindJob, RunJob
+from ea.routine_triggers import AtTrigger
+from ea.routines import NewRoutine
 from ea.store import routines_table
 from helpers import ManualClock, wait_for
 

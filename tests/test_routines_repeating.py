@@ -8,16 +8,16 @@ from fastapi import HTTPException
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
+from ea.routine_jobs import RunJob
 from ea.routine_loop import RoutineLoop
-from ea.routines import (
+from ea.routine_triggers import (
     ActiveHours,
     AtTrigger,
     CronTrigger,
     EveryTrigger,
-    NewRoutine,
-    RunJob,
     parse_interval,
 )
+from ea.routines import NewRoutine
 
 NEW_YORK = ZoneInfo("America/New_York")
 

@@ -1,10 +1,9 @@
 """Routines: saved instructions for one agent, fired by the daemon's own loop.
 
-A routine is a row in the daemon store. Its **trigger** says when it fires, its **job**
-says what it does, its **output** says where results go. Each of the three is a small
-pydantic model tagged by `type`, stored as JSON and looked up in a registry
-(`TRIGGERS`, `JOBS`, `OUTPUTS`), so a new type is one class and one registry entry; the
-table and the loop do not change.
+A routine is a row in the daemon store. Its **trigger** says when it fires
+(`ea.routine_triggers`), its **job** says what it does and its **output** says where
+results go (`ea.routine_jobs`). This module is the row: `Routine`, and `Routines`, which
+creates, finds and changes them.
 
 `next_fire_at` is kept in the row, so the loop only asks "which is earliest" and a
 restart loses nothing. Firing is claimed with one compare-and-set on `next_fire_at`
@@ -16,28 +15,47 @@ States: `active` (will fire at `next_fire_at`), `paused` (held, with a reason), 
 Every refusal is raised through `refuse`, one line naming the next command.
 """
 
-import re
 import uuid
-from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, time, timedelta
-from itertools import pairwise
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, ClassVar, Literal
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from typing import Any
 
 import sqlalchemy as sa
-from cronsim import CronSim, CronSimError
-from pydantic import BaseModel, Field
 from sqlalchemy.engine import Row
 
 from ea.api_common import refuse
-from ea.ledger import PRINCIPAL, Ledger, NewTask
-from ea.push import PushService
-from ea.scripts import DEFAULT_TIMEOUT_SECONDS, OK, run_script, script_in_home
-from ea.signals import Signal, require_filter
+from ea.routine_jobs import (
+    JOBS,
+    OUTPUTS,
+    CommandJob,
+    Job,
+    NoOutput,
+    Output,
+    RemindJob,
+    RunJob,
+    ThreadOutput,
+)
+from ea.routine_triggers import (
+    MIN_INTERVAL,
+    MISSED_AFTER,
+    MISSED_SCAN_LIMIT,
+    TRIGGERS,
+    ActiveHours,
+    CatchUp,
+    CronTrigger,
+    EveryTrigger,
+    Missed,
+    OnSignal,
+    SilenceTrigger,
+    Trigger,
+    is_repeating,
+    next_slot,
+)
+from ea.scripts import script_in_home
+from ea.signals import require_filter
 from ea.store import Store, make_gist, routines_table
-from ea.timeutil import iso, system_timezone
+from ea.timeutil import iso
 
 ACTIVE = "active"
 PAUSED = "paused"
@@ -46,531 +64,6 @@ SPENT = "spent"
 SKIPS_KEPT = 20
 PROMPT_MAX = 500
 NAME_MAX = 60
-
-
-# --- triggers ------------------------------------------------------------------
-
-
-class AtTrigger(BaseModel):
-    """Fires once, at a time."""
-
-    type: Literal["at"] = "at"
-    at: datetime
-
-    def first_fire(self, now: datetime) -> datetime | None:  # noqa: ARG002 - the shared shape
-        """When it fires first."""
-        return self.at
-
-    def next_fire(self, fired: datetime, now: datetime) -> datetime | None:  # noqa: ARG002 - the shared shape
-        """When it fires after the fire for `fired`: never, it is a one-shot."""
-        return None
-
-
-MIN_INTERVAL = timedelta(minutes=15)
-DEFAULT_CHECK_AT = "09:00"
-SLOT_SCAN_LIMIT = 2000  # slots looked at for one inside the active hours
-_INTERVAL = re.compile(r"(\d+)([smhd])")
-_UNITS = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days"}
-
-
-def parse_interval(text: str, flag: str = "--every") -> timedelta:
-    """An interval like `30m`, `2h` or `1d`; refuse anything else."""
-    match = _INTERVAL.fullmatch(text.strip())
-    if match is None:
-        raise refuse(422, f"an interval looks like `30m`, `2h` or `1d`: fix `{flag}`")
-    return timedelta(**{_UNITS[match.group(2)]: int(match.group(1))})
-
-
-def _zone(tz: str | None) -> ZoneInfo:
-    if tz is None:
-        return system_timezone()
-    try:
-        return ZoneInfo(tz)
-    except (ZoneInfoNotFoundError, ValueError):
-        raise refuse(
-            422, f"no timezone {tz}: pass a name like `--tz Europe/London`"
-        ) from None
-
-
-class EveryTrigger(BaseModel):
-    """Fires on a fixed interval, counted from the moment it was added."""
-
-    type: Literal["every"] = "every"
-    every: timedelta
-    tz: str | None = None
-
-    def zone(self) -> ZoneInfo:
-        """The zone active hours are read in: the system's."""
-        return _zone(self.tz)
-
-    def first_fire(self, now: datetime) -> datetime | None:
-        """One interval from now."""
-        return now + self.every
-
-    def next_fire(self, fired: datetime, now: datetime) -> datetime | None:
-        """The first slot on the interval after both `fired` and `now`."""
-        after = max(fired, now)
-        elapsed = (after - fired) // self.every
-        return fired + (elapsed + 1) * self.every
-
-
-class CronTrigger(BaseModel):
-    """Fires by a five-field cron expression, read on the wall clock of a timezone.
-
-    The system timezone unless `tz` pins one. A slot the clocks skip (spring) fires
-    once, at the shifted time; a slot they repeat (autumn) fires at its first pass.
-    """
-
-    type: Literal["cron"] = "cron"
-    expr: str
-    tz: str | None = None
-
-    def zone(self) -> ZoneInfo:
-        """The zone the expression is read in."""
-        return _zone(self.tz)
-
-    def check(self) -> None:
-        """Refuse an expression that is not cron, or that fires too often."""
-        try:
-            CronSim(self.expr, datetime(2026, 1, 1))
-        except CronSimError:
-            raise refuse(
-                422, f"`{self.expr}` is not a cron expression: fix `--cron`"
-            ) from None
-        self.zone()
-        slots = []
-        after = datetime(2026, 1, 1, tzinfo=UTC)
-        for _ in range(10):
-            slot = self.next_fire(after, after)
-            assert slot is not None
-            slots.append(slot)
-            after = slot
-        gaps = [b - a for a, b in pairwise(slots)]
-        if min(gaps) < MIN_INTERVAL:
-            raise refuse(
-                422, "a routine fires at most every 15 minutes: widen `--cron`"
-            )
-
-    def first_fire(self, now: datetime) -> datetime | None:
-        """The first slot after now."""
-        return self.next_fire(now, now)
-
-    def next_fire(self, fired: datetime, now: datetime) -> datetime | None:
-        """The first slot after both `fired` and `now`."""
-        after = max(fired, now)
-        zone = self.zone()
-        # Walk the wall clock, from before `after` so a slot in a skipped hour (which
-        # fires later than its wall time) is still seen; keep the first one past it.
-        wall = after.astimezone(zone).replace(tzinfo=None) - timedelta(hours=3)
-        for wall_slot in CronSim(self.expr, wall):
-            slot = wall_slot.replace(tzinfo=zone).astimezone(UTC)
-            if slot > after:
-                return slot
-        return None  # unreachable: CronSim yields for good
-
-
-class ActiveHours(BaseModel):
-    """A daily window, `HH:MM` to `HH:MM`, that may wrap midnight; fires outside it move."""
-
-    start: str
-    end: str
-    tz: str | None = None
-
-    def _bounds(self) -> tuple[time, time]:
-        try:
-            return time.fromisoformat(self.start), time.fromisoformat(self.end)
-        except ValueError:
-            raise refuse(
-                422, "active hours look like `09:00-17:00`: fix `--hours`"
-            ) from None
-
-    def check(self) -> None:
-        """Refuse hours that cannot be read or are empty."""
-        start, end = self._bounds()
-        _zone(self.tz)
-        if start == end:
-            raise refuse(
-                422, "active hours start and end at different times: fix `--hours`"
-            )
-
-    def contains(self, moment: datetime, fallback: ZoneInfo) -> bool:
-        """Whether `moment` falls inside the window, read in `tz` (else `fallback`)."""
-        start, end = self._bounds()
-        wall = moment.astimezone(_zone(self.tz) if self.tz else fallback).time()
-        if start < end:
-            return start <= wall < end
-        return wall >= start or wall < end
-
-
-def parse_hours(text: str, tz: str | None = None) -> ActiveHours:
-    """Active hours from `09:00-17:00`."""
-    start, _, end = text.partition("-")
-    hours = ActiveHours(start=start.strip(), end=end.strip(), tz=tz)
-    hours.check()
-    return hours
-
-
-class OnSignal(BaseModel):
-    """Fires when a signal arrives, once for all that arrive within a minute.
-
-    It has no time of its own: `next_fire_at` is set when the first signal of a burst
-    is gathered (see `ea.signals`), and the routine stays active between bursts.
-    """
-
-    type: Literal["on"] = "on"
-    on: str
-    filter: dict[str, str] = Field(default_factory=dict)
-
-    def first_fire(self, now: datetime) -> datetime | None:  # noqa: ARG002 - the shared shape
-        """When it fires first: when a signal arrives, so no time yet."""
-        return None
-
-    def next_fire(self, fired: datetime, now: datetime) -> datetime | None:  # noqa: ARG002 - the shared shape
-        """When it fires after a fire: when the next signal arrives, so no time yet."""
-        return None
-
-
-class SilenceTrigger(BaseModel):
-    """Fires at a check time when nothing matching has happened for the whole window.
-
-    "Matching" is a signal type (`silence`) and a `filter` on its subject, as for
-    `OnSignal`. The routine keeps when the silence began (`silent_since`, a column):
-    when it was added, when a matching signal last arrived (`Signals.record` resets it),
-    or when it last fired. Its times are the daily `check_at` wall-clock times in a
-    timezone; at each, the loop fires it only if `window` has passed since the silence
-    began (`Routines.silent`), so it fires once per window and a missed check follows the
-    routine's catch-up policy like any schedule.
-    """
-
-    type: Literal["silence"] = "silence"
-    silence: str
-    filter: dict[str, str] = Field(default_factory=dict)
-    window: timedelta
-    check_at: list[str] = Field(default_factory=lambda: [DEFAULT_CHECK_AT])
-    tz: str | None = None
-
-    def zone(self) -> ZoneInfo:
-        """The zone the check times are read in."""
-        return _zone(self.tz)
-
-    def times(self) -> list[time]:
-        """The check times of the day, earliest first; refuse one that is not `HH:MM`."""
-        try:
-            parsed = {time.fromisoformat(t) for t in self.check_at}
-        except ValueError:
-            raise refuse(
-                422, "check times look like `09:00,17:30`: fix `--check-at`"
-            ) from None
-        if not parsed or any(t.second or t.microsecond or t.tzinfo for t in parsed):
-            raise refuse(422, "check times look like `09:00,17:30`: fix `--check-at`")
-        return sorted(parsed)
-
-    def check(self) -> None:
-        """Refuse a silence that cannot be watched: bad window, signal, filter or times."""
-        if self.window <= timedelta(0):
-            raise refuse(422, "a silence lasts more than zero: lengthen `--for`")
-        require_filter(self.silence, self.filter)
-        self.times()
-        self.zone()
-
-    def first_fire(self, now: datetime) -> datetime | None:
-        """The first check time after now."""
-        return self.next_fire(now, now)
-
-    def next_fire(self, fired: datetime, now: datetime) -> datetime | None:
-        """The first check time after both `fired` and `now`."""
-        after = max(fired, now)
-        zone = self.zone()
-        day = after.astimezone(zone).date()
-        for offset in range(0, 3):  # today, tomorrow, and one more for a skipped hour
-            for at in self.times():
-                wall = datetime.combine(day + timedelta(days=offset), at)
-                slot = wall.replace(tzinfo=zone).astimezone(UTC)
-                if slot > after:
-                    return slot
-        return None  # unreachable: the times repeat every day
-
-
-def parse_check_at(text: str) -> list[str]:
-    """Read `--check-at`: times like `09:00,17:30`."""
-    return [t.strip() for t in text.split(",") if t.strip()]
-
-
-class CatchUp(BaseModel):
-    """What a routine does about fires it missed (the machine slept or the daemon was off).
-
-    `once` runs one catch-up for all the fires missed; `skip` runs none. With
-    `stale_after`, a missed fire that long overdue is skipped under either policy. A
-    one-shot ignores all of this: it always runs.
-    """
-
-    policy: Literal["once", "skip"] = "once"
-    stale_after: timedelta | None = None
-
-    def runs(self, late_by: timedelta) -> bool:
-        """Whether a catch-up run is made for a missed fire that is `late_by` overdue."""
-        if self.policy == "skip":
-            return False
-        return self.stale_after is None or late_by <= self.stale_after
-
-
-MISSED_AFTER = timedelta(minutes=5)  # later than this, a fire was missed, not just late
-MISSED_SCAN_LIMIT = 5000  # slots counted for one missed stretch
-
-
-@dataclass(frozen=True)
-class Missed:
-    """The fires a due routine missed: how many, and how overdue the latest is."""
-
-    count: int
-    late_by: timedelta
-
-
-Trigger = AtTrigger | EveryTrigger | CronTrigger | SilenceTrigger | OnSignal
-TRIGGERS: dict[str, type[Trigger]] = {
-    "at": AtTrigger,
-    "every": EveryTrigger,
-    "cron": CronTrigger,
-    "silence": SilenceTrigger,
-    "on": OnSignal,
-}
-
-
-def is_repeating(trigger: Trigger) -> bool:
-    """Whether the trigger fires again on a schedule: every, cron, silence (not a signal)."""
-    return isinstance(trigger, EveryTrigger | CronTrigger | SilenceTrigger)
-
-
-def next_slot(
-    trigger: Trigger,
-    hours: ActiveHours | None,
-    fired: datetime,
-    now: datetime,
-    *,
-    inclusive: bool = False,
-) -> datetime | None:
-    """The slot after `fired` and `now` that is inside the active hours, or None.
-
-    With `inclusive`, `fired` is itself a slot and counts if it is inside the hours.
-
-    None is also the answer for a one-shot, and for a schedule that never meets the
-    hours within a generous look ahead.
-    """
-    slot = fired if inclusive else trigger.next_fire(fired, now)
-    if hours is None or isinstance(trigger, AtTrigger | OnSignal):
-        return slot
-    zone = trigger.zone()
-    for _ in range(SLOT_SCAN_LIMIT):
-        if slot is None or hours.contains(slot, zone):
-            return slot
-        slot = trigger.next_fire(slot, slot)
-    return None
-
-
-# --- jobs ----------------------------------------------------------------------
-
-
-def _inline(work: Callable[[], None]) -> None:
-    work()
-
-
-@dataclass(frozen=True)
-class FireContext:
-    """What a job may touch when it fires: the ledger, the clock, a nudge to workers."""
-
-    ledger: Ledger
-    now: datetime
-    kick: Callable[[], None]
-    push: PushService | None = None
-    agents_root: Path | None = None
-    background: Callable[[Callable[[], None]], None] = _inline
-    thread_exists: Callable[[str], bool] = lambda _thread_id: True
-    # A job that ends in this fire says how: `succeeded(routine_id)`, or
-    # `failed(routine_id, why, run_id)`. Wired to `RoutineFailures` by the loop.
-    succeeded: Callable[[str], None] = lambda _routine_id: None
-    failed: Callable[[str, str, str | None], None] = lambda _id, _why, _run: None
-    note: str = ""  # what the routine's Check found, for a worker's prompt
-    signals: tuple[Signal, ...] = ()  # what an `on` routine was woken by, oldest first
-    depth: int = 0  # how deep the signal chain is that woke it
-
-
-def _with_signals(prompt: str, signals: tuple[Signal, ...]) -> str:
-    """The prompt, then the signals that woke the routine, when any did."""
-    if not signals:
-        return prompt
-    lines = "\n".join(f"- {s.line()}" for s in signals)
-    return f"{prompt}\n\nSignals that woke this routine:\n{lines}"
-
-
-class RunJob(BaseModel):
-    """Puts a task for the routine's owner on the ledger, so a worker session does it.
-
-    The instructions are an inline `prompt` (a one-shot's short follow-up) or a
-    `playbook`, a path inside the owner's home, so a repeating routine's instructions
-    are versioned in git with the rest of the home.
-    """
-
-    type: Literal["run"] = "run"
-    prompt: str | None = None
-    playbook: str | None = None
-    max_turns: int | None = None
-    max_seconds: float | None = None
-
-    def brief(self) -> str:
-        """What the task tells the worker to do."""
-        if self.playbook:
-            return f"Follow your playbook: read `{self.playbook}` in your home first."
-        return self.prompt or ""
-
-    def fire(self, routine: "Routine", ctx: FireContext) -> None:
-        """Put the task on the ledger, linked to the routine, in the routine's thread."""
-        brief = self.brief()
-        if ctx.note:
-            brief = f"{brief}\n\nWhat the check found: {ctx.note}"
-        ctx.ledger.create(
-            NewTask(
-                name=routine.name,
-                assignee=routine.owner,
-                requester=routine.owner,
-                brief=_with_signals(brief, ctx.signals),
-                signal_depth=ctx.depth,
-                thread_id=routine.output.task_thread(ctx),
-                routine_id=routine.id,
-                max_turns=self.max_turns,
-                max_seconds=self.max_seconds,
-            )
-        )
-        ctx.kick()
-
-
-class RemindJob(BaseModel):
-    """Puts a task for the principal on the ledger, due at the fire, and pushes. No model.
-
-    A lost reminder is worse than a doubled one, so the loop fires this job before
-    claiming the fire (`claim_after_fire`), and `fire` does nothing for a fire it has
-    already made: a crash in between reminds once, not never and not twice.
-    """
-
-    type: Literal["remind"] = "remind"
-    title: str
-    claim_after_fire: ClassVar[bool] = True
-
-    def fire(self, routine: "Routine", ctx: FireContext) -> None:
-        """Make the task, record the run, push; skip all three if this fire was made."""
-        slot = routine.fire_time() or ctx.now
-        if any(
-            t.routine_id == routine.id and t.due == slot.isoformat()
-            for t in ctx.ledger.tasks(assignee=PRINCIPAL)
-        ):
-            return
-        task = ctx.ledger.create(
-            NewTask(
-                name=self.title,
-                assignee=PRINCIPAL,
-                requester=routine.owner,
-                due=slot,
-                thread_id=routine.thread_id,
-                routine_id=routine.id,
-            )
-        )
-        ctx.ledger.record_reminder(task, routine.owner)
-        if ctx.push is not None:
-            ctx.push.heads_up("Reminder", self.title, urgent=True, url="#/home")
-
-
-class CommandJob(BaseModel):
-    """Runs a script from the owner's home with no model; a failure reaches the principal."""
-
-    type: Literal["command"] = "command"
-    script: str
-    timeout: float = DEFAULT_TIMEOUT_SECONDS
-
-    def fire(self, routine: "Routine", ctx: FireContext) -> None:
-        """Run the script off the loop, then record the run and card a failure."""
-        ctx.background(lambda: self._run(routine, ctx))
-
-    def _run(self, routine: "Routine", ctx: FireContext) -> None:
-        assert ctx.agents_root is not None  # the loop wires it from `Routines`
-        started = ctx.now
-        result = run_script(
-            ctx.agents_root / routine.owner, routine.owner, self.script, self.timeout
-        )
-        run = ctx.ledger.record_command_run(
-            routine.owner, started, result.outcome, result.gist
-        )
-        if result.outcome == OK:
-            ctx.succeeded(routine.id)
-        else:
-            ctx.failed(routine.id, result.gist or result.outcome, run.id)
-
-
-Job = RunJob | RemindJob | CommandJob
-JOBS: dict[str, type[RunJob] | type[RemindJob] | type[CommandJob]] = {
-    "run": RunJob,
-    "remind": RemindJob,
-    "command": CommandJob,
-}
-
-
-# --- outputs -------------------------------------------------------------------
-
-
-class NoOutput(BaseModel):
-    """Shows nothing."""
-
-    type: Literal["none"] = "none"
-
-    def task_thread(self, ctx: FireContext) -> str | None:  # noqa: ARG002 - the shared shape
-        """The thread the run's task works in: none."""
-        return None
-
-
-class ThreadOutput(BaseModel):
-    """Results go to one standing thread, kept by id and by the title it had."""
-
-    type: Literal["thread"] = "thread"
-    thread_id: str
-    title: str = ""
-
-    def task_thread(self, ctx: FireContext) -> str | None:
-        """The standing thread if it exists; a missing one is re-created on delivery."""
-        return self.thread_id if ctx.thread_exists(self.thread_id) else None
-
-
-class NewThreadOutput(BaseModel):
-    """Each run with something to say opens a thread titled for the routine."""
-
-    type: Literal["new"] = "new"
-
-    def task_thread(self, ctx: FireContext) -> str | None:  # noqa: ARG002 - the shared shape
-        """The thread the run's task works in: none, the thread comes with the result."""
-        return None
-
-
-Output = NoOutput | ThreadOutput | NewThreadOutput
-OUTPUTS: dict[str, type[Output]] = {
-    "none": NoOutput,
-    "thread": ThreadOutput,
-    "new": NewThreadOutput,
-}
-
-
-def parse_output(text: str) -> Output:
-    """Read `--output`: `none`, `new`, or `thread <id>` (also `thread:<id>`); or refuse."""
-    kind, _, rest = text.strip().replace(":", " ", 1).partition(" ")
-    rest = rest.strip()
-    if kind == "none" and not rest:
-        return NoOutput()
-    if kind == "new" and not rest:
-        return NewThreadOutput()
-    if kind == "thread" and rest:
-        return ThreadOutput(thread_id=rest)
-    raise refuse(
-        422, "--output is `thread <id>`, `new` or `none`: pass one of the three"
-    )
-
-
-# --- the routine ---------------------------------------------------------------
 
 
 @dataclass(frozen=True)

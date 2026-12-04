@@ -12,15 +12,10 @@ import sqlalchemy as sa
 from ea import exitcodes
 from ea.launcher import FakeLauncher, TextDelta
 from ea.ledger import DONE
+from ea.routine_jobs import NewThreadOutput, NoOutput, RunJob, ThreadOutput
 from ea.routine_output import QUIET_GIST
-from ea.routines import (
-    AtTrigger,
-    NewRoutine,
-    NewThreadOutput,
-    NoOutput,
-    RunJob,
-    ThreadOutput,
-)
+from ea.routine_triggers import AtTrigger
+from ea.routines import NewRoutine
 from ea.store import items_table, threads_table
 from helpers import ManualClock, wait_for
 

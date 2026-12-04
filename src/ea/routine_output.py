@@ -18,13 +18,8 @@ from collections.abc import Callable
 from typing import Any
 
 from ea.ledger import Ledger, Task
-from ea.routines import (
-    NewThreadOutput,
-    NoOutput,
-    Routine,
-    Routines,
-    ThreadOutput,
-)
+from ea.routine_jobs import NewThreadOutput, NoOutput, ThreadOutput
+from ea.routines import Routine, Routines
 from ea.store import Item, Store, make_gist
 
 log = logging.getLogger(__name__)

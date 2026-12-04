@@ -11,8 +11,10 @@ from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 
 from ea.ledger import OPEN, RUNNING, Ledger, RunEnd, redelivery_timeout
+from ea.routine_jobs import RunJob
 from ea.routine_loop import RoutineLoop
-from ea.routines import AtTrigger, NewRoutine, Routines, RunJob
+from ea.routine_triggers import AtTrigger
+from ea.routines import NewRoutine, Routines
 from ea.store import Store, migrate
 from helpers import ManualClock
 

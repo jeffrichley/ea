@@ -10,7 +10,9 @@ import pytest
 
 from ea import exitcodes
 from ea.launcher import FakeLauncher
-from ea.routines import AtTrigger, CommandJob, NewRoutine
+from ea.routine_jobs import CommandJob
+from ea.routine_triggers import AtTrigger
+from ea.routines import NewRoutine
 from helpers import ManualClock, wait_for
 
 OWNER = "researcher"
