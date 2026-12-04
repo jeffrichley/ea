@@ -1,9 +1,11 @@
 """Routes for a device's push opt-in, under `/push`."""
 
-from fastapi import APIRouter
+from zoneinfo import ZoneInfoNotFoundError
+
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ea.push import public_key
+from ea.push import PushService, QuietHours, public_key
 from ea.store import PushSubscription, Store
 
 
@@ -39,7 +41,7 @@ class Subscribed(BaseModel):
     subscribed: bool
 
 
-def push_router(store: Store) -> APIRouter:
+def push_router(store: Store, push: PushService) -> APIRouter:
     """Routes for a device to opt in to push or out of it."""
     router = APIRouter(prefix="/push")
 
@@ -58,5 +60,21 @@ def push_router(store: Store) -> APIRouter:
     def unsubscribe(body: Endpoint) -> Subscribed:
         store.remove_push_subscription(body.endpoint)
         return Subscribed(subscribed=False)
+
+    @router.get("/quiet-hours", response_model=QuietHours | None)
+    def quiet_hours() -> QuietHours | None:
+        return push.quiet_hours()
+
+    @router.put("/quiet-hours", response_model=QuietHours)
+    def set_quiet_hours(hours: QuietHours) -> QuietHours:
+        try:
+            push.set_quiet_hours(hours)
+        except ZoneInfoNotFoundError:
+            raise HTTPException(status_code=422, detail="unknown timezone") from None
+        return hours
+
+    @router.delete("/quiet-hours", status_code=204)
+    def clear_quiet_hours() -> None:
+        push.set_quiet_hours(None)
 
     return router

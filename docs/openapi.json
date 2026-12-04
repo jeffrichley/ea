@@ -957,6 +957,38 @@
         "title": "PushKey",
         "type": "object"
       },
+      "QuietHours": {
+        "description": "When pushes are held: `start` to `end` each day (may cross midnight), in `tz`.\n\n`tz` is an IANA name; None is the machine's own timezone.",
+        "properties": {
+          "end": {
+            "format": "time",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "format": "time",
+            "title": "Start",
+            "type": "string"
+          },
+          "tz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tz"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "QuietHours",
+        "type": "object"
+      },
       "RoutineDetail": {
         "description": "A routine with its runs, oldest first.",
         "properties": {
@@ -3759,6 +3791,77 @@
           }
         },
         "summary": "Key"
+      }
+    },
+    "/push/quiet-hours": {
+      "delete": {
+        "operationId": "clear_quiet_hours_push_quiet_hours_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Clear Quiet Hours"
+      },
+      "get": {
+        "operationId": "quiet_hours_push_quiet_hours_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/QuietHours"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Quiet Hours Push Quiet Hours Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Quiet Hours"
+      },
+      "put": {
+        "operationId": "set_quiet_hours_push_quiet_hours_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuietHours"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuietHours"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Quiet Hours"
       }
     },
     "/push/subscriptions": {
