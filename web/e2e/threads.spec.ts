@@ -195,3 +195,32 @@ test("a new thread can start with a file attached before its first message", asy
   const saved = await page.request.get((await link.getAttribute("href")) ?? "");
   expect(await saved.text()).toBe("from the start");
 });
+
+test("on a phone, a long unbroken path doesn't make the thread scroll sideways", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "phone",
+    "a phone's narrow screen is the case",
+  );
+  const path = `/Users/someone/ea/attachments/${"a1b2c3d4e5f6".repeat(12)}/IMG.jpeg`;
+  await startThread(page, `see \`${path}\` ${info.project.name}`);
+  const log = page.getByRole("log", { name: "Messages" });
+  await expect(log.getByText(/You said/)).toBeVisible();
+
+  const overflow = await log.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("on a phone, the message box is big enough that tapping it doesn't zoom", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "phone", "only a phone zooms a small box");
+  await page.goto("/#/threads");
+  await page.getByRole("button", { name: /New thread/ }).click();
+
+  const size = await page
+    .getByRole("textbox", { name: "Message" })
+    .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(size).toBeGreaterThanOrEqual(16);
+});

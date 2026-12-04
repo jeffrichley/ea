@@ -155,3 +155,10 @@
     display: grid;
   }
 }
+
+/* A phone zooms into any text box under 16px when it is tapped. */
+@media (pointer: coarse) {
+  .input {
+    font-size: max(var(--text-base), 16px);
+  }
+}

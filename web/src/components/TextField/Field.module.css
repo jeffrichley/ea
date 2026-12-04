@@ -65,3 +65,10 @@
   color: var(--color-danger-soft);
   font-size: var(--text-xs);
 }
+
+/* A phone zooms into any text box under 16px when it is tapped. */
+@media (pointer: coarse) {
+  .control {
+    font-size: max(var(--text-base), 16px);
+  }
+}

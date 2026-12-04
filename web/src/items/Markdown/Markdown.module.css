@@ -1,3 +1,9 @@
+/* A long word, like a file path, breaks rather than widening the thread. */
+.markdown {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .markdown > :first-child {
   margin-top: 0;
 }
@@ -42,6 +48,7 @@
 .markdown pre code {
   padding: 0;
   background: none;
+  overflow-wrap: normal; /* code blocks keep their lines and scroll in their box */
 }
 
 .markdown blockquote {
@@ -51,6 +58,9 @@
 }
 
 .markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
   border-collapse: collapse;
   font-size: var(--text-sm);
 }
