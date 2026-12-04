@@ -305,6 +305,25 @@ class Signals:
             [s for s in signals if s.depth > cap],
         )
 
+    def regather(self, routine_id: str) -> None:
+        """Open a new window for a routine whose inbox still holds signals."""
+        with self._engine.begin() as conn:
+            waiting = conn.execute(
+                sa.select(signal_inbox_table.c.signal_seq).where(
+                    signal_inbox_table.c.routine_id == routine_id
+                )
+            ).first()
+            if waiting is not None:
+                due = self._store.now() + timedelta(seconds=GATHER_SECONDS)
+                conn.execute(
+                    sa.update(routines_table)
+                    .where(
+                        routines_table.c.id == routine_id,
+                        routines_table.c.next_fire_at.is_(None),
+                    )
+                    .values(next_fire_at=_iso(due))
+                )
+
     # --- upkeep, from the loop ---------------------------------------------------
 
     def sweep(self, ledger: "Ledger") -> None:

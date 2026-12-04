@@ -20,14 +20,15 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import sqlalchemy as sa
 from pydantic import BaseModel, Field
 from sqlalchemy.engine import Row
 
 from ea.api_common import refuse
-from ea.ledger import Ledger, NewTask
+from ea.ledger import PRINCIPAL, Ledger, NewTask
+from ea.push import PushService
 from ea.signals import Signal, require_filter
 from ea.store import Store, make_gist, routines_table
 
@@ -35,6 +36,7 @@ ACTIVE = "active"
 PAUSED = "paused"
 SPENT = "spent"
 
+SKIPS_KEPT = 20
 PROMPT_MAX = 500
 NAME_MAX = 60
 
@@ -99,6 +101,7 @@ class FireContext:
     ledger: Ledger
     now: datetime
     kick: Callable[[], None]
+    push: PushService | None = None
     signals: tuple[Signal, ...] = ()  # what an `on` routine was woken by, oldest first
     depth: int = 0  # how deep the signal chain is that woke it
 
@@ -137,8 +140,43 @@ class RunJob(BaseModel):
         ctx.kick()
 
 
-Job = RunJob
-JOBS: dict[str, type[RunJob]] = {"run": RunJob}
+class RemindJob(BaseModel):
+    """Puts a task for the principal on the ledger, due at the fire, and pushes. No model.
+
+    A lost reminder is worse than a doubled one, so the loop fires this job before
+    claiming the fire (`claim_after_fire`), and `fire` does nothing for a fire it has
+    already made: a crash in between reminds once, not never and not twice.
+    """
+
+    type: Literal["remind"] = "remind"
+    title: str
+    claim_after_fire: ClassVar[bool] = True
+
+    def fire(self, routine: "Routine", ctx: FireContext) -> None:
+        """Make the task, record the run, push; skip all three if this fire was made."""
+        slot = datetime.fromisoformat(routine.next_fire_at or _iso(ctx.now))
+        if any(
+            t.routine_id == routine.id and t.due == slot.isoformat()
+            for t in ctx.ledger.tasks(assignee=PRINCIPAL)
+        ):
+            return
+        task = ctx.ledger.create(
+            NewTask(
+                name=self.title,
+                assignee=PRINCIPAL,
+                requester=routine.owner,
+                due=slot,
+                thread_id=routine.thread_id,
+                routine_id=routine.id,
+            )
+        )
+        ctx.ledger.record_reminder(task, routine.owner)
+        if ctx.push is not None:
+            ctx.push.heads_up("Reminder", self.title, urgent=True, url="#/home")
+
+
+Job = RunJob | RemindJob
+JOBS: dict[str, type[RunJob] | type[RemindJob]] = {"run": RunJob, "remind": RemindJob}
 
 
 # --- outputs -------------------------------------------------------------------
@@ -175,6 +213,7 @@ class Routine:
     last_fired_at: str | None
     created_at: str
     updated_at: str
+    skips: list[dict[str, str]] = field(default_factory=list)
 
 
 def _parse(registry: dict[str, Any], data: dict[str, Any]) -> Any:  # noqa: ANN401 -- one of the registry's models
@@ -198,6 +237,7 @@ def _routine(row: Row[Any]) -> Routine:
         last_fired_at=m["last_fired_at"],
         created_at=m["created_at"],
         updated_at=m["updated_at"],
+        skips=m["skips"] or [],
     )
 
 
@@ -227,15 +267,17 @@ class Routines:
 
     def create(self, new: NewRoutine) -> Routine:
         """Add a routine, or refuse one that breaks the rules."""
-        if isinstance(new.job, RunJob):
-            self._check_prompt(new.job.prompt)
         if isinstance(new.trigger, OnSignal):
             require_filter(new.trigger.on, new.trigger.filter)
+        if isinstance(new.job, RunJob):
+            self._check_prompt(new.job.prompt)
+        elif isinstance(new.job, RemindJob) and not new.job.title.strip():
+            raise refuse(422, "a reminder needs a title: pass `--remind <what>`")
         now = self._store.now()
         first = new.trigger.first_fire(now)
         routine_id = uuid.uuid4().hex
         name = (new.name or "").strip() or make_gist(
-            new.job.prompt if isinstance(new.job, RunJob) else new.job.type
+            new.job.prompt if isinstance(new.job, RunJob) else new.job.title
         )[:NAME_MAX]
         stamp = _iso(now)
         with self._engine.begin() as conn:
@@ -374,3 +416,66 @@ class Routines:
                 )
             )
         return taken.rowcount == 1
+
+    def pause(self, routine: Routine, by: str) -> Routine:
+        """Hold an active routine so it never fires, saying who paused it."""
+        self._set_state(
+            routine,
+            frm=ACTIVE,
+            values={"state": PAUSED, "pause_reason": f"paused by {by}"},
+            refusal=f"{routine.name} is {routine.state}: only an active routine pauses",
+        )
+        return self.require(routine.id)
+
+    def resume(self, routine: Routine) -> Routine:
+        """Let a paused routine fire again.
+
+        A fire time that passed while it was paused is not replayed for a repeating
+        routine (it moves on to its next slot); a one-shot still fires, once, at once.
+        """
+        now = self._store.now()
+        next_fire = routine.next_fire_at
+        if next_fire is not None:
+            slot = datetime.fromisoformat(next_fire)
+            if slot <= now:
+                following = routine.trigger.next_fire(slot, now)
+                next_fire = _iso(following) if following else next_fire
+        self._set_state(
+            routine,
+            frm=PAUSED,
+            values={"state": ACTIVE, "pause_reason": None, "next_fire_at": next_fire},
+            refusal=f"{routine.name} is {routine.state}: only a paused routine resumes",
+        )
+        return self.require(routine.id)
+
+    def _set_state(
+        self,
+        routine: Routine,
+        frm: str,
+        values: dict[str, Any],
+        refusal: str,
+    ) -> None:
+        with self._engine.begin() as conn:
+            changed = conn.execute(
+                sa.update(routines_table)
+                .where(routines_table.c.id == routine.id, routines_table.c.state == frm)
+                .values(updated_at=_iso(self._store.now()), **values)
+            )
+        if changed.rowcount != 1:
+            raise refuse(409, refusal)
+
+    def log_skip(self, routine: Routine, reason: str) -> None:
+        """Record that a fire was skipped, on the routine, newest last."""
+        now = _iso(self._store.now())
+        with self._engine.begin() as conn:
+            current = conn.execute(
+                sa.select(routines_table.c.skips).where(
+                    routines_table.c.id == routine.id
+                )
+            ).scalar()
+            skips = [*(current or []), {"at": now, "reason": reason}][-SKIPS_KEPT:]
+            conn.execute(
+                sa.update(routines_table)
+                .where(routines_table.c.id == routine.id)
+                .values(skips=skips)
+            )

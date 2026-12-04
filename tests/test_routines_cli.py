@@ -5,7 +5,7 @@ import json
 import pytest
 
 from ea import exitcodes
-from ea.launcher import FakeLauncher, TextDelta
+from ea.launcher import FakeLauncher, Hang, TextDelta
 from ea.ledger import NewTask
 from ea.routines import NewRoutine, OnSignal, RunJob
 from helpers import ManualClock, wait_for
@@ -113,6 +113,86 @@ def test_a_routine_added_through_the_cli_fires_into_a_worker_session(
         json.loads(ea("routine", "show", routine["id"], "--json").output)["state"]
         == "spent"
     )
+
+
+def test_pause_holds_a_routine_and_show_says_who_paused_it(assistant):
+    routine = add(assistant, "--at", "2030-01-02T09:00Z", "--prompt", "one")
+
+    assert assistant("routine", "pause", routine["id"]).exit_code == 0
+
+    shown = json.loads(assistant("routine", "show", routine["id"], "--json").output)
+    assert shown["state"] == "paused"
+    assert "assistant" in shown["pause_reason"]
+    text = assistant("routine", "show", routine["id"]).output
+    assert "paused by assistant" in text
+
+
+def test_resume_makes_a_paused_routine_active_again(assistant):
+    routine = add(assistant, "--at", "2030-01-02T09:00Z", "--prompt", "one")
+    assistant("routine", "pause", routine["id"])
+
+    assert assistant("routine", "resume", routine["id"]).exit_code == 0
+
+    shown = json.loads(assistant("routine", "show", routine["id"], "--json").output)
+    assert (shown["state"], shown["pause_reason"]) == ("active", None)
+
+
+def test_pausing_a_paused_routine_and_resuming_an_active_one_are_refused(assistant):
+    routine = add(assistant, "--at", "2030-01-02T09:00Z", "--prompt", "one")
+
+    assert (
+        assistant("routine", "resume", routine["id"]).exit_code
+        == exitcodes.NEEDS_DECISION
+    )
+    assistant("routine", "pause", routine["id"])
+    assert (
+        assistant("routine", "pause", routine["id"]).exit_code
+        == exitcodes.NEEDS_DECISION
+    )
+
+
+def test_only_the_owner_or_the_assistant_controls_a_routine(
+    daemon, agent_cli, assistant
+):
+    routine = add(assistant, "--at", "2030-01-02T09:00Z", "--prompt", "one")
+    other = agent_cli(daemon, daemon.tokens.issue("researcher", assistant.thread.id))
+
+    for verb in ("pause", "resume", "run"):
+        assert other("routine", verb, routine["id"]).exit_code == exitcodes.NOT_ALLOWED
+
+
+def test_run_fires_now_and_leaves_the_next_scheduled_fire(make_daemon, agent_cli):
+    clock = ManualClock()
+    daemon = make_daemon(FakeLauncher(lambda r: [TextDelta("done")]), clock=clock)
+    thread = daemon.store.create_thread("a topic", "assistant")
+    ea = agent_cli(daemon, daemon.tokens.issue("assistant", thread.id))
+    routine = add(ea, "--at", "2030-01-02T09:00Z", "--prompt", "water the plants")
+
+    assert ea("routine", "run", routine["id"]).exit_code == 0
+
+    wait_for(lambda: daemon.launcher.started)
+    shown = json.loads(ea("routine", "show", routine["id"], "--json").output)
+    assert shown["next_fire_at"] == routine["next_fire_at"]
+    assert shown["state"] == "active"
+
+
+def test_run_while_the_last_run_is_going_is_skipped_and_show_lists_the_skip(
+    make_daemon, agent_cli
+):
+    daemon = make_daemon(FakeLauncher(lambda r: [Hang()]))
+    thread = daemon.store.create_thread("a topic", "assistant")
+    assistant = agent_cli(daemon, daemon.tokens.issue("assistant", thread.id))
+    routine = add(assistant, "--at", "2030-01-02T09:00Z", "--prompt", "one")
+    assistant("routine", "run", routine["id"])
+    wait_for(lambda: daemon.launcher.started)  # its session hangs: still going
+
+    result = assistant("routine", "run", routine["id"])
+
+    assert result.exit_code == exitcodes.NEEDS_DECISION
+    assert len(daemon.ledger.tasks()) == 1
+    shown = json.loads(assistant("routine", "show", routine["id"], "--json").output)
+    assert len(shown["skips"]) == 1
+    assert "skipped" in assistant("routine", "show", routine["id"]).output
 
 
 def test_add_on_a_signal_makes_a_routine_that_waits_for_it(assistant):

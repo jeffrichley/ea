@@ -175,6 +175,8 @@ async def test_a_signal_after_the_window_starts_a_new_run(make_bench):
 
     make_task(bench, "first")
     fire(bench)
+    [earlier] = reactions(bench, routine)
+    bench.ledger.done(earlier, "ok", [])
     make_task(bench, "second")
     fire(bench)
 
@@ -311,3 +313,21 @@ async def test_a_signal_wakes_the_loop(make_bench):
     make_task(bench)
 
     assert woken
+
+
+async def test_signals_that_come_while_a_run_is_going_wait_for_it_to_end(make_bench):
+    bench = make_bench()
+    routine = on(bench, "task.created")
+    make_task(bench, "first")
+    fire(bench)
+    [going] = reactions(bench, routine)
+
+    make_task(bench, "second")
+    fire(bench)  # the last run is still going: skipped, not lost
+    assert len(reactions(bench, routine)) == 1
+
+    bench.ledger.done(going, "ok", [])
+    fire(bench)
+
+    _, later = reactions(bench, routine)
+    assert "second" in later.brief

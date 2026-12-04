@@ -269,6 +269,19 @@ class Ledger:
         with self._engine.connect() as conn:
             return self._load(conn, where)
 
+    def routine_going(self, routine_id: str) -> bool:
+        """Whether a routine has a run going: a task of its own open or running."""
+        with self._engine.connect() as conn:
+            return (
+                conn.execute(
+                    sa.select(sa.literal(1)).where(
+                        tasks_table.c.routine_id == routine_id,
+                        tasks_table.c.status.in_((OPEN, RUNNING)),
+                    )
+                ).first()
+                is not None
+            )
+
     def open_blockers(self, task_id: str) -> list[str]:
         """Return the ids of the task's blockers that are not closed."""
         stmt = (
@@ -595,6 +608,28 @@ class Ledger:
                     input_tokens=0,
                     output_tokens=0,
                     outcome="running",
+                )
+            )
+        return self.require_run(run_id)
+
+    def record_reminder(self, task: Task, agent: str) -> Run:
+        """Record a reminder's fire as a finished run of kind `reminder`: no model ran."""
+        now = self._now()
+        run_id = uuid.uuid4().hex
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.insert(runs_table).values(
+                    id=run_id,
+                    task_id=task.id,
+                    agent=agent,
+                    kind="reminder",
+                    trigger="routine",
+                    started_at=now,
+                    ended_at=now,
+                    turns=0,
+                    input_tokens=0,
+                    output_tokens=0,
+                    outcome="ok",
                 )
             )
         return self.require_run(run_id)

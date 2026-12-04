@@ -18,7 +18,9 @@ from collections.abc import Callable
 from dataclasses import replace
 
 from ea.ledger import ASSISTANT, Ledger
+from ea.push import PushService
 from ea.routines import FireContext, OnSignal, Routine, Routines
+from ea.signals import Signal
 from ea.store import make_gist
 
 log = logging.getLogger(__name__)
@@ -35,12 +37,14 @@ class RoutineLoop:
         ledger: Ledger,
         kick: Callable[[], None],
         max_sleep: float = MAX_SLEEP_SECONDS,
+        push: PushService | None = None,
     ) -> None:
         """Fire `routines`' jobs against `ledger`; `kick` nudges the worker manager."""
         self._routines = routines
         self._ledger = ledger
         self._kick = kick
         self._max_sleep = max_sleep
+        self._push = push
         self._wake = asyncio.Event()
         self._running: asyncio.AbstractEventLoop | None = None
 
@@ -56,32 +60,63 @@ class RoutineLoop:
 
     def fire_due(self) -> int:
         """Fire every routine whose time has come; return how many fired."""
-        signals = self._ledger.signals
-        signals.sweep(self._ledger)
+        self._ledger.signals.sweep(self._ledger)
         fired = 0
         for routine in self._routines.due():
+            # A job that must not lose a fire runs first and claims after, so a crash
+            # in between repeats it (the job skips a fire it already made).
+            after = getattr(routine.job, "claim_after_fire", False)
+            ran = self._fire(routine, "its time came") if after else False
             if not self._routines.claim_fire(routine):
                 continue
-            ctx = self._context(routine)
-            if ctx is None:
-                continue
-            fired += 1
-            try:
-                routine.job.fire(routine, ctx)
-            except Exception:
-                # One broken routine must not stop the loop; failure routing is #97.
-                log.exception("routine %s failed to fire", routine.id)
+            if not after:
+                ran = self._fire(routine, "its time came")
+            fired += ran
         return fired
 
-    def _context(self, routine: Routine) -> FireContext | None:
-        """What the routine's job gets, or None when the fire has nothing to run on.
+    def run_now(self, routine: Routine) -> bool:
+        """Fire the routine now, leaving its next scheduled fire where it is.
 
-        An on-signal routine gets the signals it gathered. Those past the depth cap are not
-        run on: a Needs-you card says so, so a runaway chain is heard, not silent.
+        False if it was skipped because its last run is still going.
         """
-        ctx = FireContext(self._ledger, self._routines.now(), self._kick)
-        if not isinstance(routine.trigger, OnSignal):
-            return ctx
+        return self._fire(routine, "run by hand")
+
+    def _fire(self, routine: Routine, why: str) -> bool:
+        """Run the job unless a worker run of the routine is going: then log a skip.
+
+        An on-signal routine's job gets the signals gathered for it, and does not run
+        for a scheduled fire that gathered none.
+        """
+        signals = self._ledger.signals
+        if routine.job.type == "run" and self._ledger.routine_going(routine.id):
+            self._routines.log_skip(
+                routine, f"skipped, the previous run was still going ({why})"
+            )
+            signals.regather(routine.id)  # what it gathered waits for the next window
+            return False
+        ctx = FireContext(self._ledger, self._routines.now(), self._kick, self._push)
+        if isinstance(routine.trigger, OnSignal):
+            run_on = self._gathered(routine)
+            if not run_on and why == "its time came":
+                return False
+            ctx = replace(
+                ctx,
+                signals=tuple(run_on),
+                depth=max((s.depth for s in run_on), default=0),
+            )
+        try:
+            routine.job.fire(routine, ctx)
+        except Exception:
+            # One broken routine must not stop the loop; failure routing is #97.
+            log.exception("routine %s failed to fire", routine.id)
+        return True
+
+    def _gathered(self, routine: Routine) -> list[Signal]:
+        """The signals an on-signal routine runs on, from its inbox.
+
+        Those past the depth cap are not run on: a Needs-you card says so, so a runaway
+        chain is heard, not silent.
+        """
         signals = self._ledger.signals
         run_on, too_deep = signals.take(routine.id)
         if too_deep:
@@ -93,9 +128,7 @@ class RoutineLoop:
                 ),
                 urgent=True,
             )
-        if not run_on:
-            return None
-        return replace(ctx, signals=tuple(run_on), depth=max(s.depth for s in run_on))
+        return run_on
 
     def sleep_for(self) -> float:
         """Seconds to wait before the earliest next fire, at most the cap."""
