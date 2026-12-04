@@ -87,6 +87,7 @@ class FireContext:
     agents_root: Path | None = None
     background: Callable[[Callable[[], None]], None] = _inline
     thread_exists: Callable[[str], bool] = lambda _thread_id: True
+    note: str = ""  # what the routine's Check found, for a worker's prompt
 
 
 class RunJob(BaseModel):
@@ -104,7 +105,9 @@ class RunJob(BaseModel):
                 name=routine.name,
                 assignee=routine.owner,
                 requester=routine.owner,
-                brief=self.prompt,
+                brief=f"{self.prompt}\n\nWhat the check found: {ctx.note}"
+                if ctx.note
+                else self.prompt,
                 thread_id=routine.output.task_thread(ctx),
                 routine_id=routine.id,
                 max_turns=self.max_turns,
@@ -266,6 +269,9 @@ class Routine:
     created_at: str
     updated_at: str
     skips: list[dict[str, str]] = field(default_factory=list)
+    check_script: str | None = None
+    check_state: Any = None  # what the check saved: its own JSON
+    last_check: dict[str, Any] | None = None  # {at, outcome, error, errors}
 
 
 def _parse(registry: dict[str, Any], data: dict[str, Any]) -> Any:  # noqa: ANN401 -- one of the registry's models
@@ -290,6 +296,9 @@ def _routine(row: Row[Any]) -> Routine:
         created_at=m["created_at"],
         updated_at=m["updated_at"],
         skips=m["skips"] or [],
+        check_script=m["check_script"],
+        check_state=(m["check_state"] or {}).get("state"),
+        last_check=(m["check_state"] or {}).get("last"),
     )
 
 
@@ -303,6 +312,7 @@ class NewRoutine:
     thread_id: str | None = None
     name: str | None = None
     output: Output = field(default_factory=NoOutput)
+    check_script: str | None = None
 
 
 class Routines:
@@ -326,6 +336,8 @@ class Routines:
             raise refuse(422, "a reminder needs a title: pass `--remind <what>`")
         elif isinstance(new.job, CommandJob):
             script_in_home(self.agents_root / new.owner, new.job.script)
+        if new.check_script is not None:
+            script_in_home(self.agents_root / new.owner, new.check_script)
         output = self._checked_output(new.output)
         now = self._store.now()
         first = new.trigger.first_fire(now)
@@ -348,6 +360,7 @@ class Routines:
                     trigger=new.trigger.model_dump(mode="json"),
                     job=new.job.model_dump(mode="json"),
                     output=output.model_dump(mode="json"),
+                    check_script=new.check_script,
                     state=ACTIVE,
                     consecutive_failures=0,
                     next_fire_at=_iso(first) if first else None,
@@ -542,6 +555,46 @@ class Routines:
             )
         if changed.rowcount != 1:
             raise refuse(409, refusal)
+
+    def record_check(
+        self,
+        routine: Routine,
+        outcome: str,
+        *,
+        error: str | None = None,
+        state: Any = None,  # noqa: ANN401 -- the check's own JSON
+        has_state: bool = False,
+    ) -> int:
+        """Record a check's result; return how many checks in a row ended in error.
+
+        The saved state changes only when the check sent one and did not fail.
+        """
+        with self._engine.begin() as conn:
+            current = (
+                conn.execute(
+                    sa.select(routines_table.c.check_state).where(
+                        routines_table.c.id == routine.id
+                    )
+                ).scalar()
+                or {}
+            )
+            errors = (current.get("last") or {}).get("errors", 0) + 1 if error else 0
+            kept = state if has_state and not error else current.get("state")
+            envelope = {
+                "state": kept,
+                "last": {
+                    "at": _iso(self._store.now()),
+                    "outcome": outcome,
+                    "error": error,
+                    "errors": errors,
+                },
+            }
+            conn.execute(
+                sa.update(routines_table)
+                .where(routines_table.c.id == routine.id)
+                .values(check_state=envelope)
+            )
+        return errors
 
     def log_skip(self, routine: Routine, reason: str) -> None:
         """Record that a fire was skipped, on the routine, newest last."""

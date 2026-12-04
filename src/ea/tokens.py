@@ -20,6 +20,7 @@ class AgentSession:
     agent: str
     thread_id: str | None
     task_id: str | None = None
+    read_only: bool = False  # a Check's token: it may read through `ea`, never change
 
 
 class TokenRegistry:
@@ -45,6 +46,18 @@ class TokenRegistry:
             agent=agent,
             thread_id=thread_id,
             task_id=task_id,
+        )
+        self._live[session.token] = session
+        return session
+
+    def issue_read_only(self, agent: str) -> AgentSession:
+        """Mint a token for a Check: `agent`'s name, no thread, reads only."""
+        session = AgentSession(
+            token=secrets.token_urlsafe(32),
+            token_id=uuid.uuid4().hex,
+            agent=agent,
+            thread_id=None,
+            read_only=True,
         )
         self._live[session.token] = session
         return session

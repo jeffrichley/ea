@@ -1016,6 +1016,8 @@ export interface components {
         NewRoutineBody: {
             /** At */
             at: string;
+            /** Check */
+            check?: string | null;
             /** Command */
             command?: string | null;
             /** Name */
@@ -1139,6 +1141,8 @@ export interface components {
          * @description A routine with its runs, oldest first.
          */
         RoutineDetail: {
+            /** Check Script */
+            check_script: string | null;
             /** Consecutive Failures */
             consecutive_failures: number;
             /** Created At */
@@ -1149,6 +1153,10 @@ export interface components {
             job: {
                 [key: string]: unknown;
             };
+            /** Last Check */
+            last_check: {
+                [key: string]: unknown;
+            } | null;
             /** Last Fired At */
             last_fired_at: string | null;
             /** Name */
@@ -1185,6 +1193,8 @@ export interface components {
          * @description A routine.
          */
         RoutineOut: {
+            /** Check Script */
+            check_script: string | null;
             /** Consecutive Failures */
             consecutive_failures: number;
             /** Created At */
@@ -1195,6 +1205,10 @@ export interface components {
             job: {
                 [key: string]: unknown;
             };
+            /** Last Check */
+            last_check: {
+                [key: string]: unknown;
+            } | null;
             /** Last Fired At */
             last_fired_at: string | null;
             /** Name */

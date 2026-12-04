@@ -354,7 +354,7 @@ def make_bench(tmp_path):
             limits,
             delivery=Delivery(store, routines, ledger, append),
         )
-        loop = RoutineLoop(routines, ledger, workers.kick)
+        loop = RoutineLoop(routines, ledger, workers.kick, tokens=tokens)
         return Bench(
             store,
             ledger,
