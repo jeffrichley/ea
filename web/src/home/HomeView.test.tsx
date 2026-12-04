@@ -329,10 +329,11 @@ test("a wake after sleep is one summary line under Done", async () => {
       wakes: [
         {
           at: "2026-12-03T09:00:00+00:00",
-          gist: "Slept 9h: ran 4, skipped 3",
+          gist: "Slept 9h: ran 4, skipped 3, failed 1",
           kind: "slept",
           ran: 4,
           skipped: 3,
+          failed: 1,
         },
       ],
     }),
@@ -341,7 +342,9 @@ test("a wake after sleep is one summary line under Done", async () => {
 
   const done = await screen.findByRole("region", { name: "Done for you" });
 
-  expect(within(done).getByText("Slept 9h: ran 4, skipped 3")).toBeVisible();
+  expect(
+    within(done).getByText("Slept 9h: ran 4, skipped 3, failed 1"),
+  ).toBeVisible();
 });
 
 test("Home asks again when the daemon says something changed", async () => {

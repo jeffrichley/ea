@@ -1565,6 +1565,8 @@ export interface components {
         WakeOut: {
             /** At */
             at: string;
+            /** Failed */
+            failed: number;
             /** Gist */
             gist: string;
             /** Kind */

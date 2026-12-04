@@ -86,7 +86,11 @@ def test_any_sleep_runs_or_skips_exactly_as_the_policy_says(
     )
     assert ran == int(expected)
     [wake] = wakes
-    assert (wake.ran, wake.skipped) == (int(expected), slots - int(expected))
+    assert (wake.ran, wake.skipped, wake.failed) == (
+        int(expected),
+        slots - int(expected),
+        0,
+    )
 
 
 @settings(max_examples=40, deadline=None)

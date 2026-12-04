@@ -1,7 +1,7 @@
 """Wake summaries: what the routines did about the fires a stretch away made them miss.
 
 When the loop finds it was away (a laptop waking, or a daemon restarting), it records one
-summary, "Slept 9h: ran 4, skipped 3", for Home's Done section. Summaries are kept in
+summary, "Slept 9h: ran 4, skipped 3, failed 1", for Home's Done section. Summaries are kept in
 the store's settings as one small JSON list, newest last, so a restart still shows them.
 
 The label is only as sure as what is known. The loop keeps when it last ran, in memory
@@ -10,9 +10,14 @@ suspended with the machine: "Slept". A loop that has just started reads the stor
 instead: the daemon was not running, and ea cannot say the machine slept, so the word is
 "Off". With nothing stored (a first start) the length is the oldest fire it missed.
 
-A fire counts as "ran" once its job was started, and as "skipped" when catch-up dropped it,
-its previous run was still going, or its check said nothing to do; a routine with a check
-is counted when the check finishes (`WakeTally`).
+A fire counts as "ran" once its job was started, as "skipped" when it was dropped on
+purpose (catch-up dropped it, or collapsed it into a later run, its previous run was
+still going, or its check said nothing to do), and as "failed" when it was due but did not
+run for any other reason (its check errored, its job raised as it started, the routine
+was paused or removed meanwhile). Every missed fire lands in exactly one of the three, so
+the three always add up to the fires that were due. A routine with a check is counted
+when the check finishes (`WakeTally`). A run that starts and is lost later is not seen
+here: the summary is written when the fires settle.
 """
 
 import json
@@ -24,6 +29,9 @@ from ea.store import Store
 KEY = "wake_summaries"
 LAST_PASS_KEY = "routine_loop_last_pass"
 KEPT = 20
+RAN = "ran"
+SKIPPED = "skipped"
+FAILED = "failed"
 SLEPT = "slept"
 OFF = "off"
 _WORDS = {SLEPT: "Slept", OFF: "Off"}
@@ -37,13 +45,17 @@ class WakeSummary:
     slept_seconds: int
     ran: int
     skipped: int
+    failed: int = 0
     kind: str = SLEPT
 
     @property
     def gist(self) -> str:
-        """The line Home shows, like `Slept 9h: ran 4, skipped 3`."""
+        """The line Home shows, like `Slept 9h: ran 4, skipped 3, failed 1`."""
         word = _WORDS[self.kind]
-        return f"{word} {_span(self.slept_seconds)}: ran {self.ran}, skipped {self.skipped}"
+        return (
+            f"{word} {_span(self.slept_seconds)}: ran {self.ran}, "
+            f"skipped {self.skipped}, failed {self.failed}"
+        )
 
 
 @dataclass
@@ -53,25 +65,33 @@ class WakeTally:
     kind: str
     ran: int = 0
     skipped: int = 0
+    failed: int = 0
     touched: bool = False
     waiting: dict[str, int] = field(default_factory=dict)  # routine id -> fires missed
 
-    def settle(self, count: int, ran: int) -> None:
-        """`count` fires were missed, `ran` of them ran."""
+    def settle(self, count: int, fate: str) -> None:
+        """`count` fires were missed; one of them met `fate`, the rest collapsed into it.
+
+        A fate of `RAN` or `FAILED` is the one run started or lost; the others of the
+        `count` were folded into it by catch-up, so they are skipped.
+        """
         self.touched = True
+        ran = 1 if fate == RAN else 0
+        failed = 1 if fate == FAILED else 0
         self.ran += ran
-        self.skipped += count - ran
+        self.failed += failed
+        self.skipped += count - ran - failed
 
     def wait(self, routine_id: str, count: int) -> None:
         """The routine's `count` missed fires wait for its check to say."""
         self.touched = True
         self.waiting[routine_id] = count
 
-    def resolve(self, routine_id: str, *, ran: bool) -> None:
-        """The routine's check finished: its fires ran, or were skipped."""
+    def resolve(self, routine_id: str, fate: str) -> None:
+        """The routine's check finished: its fires ran, were skipped, or failed."""
         count = self.waiting.pop(routine_id, None)
         if count is not None:
-            self.settle(count, 1 if ran else 0)
+            self.settle(count, fate)
 
 
 def _span(seconds: int) -> str:
@@ -96,6 +116,7 @@ class WakeSummaries:
             int(slept.total_seconds()),
             tally.ran,
             tally.skipped,
+            tally.failed,
             tally.kind,
         )
         kept = [*self._all(), summary][-KEPT:]

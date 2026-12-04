@@ -2298,6 +2298,10 @@
             "title": "At",
             "type": "string"
           },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
           "gist": {
             "title": "Gist",
             "type": "string"
@@ -2320,6 +2324,7 @@
           "gist",
           "ran",
           "skipped",
+          "failed",
           "kind"
         ],
         "title": "WakeOut",

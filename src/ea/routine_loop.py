@@ -41,11 +41,12 @@ from ea.scripts import ScriptResult, run_script
 from ea.signals import Signal
 from ea.store import PAUSED, make_gist
 from ea.tokens import TokenRegistry
-from ea.wake import OFF, SLEPT, WakeSummaries, WakeTally
+from ea.wake import FAILED, OFF, RAN, SKIPPED, SLEPT, WakeSummaries, WakeTally
 
 log = logging.getLogger(__name__)
 
 MAX_SLEEP_SECONDS = 60.0
+CHECKING = "checking"  # a fate not yet known: the routine's check is running
 
 
 class RoutineLoop:
@@ -150,8 +151,9 @@ class RoutineLoop:
 
         A fire missed by more than `MISSED_AFTER` follows its routine's catch-up
         policy. If the loop itself was away that long (the machine slept, or the daemon
-        was off), one wake summary says how many of the missed fires ran and how many
-        were skipped, one-shots and reminders that ran late included (see `ea.wake`).
+        was off), one wake summary says how many of the missed fires ran, how many
+        were skipped or failed, one-shots and reminders that ran late included (see
+        `ea.wake`).
         While a usage limit is in force, due routines that need a model wait for the
         reset (`hold_for_limit`) and are handled by catch-up once it is over.
         """
@@ -197,9 +199,9 @@ class RoutineLoop:
             if did is None:
                 continue
             if routine.check_script is None:
-                fired += did  # a check's job fires later, in `_finish_checks`
+                fired += did in (RAN, FAILED)  # a check's job fires later
             if tally is not None and count:
-                if routine.check_script is not None and did:
+                if did == CHECKING:
                     tally.wait(routine.id, count)  # counted when its check says
                 else:
                     tally.settle(count, did)
@@ -247,43 +249,45 @@ class RoutineLoop:
         if self._waking is not None and not self._waking[0].waiting:
             self._flush_wake()
 
-    def _check_ended(self, routine_id: str, *, ran: bool) -> None:
+    def _check_ended(self, routine_id: str, fate: str) -> None:
         """A routine's check finished: its missed fires, if a wake waits on them, settle."""
         if self._waking is not None:
-            self._waking[0].resolve(routine_id, ran=ran)
+            self._waking[0].resolve(routine_id, fate)
             self._record_wake_if_settled()
 
-    def _take(self, routine: Routine, missed: Missed | None) -> int | None:
+    def _take(self, routine: Routine, missed: Missed | None) -> str | None:
         """Claim a due fire and run it unless catch-up skips it.
 
-        1 if the job ran, 0 if nothing did, None if someone else took the fire.
+        Its fate (`RAN`, `SKIPPED`, `FAILED`, or `CHECKING` while a check decides), or
+        None if someone else took the fire.
         """
         if missed is not None and not routine.catchup.runs(missed.late_by):
-            return 0 if self._routines.claim_fire(routine) else None
+            return SKIPPED if self._routines.claim_fire(routine) else None
         if isinstance(routine.trigger, SilenceTrigger):
             # A check time: fire only if the whole window passed with nothing matching,
             # and then wait a whole new one.
             if not self._routines.silent(routine):
-                return 0 if self._routines.claim_fire(routine) else None
+                return SKIPPED if self._routines.claim_fire(routine) else None
             self._routines.restart_silence(routine)
         if routine.check_script is not None:
-            return int(self._begin_check(routine))  # counted as ran when it says fire
+            # counted when the check says: ran, skipped or failed
+            return CHECKING if self._begin_check(routine) else SKIPPED
         # A job that must not lose a fire runs first and claims after, so a crash
         # in between repeats it (the job skips a fire it already made).
         after = routine.job.claim_after_fire
-        ran = self._fire(routine, "its time came") if after else False
+        fate = self._fire(routine, "its time came") if after else SKIPPED
         if not self._routines.claim_fire(routine):
             return None
         if not after:
-            ran = self._fire(routine, "its time came")
-        return int(ran)
+            fate = self._fire(routine, "its time came")
+        return fate
 
     def run_now(self, routine: Routine) -> bool:
         """Fire the routine now, leaving its next scheduled fire where it is.
 
         False if it was skipped because its last run is still going.
         """
-        return self._fire(routine, "run by hand", by_hand=True)
+        return self._fire(routine, "run by hand", by_hand=True) != SKIPPED
 
     def _begin_check(self, routine: Routine) -> bool:
         """Start the routine's check off the loop; its result is acted on by `_finish_checks`.
@@ -341,13 +345,13 @@ class RoutineLoop:
             self._checking.discard(routine.id)
             current = self._routines.get(routine.id)
             if current is None or current.state == PAUSED:
-                self._check_ended(routine.id, ran=False)
+                self._check_ended(routine.id, SKIPPED)
                 continue  # removed or paused while it ran: nothing to fire
-            did = self._decide(current, routine, result)
-            self._check_ended(routine.id, ran=bool(did))
-            fired += did
+            fate = self._decide(current, routine, result)
+            self._check_ended(routine.id, fate)
+            fired += fate in (RAN, FAILED)
 
-    def _decide(self, current: Routine, snapshot: Routine, result: ScriptResult) -> int:
+    def _decide(self, current: Routine, snapshot: Routine, result: ScriptResult) -> str:
         verdict = checks.read_verdict(result)
         if isinstance(verdict, checks.CheckError):
             errors = self._routines.record_check(current, ERROR, error=verdict.why)
@@ -364,7 +368,7 @@ class RoutineLoop:
                     kind="check",
                 )
             self._claim_late(snapshot)
-            return 0
+            return FAILED
         self._routines.record_check(
             current,
             FIRE if verdict.fire else QUIET,
@@ -373,10 +377,10 @@ class RoutineLoop:
         )
         if not verdict.fire:
             self._claim_late(snapshot)
-            return 0
-        ran = self._fire(snapshot, "its time came", note=verdict.note)
+            return SKIPPED
+        fate = self._fire(snapshot, "its time came", note=verdict.note)
         self._claim_late(snapshot)
-        return ran
+        return fate
 
     def _claim_late(self, routine: Routine) -> None:
         """Finish a fire the check ended: claim a reminder's, drop what was gathered.
@@ -391,8 +395,10 @@ class RoutineLoop:
 
     def _fire(
         self, routine: Routine, why: str, note: str = "", *, by_hand: bool = False
-    ) -> bool:
+    ) -> str:
         """Run the job unless a worker run of the routine is going: then log a skip.
+
+        Its fate: `RAN`, `SKIPPED` (still going, or nothing gathered) or `FAILED`.
 
         An on-signal routine's job gets the signals gathered for it, and does not run
         for a scheduled fire that gathered none.
@@ -403,7 +409,7 @@ class RoutineLoop:
                 routine, f"skipped, the previous run was still going ({why})"
             )
             signals.regather(routine.id)  # what it gathered waits for the next window
-            return False
+            return SKIPPED
         ctx = FireContext(
             self._ledger,
             self._routines.now(),
@@ -421,7 +427,7 @@ class RoutineLoop:
         if isinstance(routine.trigger, OnSignal):
             run_on = self._gathered(routine)
             if not run_on and why == "its time came":
-                return False
+                return SKIPPED
             ctx = replace(
                 ctx,
                 signals=tuple(run_on),
@@ -433,7 +439,8 @@ class RoutineLoop:
             # One broken routine must not stop the loop; it counts as a failed run.
             log.exception("routine %s failed to fire", routine.id)
             self._failures.failed(routine.id, f"{type(error).__name__}: {error}")
-        return True
+            return FAILED
+        return RAN
 
     def _gathered(self, routine: Routine) -> list[Signal]:
         """The signals an on-signal routine runs on, from its inbox.

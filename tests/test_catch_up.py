@@ -177,8 +177,8 @@ def test_a_wake_leaves_one_summary_of_what_ran_and_what_was_skipped(bench, playb
     sleep_for(bench, 9)
 
     [wake] = bench.wakes.recent()
-    assert (wake.ran, wake.skipped) == (1, 17)
-    assert wake.gist.startswith("Slept 9h: ran 1, skipped 17")
+    assert (wake.ran, wake.skipped, wake.failed) == (1, 17, 0)
+    assert wake.gist == "Slept 9h: ran 1, skipped 17, failed 0"
 
 
 def one_shots(bench, owner="researcher"):
@@ -208,7 +208,7 @@ def test_a_sleep_that_missed_only_one_shots_still_gets_a_summary(bench):
 
     [wake] = bench.wakes.recent()
     assert (wake.ran, wake.skipped) == (2, 0)
-    assert wake.gist.startswith("Slept 9h: ran 2, skipped 0")
+    assert wake.gist == "Slept 9h: ran 2, skipped 0, failed 0"
 
 
 def test_a_daemon_restart_is_not_labelled_as_a_sleep(bench, playbook):
@@ -249,6 +249,41 @@ def test_a_wake_counts_a_routine_whose_check_went_quiet_as_skipped(
 
     [wake] = bench.wakes.recent()
     assert (wake.ran, wake.skipped) == (ran, skipped)
+
+
+def test_a_wake_counts_a_fire_whose_check_errored_as_failed(bench, playbook, tmp_path):
+    home = tmp_path / "agents" / "researcher"
+    check = script(home, "bad.sh", "exit 1")
+    bench.routines.create(
+        NewRoutine(
+            owner="researcher",
+            trigger=EveryTrigger(every=timedelta(hours=1)),
+            job=RunJob(playbook=playbook),
+            check_script=check,
+        )
+    )
+    bench.loop.fire_due()
+
+    sleep_for(bench, 9)
+    bench.loop.settle()
+
+    [wake] = bench.wakes.recent()
+    assert (wake.ran, wake.skipped, wake.failed) == (0, 8, 1)
+    assert wake.gist == "Slept 9h: ran 0, skipped 8, failed 1"
+
+
+def test_a_wake_counts_a_fire_whose_job_raised_as_failed(bench, playbook, monkeypatch):
+    hourly(bench, playbook)
+    bench.loop.fire_due()
+
+    def broken(*_args, **_kwargs):
+        raise OSError("no disk")
+
+    monkeypatch.setattr(RunJob, "fire", broken)
+    sleep_for(bench, 9)
+
+    [wake] = bench.wakes.recent()
+    assert (wake.ran, wake.skipped, wake.failed) == (0, 8, 1)
 
 
 def test_a_quiet_clock_leaves_no_wake_summary(bench, playbook):
