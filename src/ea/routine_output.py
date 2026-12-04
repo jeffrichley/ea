@@ -4,7 +4,7 @@ A run that finishes its task has "ran"; its result reaching the output is a sepa
 fact, kept on the run as `delivery`:
 
 - `delivered`: posted as an item, in the standing thread or in a thread opened for it.
-- `quiet`: the run had nothing to report, so nothing was posted and no thread opened.
+- `quiet`: the run was closed `--quiet` (nothing to report), so nothing was posted and no thread opened.
 - `none`: the routine's output is none.
 - `error`: the output could not be written; `delivery_error` says why. A run that
   never finished its task has no delivery at all.
@@ -27,9 +27,6 @@ log = logging.getLogger(__name__)
 
 Append = Callable[[str, str, str, dict[str, Any], str], Item]
 
-# What a routine's worker finishes with when it has nothing to say (not case-sensitive).
-QUIET_GIST = "nothing to report"
-
 
 class Delivery:
     """Puts finished routine runs' results where their routines say."""
@@ -51,7 +48,7 @@ class Delivery:
         done = self._ledger.require(task.id)
         gist = done.result_gist or ""
         try:
-            outcome = self._post(routine, gist, run_id)
+            outcome = self._post(routine, gist, run_id, done.quiet)
         except Exception as error:
             log.exception("routine %s: output failed", routine.id)
             self._ledger.set_delivery(
@@ -60,11 +57,11 @@ class Delivery:
             return
         self._ledger.set_delivery(run_id, outcome)
 
-    def _post(self, routine: Routine, gist: str, run_id: str) -> str:
+    def _post(self, routine: Routine, gist: str, run_id: str, quiet: bool) -> str:
         output = routine.output
         if isinstance(output, NoOutput):
             return NONE
-        if gist.strip().lower() == QUIET_GIST:
+        if quiet:
             return QUIET
         if isinstance(output, ThreadOutput):
             thread_id = self._standing_thread(routine, output)

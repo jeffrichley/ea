@@ -13,7 +13,6 @@ from ea import exitcodes
 from ea.launcher import FakeLauncher, TextDelta
 from ea.ledger import DONE
 from ea.routine_jobs import NewThreadOutput, NoOutput, RunJob, ThreadOutput
-from ea.routine_output import QUIET_GIST
 from ea.routine_triggers import AtTrigger
 from ea.routines import NewRoutine
 from ea.store import items_table, threads_table
@@ -22,14 +21,14 @@ from helpers import ManualClock, wait_for
 pytestmark = pytest.mark.anyio
 
 
-def make_reporting_bench(make_bench, gist):
-    """A bench whose workers finish their task with `gist`."""
+def make_reporting_bench(make_bench, gist, quiet=False):
+    """A bench whose workers finish their task with `gist`, `--quiet` or not."""
     box = {}
 
     def script(_request):
         ledger = box["bench"].ledger
         [task] = [t for t in ledger.tasks() if t.status == "running"]
-        ledger.done(task, gist, [])
+        ledger.done(task, gist, [], quiet=quiet)
         return [TextDelta("x")]
 
     box["bench"] = make_bench(FakeLauncher(script))
@@ -86,7 +85,7 @@ async def test_a_new_thread_output_opens_a_thread_titled_for_the_routine(make_be
 
 
 async def test_a_quiet_run_posts_nothing_and_opens_no_thread(make_bench):
-    bench = make_reporting_bench(make_bench, QUIET_GIST)
+    bench = make_reporting_bench(make_bench, "all calm", quiet=True)
     thread, _ = standing(bench)
     add(bench, NewThreadOutput())
 
@@ -94,6 +93,15 @@ async def test_a_quiet_run_posts_nothing_and_opens_no_thread(make_bench):
 
     assert messages(bench, thread.id) == []
     assert [t.id for t in bench.store.list_threads()] == [thread.id]
+
+
+async def test_a_gist_that_says_nothing_to_report_is_still_posted(make_bench):
+    bench = make_reporting_bench(make_bench, "nothing to report")
+    thread, _ = standing(bench)
+
+    await fire(bench)
+
+    assert [i.gist for i in messages(bench, thread.id)] == ["nothing to report"]
 
 
 async def test_a_none_output_posts_nothing(make_bench):
@@ -135,7 +143,7 @@ async def test_a_delivered_run_is_recorded_as_ran_and_delivered(make_bench):
 
 
 async def test_a_quiet_or_unrouted_run_is_recorded_as_such(make_bench):
-    quiet = make_reporting_bench(make_bench, QUIET_GIST)
+    quiet = make_reporting_bench(make_bench, "all calm", quiet=True)
     standing(quiet)
     await fire(quiet)
     unrouted = make_reporting_bench(make_bench, "something")
@@ -252,3 +260,29 @@ def cli_add_at(ea, at):
     result = ea("routine", "add", "--json", "--at", at, "--prompt", "x")
     assert result.exit_code == 0, result.output
     return json.loads(result.output)
+
+
+def test_task_done_quiet_marks_a_routine_run_quiet_through_the_cli(
+    make_daemon, agent_cli
+):
+    clock = ManualClock()
+
+    def finish(_request):
+        ledger = daemon.ledger
+        [task] = [t for t in ledger.tasks() if t.status == "running"]
+        done = agent_cli(daemon, daemon.tokens.issue("assistant", None, task.id))
+        assert done("task", "done", task.id, "--gist", "calm", "--quiet").exit_code == 0
+        return [TextDelta("x")]
+
+    daemon = make_daemon(FakeLauncher(finish), clock=clock)
+    thread = daemon.store.create_thread("a topic", "assistant")
+    ea = agent_cli(daemon, daemon.tokens.issue("assistant", thread.id))
+    routine = cli_add_at(ea, "2026-01-01T01:00Z")
+
+    clock.advance(3600)
+    daemon.app.state.routine_loop.wake()
+    wait_for(lambda: [r for r in daemon.ledger.list_runs() if r.delivery is not None])
+
+    shown = json.loads(ea("routine", "show", routine["id"], "--json").output)
+    assert [r["delivery"] for r in shown["runs"]] == ["quiet"]
+    assert [i for i in daemon.store.list_items(thread.id) if i.type == "message"] == []

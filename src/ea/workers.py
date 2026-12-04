@@ -40,7 +40,7 @@ from ea.ledger import (
 from ea.limits import REJECTED, UsageLimits
 from ea.push import PushService
 from ea.routine_failures import RoutineFailures
-from ea.routine_output import QUIET_GIST, Delivery
+from ea.routine_output import Delivery
 from ea.store import GIST_MAX, Item, make_gist
 from ea.tokens import TokenRegistry
 
@@ -62,8 +62,8 @@ FAILURES = {
 def worker_prompt(task: Task) -> str:
     """What a worker session is told: the task, and the two ways to end it."""
     quiet = (
-        f" A routine's result is posted for the principal to read. If there is nothing "
-        f'to report, use the gist "{QUIET_GIST}" and nothing is posted.'
+        " A routine's result is posted for the principal to read. If there is nothing "
+        "to report, add `--quiet` to `ea task done` and nothing is posted."
         if task.routine_id
         else ""
     )

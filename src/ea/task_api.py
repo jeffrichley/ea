@@ -40,6 +40,9 @@ class TaskOut(BaseModel):
     max_seconds: float | None
     model: str | None
     routine_id: str | None
+    cause_routine_id: str | None
+    signal_depth: int
+    quiet: bool
     created_at: str
     updated_at: str
     blocked_by: list[str]
@@ -104,6 +107,7 @@ class DoneBody(BaseModel):
 
     gist: str
     refs: list[str] = Field(default_factory=list)
+    quiet: bool = False
 
 
 class BlockBody(BaseModel):
@@ -248,7 +252,7 @@ def task_router(
     async def done(ref: str, body: DoneBody, session: acting) -> TaskOut:
         task = ledger.resolve(ref)
         _require_assignee(task, session)
-        closed = ledger.done(task, body.gist, body.refs)
+        closed = ledger.done(task, body.gist, body.refs, quiet=body.quiet)
         workers.kick()
         return task_out(closed)
 

@@ -268,6 +268,29 @@ async def test_a_chain_of_signals_stops_at_the_depth_cap_with_a_card(make_bench)
     assert card.routine_id == fourth.id
 
 
+async def test_a_task_a_run_makes_carries_its_routine_and_depth_on(make_bench):
+    bench = make_bench()
+    routine = on(bench, "task.created", {"assignee": "writer"})
+    make_task(bench)
+    fire(bench)
+    [run] = reactions(bench, routine)
+
+    with bench.ledger.signals.acting(run.id):
+        child = make_task(bench, "follow-up", assignee="editor")
+    with bench.ledger.signals.acting(child.id):
+        make_task(bench, "again", assignee="writer")
+    bench.clock.advance(3600)
+
+    assert (child.signal_depth, child.cause_routine_id) == (
+        run.signal_depth,
+        routine.id,
+    )
+    assert (
+        bench.ledger.signals.list_all("task.created")[-1].depth == run.signal_depth + 1
+    )
+    assert bench.loop.fire_due() == 0  # the routine's own chain, not a new cause
+
+
 async def test_the_depth_cap_is_one_setting(make_bench):
     bench = make_bench()
     routine = on(bench, "task.created", {"assignee": "proofer"})

@@ -168,15 +168,27 @@ class Signals:
         task_id = _acting.get() or own_task
         if task_id is None:
             return None, 1
+        cause, depth = self._origin(task_id)
+        return cause, depth + 1
+
+    def _origin(self, task_id: str) -> tuple[str | None, int]:
+        """The routine behind a task, and how deep its chain sits: (None, 0) if none."""
         with self._engine.connect() as conn:
             row = conn.execute(
-                sa.select(tasks_table.c.routine_id, tasks_table.c.signal_depth).where(
-                    tasks_table.c.id == task_id
-                )
+                sa.select(
+                    tasks_table.c.routine_id,
+                    tasks_table.c.cause_routine_id,
+                    tasks_table.c.signal_depth,
+                ).where(tasks_table.c.id == task_id)
             ).first()
         if row is None:
-            return None, 1
-        return row.routine_id, row.signal_depth + 1
+            return None, 0
+        return row.routine_id or row.cause_routine_id, row.signal_depth
+
+    def acting_origin(self) -> tuple[str | None, int]:
+        """The origin of the session now acting, for a task it creates to inherit."""
+        task_id = _acting.get()
+        return self._origin(task_id) if task_id else (None, 0)
 
     # --- recording --------------------------------------------------------------
 

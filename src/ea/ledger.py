@@ -99,6 +99,8 @@ class Task:
     updated_at: str
     blocked_by: tuple[str, ...] = ()
     signal_depth: int = 0
+    cause_routine_id: str | None = None
+    quiet: bool = False
 
 
 @dataclass(frozen=True)
@@ -163,6 +165,7 @@ class NewTask:
     model: str | None = None
     routine_id: str | None = None
     signal_depth: int = 0
+    cause_routine_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -333,6 +336,11 @@ class Ledger:
         """Add a task, or refuse a task that breaks the rules."""
         name = new.name.strip()
         self._check_new(new, name)
+        cause, depth = new.cause_routine_id, new.signal_depth
+        if new.routine_id is None and cause is None:
+            cause, depth = (
+                self.signals.acting_origin()
+            )  # made by a run: its chain goes on
         task_id = uuid.uuid4().hex
         now = self._now()
         with self._engine.begin() as conn:
@@ -356,7 +364,8 @@ class Ledger:
                     max_seconds=new.max_seconds,
                     model=new.model,
                     routine_id=new.routine_id,
-                    signal_depth=new.signal_depth,
+                    signal_depth=depth,
+                    cause_routine_id=cause,
                     created_at=now,
                     updated_at=now,
                 )
@@ -473,8 +482,13 @@ class Ledger:
                 "a redo is a new task, `ea task create --parent`",
             )
 
-    def done(self, task: Task, gist: str, refs: list[str]) -> Task:
-        """Close the task with its result; the gist is required, at most 200 chars."""
+    def done(
+        self, task: Task, gist: str, refs: list[str], *, quiet: bool = False
+    ) -> Task:
+        """Close the task with its result; the gist is required, at most 200 chars.
+
+        `quiet` says a routine run had nothing to report: its result is not delivered.
+        """
         self._require_live(task)
         gist = gist.strip()
         if not gist:
@@ -493,7 +507,12 @@ class Ledger:
                 "`ea task show` names them",
             )
         return self._update(
-            task.id, status=DONE, result_gist=gist, result_refs=refs, block_reason=None
+            task.id,
+            status=DONE,
+            result_gist=gist,
+            result_refs=refs,
+            block_reason=None,
+            quiet=quiet,
         )
 
     def block(self, task: Task, reason: str, on: Task | None = None) -> Task:

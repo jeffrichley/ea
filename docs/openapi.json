@@ -419,6 +419,11 @@
             "title": "Gist",
             "type": "string"
           },
+          "quiet": {
+            "default": false,
+            "title": "Quiet",
+            "type": "boolean"
+          },
           "refs": {
             "items": {
               "type": "string"
@@ -1792,6 +1797,17 @@
             "title": "Brief",
             "type": "string"
           },
+          "cause_routine_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause Routine Id"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -1884,6 +1900,10 @@
               }
             ],
             "title": "Parent Id"
+          },
+          "quiet": {
+            "title": "Quiet",
+            "type": "boolean"
           },
           "requester": {
             "title": "Requester",
@@ -1925,6 +1945,10 @@
             "title": "Runs",
             "type": "array"
           },
+          "signal_depth": {
+            "title": "Signal Depth",
+            "type": "integer"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -1965,6 +1989,9 @@
           "max_seconds",
           "model",
           "routine_id",
+          "cause_routine_id",
+          "signal_depth",
+          "quiet",
           "created_at",
           "updated_at",
           "blocked_by",
@@ -2002,6 +2029,17 @@
           "brief": {
             "title": "Brief",
             "type": "string"
+          },
+          "cause_routine_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause Routine Id"
           },
           "created_at": {
             "title": "Created At",
@@ -2096,6 +2134,10 @@
             ],
             "title": "Parent Id"
           },
+          "quiet": {
+            "title": "Quiet",
+            "type": "boolean"
+          },
           "requester": {
             "title": "Requester",
             "type": "string"
@@ -2128,6 +2170,10 @@
               }
             ],
             "title": "Routine Id"
+          },
+          "signal_depth": {
+            "title": "Signal Depth",
+            "type": "integer"
           },
           "status": {
             "title": "Status",
@@ -2169,6 +2215,9 @@
           "max_seconds",
           "model",
           "routine_id",
+          "cause_routine_id",
+          "signal_depth",
+          "quiet",
           "created_at",
           "updated_at",
           "blocked_by"

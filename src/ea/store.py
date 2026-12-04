@@ -84,6 +84,11 @@ tasks_table = sa.Table(
     sa.Column("routine_id", sa.ForeignKey("routines.id", ondelete="SET NULL")),
     # How deep a signal chain the task's routine run sits in; 0 for any other task.
     sa.Column("signal_depth", sa.Integer, nullable=False, server_default="0"),
+    # The routine whose run caused this task (made it, or made what made it), so a
+    # chain of routines and tasks stays one chain; None for a task no routine caused.
+    sa.Column("cause_routine_id", sa.String),
+    # A routine run closed with `--quiet`: it had nothing to report.
+    sa.Column("quiet", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.Column("created_at", sa.String, nullable=False),
     sa.Column("updated_at", sa.String, nullable=False),
 )

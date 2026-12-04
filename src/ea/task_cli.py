@@ -141,11 +141,20 @@ def done(
     task: str = typer.Argument(..., help="Name or id."),
     gist: str = typer.Option(..., "--gist", help="The result, at most 200 chars."),
     ref: list[str] = REFS,
+    quiet: bool = typer.Option(
+        False,
+        "--quiet",
+        help="A routine run with nothing to report: the result is not posted.",
+    ),
     as_json: bool = JSON,
 ) -> None:
     """Close a task with its result; a closed task never reopens."""
     _print(
-        call("POST", f"/agent/tasks/{task}/done", body={"gist": gist, "refs": ref}),
+        call(
+            "POST",
+            f"/agent/tasks/{task}/done",
+            body={"gist": gist, "refs": ref, "quiet": quiet},
+        ),
         as_json,
     )
 

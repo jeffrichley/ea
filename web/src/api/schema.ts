@@ -905,6 +905,11 @@ export interface components {
         DoneBody: {
             /** Gist */
             gist: string;
+            /**
+             * Quiet
+             * @default false
+             */
+            quiet: boolean;
             /** Refs */
             refs?: string[];
         };
@@ -1402,6 +1407,8 @@ export interface components {
             blockers: components["schemas"]["Blocker"][];
             /** Brief */
             brief: string;
+            /** Cause Routine Id */
+            cause_routine_id: string | null;
             /** Created At */
             created_at: string;
             /** Due */
@@ -1424,6 +1431,8 @@ export interface components {
             not_before_reason: string | null;
             /** Parent Id */
             parent_id: string | null;
+            /** Quiet */
+            quiet: boolean;
             /** Requester */
             requester: string;
             /** Result Gist */
@@ -1434,6 +1443,8 @@ export interface components {
             routine_id: string | null;
             /** Runs */
             runs: components["schemas"]["RunOut"][];
+            /** Signal Depth */
+            signal_depth: number;
             /** Status */
             status: string;
             /** Thread Id */
@@ -1454,6 +1465,8 @@ export interface components {
             blocked_by: string[];
             /** Brief */
             brief: string;
+            /** Cause Routine Id */
+            cause_routine_id: string | null;
             /** Created At */
             created_at: string;
             /** Due */
@@ -1476,6 +1489,8 @@ export interface components {
             not_before_reason: string | null;
             /** Parent Id */
             parent_id: string | null;
+            /** Quiet */
+            quiet: boolean;
             /** Requester */
             requester: string;
             /** Result Gist */
@@ -1484,6 +1499,8 @@ export interface components {
             result_refs: string[];
             /** Routine Id */
             routine_id: string | null;
+            /** Signal Depth */
+            signal_depth: number;
             /** Status */
             status: string;
             /** Thread Id */
