@@ -87,7 +87,7 @@ def test_a_quiet_check_fires_nothing_and_shows_as_last_checked_quiet(make_bench,
     assert bench.ledger.tasks() == []
     assert bench.ledger.list_runs() == []
     assert bench.ledger.home_notices() == []
-    assert last_check(bench, routine)["outcome"] == "quiet"
+    assert last_check(bench, routine).outcome == "quiet"
 
 
 async def test_a_check_that_fires_puts_its_note_in_the_workers_prompt(make_bench, home):
@@ -161,9 +161,9 @@ def test_state_of_16kb_is_saved_and_larger_state_is_an_error_not_saved(
 
     fire(bench)
 
-    assert last_check(bench, fits)["outcome"] == "quiet"
+    assert last_check(bench, fits).outcome == "quiet"
     assert bench.routines.require(fits.id).check_state == "x" * (BIG - 2)
-    assert last_check(bench, too_big)["outcome"] == "error"
+    assert last_check(bench, too_big).outcome == "error"
     assert bench.routines.require(too_big.id).check_state is None
 
 
@@ -188,7 +188,7 @@ def test_bad_output_a_failed_exit_or_a_timeout_is_an_error_and_nothing_fires(
     fire(bench)
 
     assert bench.ledger.tasks() == []
-    assert last_check(bench, routine)["outcome"] == "error"
+    assert last_check(bench, routine).outcome == "error"
 
 
 def test_three_errors_in_a_row_raise_a_card_and_two_do_not(make_bench, home):

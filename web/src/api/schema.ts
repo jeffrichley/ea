@@ -857,6 +857,23 @@ export interface components {
             wakes: components["schemas"]["WakeOut"][];
         };
         /**
+         * CheckRun
+         * @description How a routine's check last ended, and how many checks in a row ended in error.
+         */
+        CheckRun: {
+            /** At */
+            at: string;
+            /** Error */
+            error?: string | null;
+            /**
+             * Errors
+             * @default 0
+             */
+            errors: number;
+            /** Outcome */
+            outcome: string;
+        };
+        /**
          * ChoiceBody
          * @description What `ea ask choice` sends.
          */
@@ -1197,10 +1214,7 @@ export interface components {
             job: {
                 [key: string]: unknown;
             };
-            /** Last Check */
-            last_check: {
-                [key: string]: unknown;
-            } | null;
+            last_check: components["schemas"]["CheckRun"] | null;
             /** Last Fired At */
             last_fired_at: string | null;
             /** Name */
@@ -1218,9 +1232,7 @@ export interface components {
             /** Runs */
             runs: components["schemas"]["RoutineRunOut"][];
             /** Skips */
-            skips: {
-                [key: string]: string;
-            }[];
+            skips: components["schemas"]["Skip"][];
             /** State */
             state: string;
             /** Thread Id */
@@ -1257,10 +1269,7 @@ export interface components {
             job: {
                 [key: string]: unknown;
             };
-            /** Last Check */
-            last_check: {
-                [key: string]: unknown;
-            } | null;
+            last_check: components["schemas"]["CheckRun"] | null;
             /** Last Fired At */
             last_fired_at: string | null;
             /** Name */
@@ -1276,9 +1285,7 @@ export interface components {
             /** Pause Reason */
             pause_reason: string | null;
             /** Skips */
-            skips: {
-                [key: string]: string;
-            }[];
+            skips: components["schemas"]["Skip"][];
             /** State */
             state: string;
             /** Thread Id */
@@ -1353,6 +1360,16 @@ export interface components {
         Seen: {
             /** Id */
             id: string;
+        };
+        /**
+         * Skip
+         * @description A fire that was skipped, and why.
+         */
+        Skip: {
+            /** At */
+            at: string;
+            /** Reason */
+            reason: string;
         };
         /**
          * Stopped

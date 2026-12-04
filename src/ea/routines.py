@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import sqlalchemy as sa
+from pydantic import BaseModel
 from sqlalchemy.engine import Row
 
 from ea.api_common import refuse
@@ -66,6 +67,22 @@ PROMPT_MAX = 500
 NAME_MAX = 60
 
 
+class Skip(BaseModel):
+    """A fire that was skipped, and why."""
+
+    at: str
+    reason: str
+
+
+class CheckRun(BaseModel):
+    """How a routine's check last ended, and how many checks in a row ended in error."""
+
+    at: str
+    outcome: str
+    error: str | None = None
+    errors: int = 0
+
+
 @dataclass(frozen=True)
 class Routine:
     """One routine: what fires it, what it does, and where it stands."""
@@ -85,11 +102,11 @@ class Routine:
     last_fired_at: str | None
     created_at: str
     updated_at: str
-    skips: list[dict[str, str]] = field(default_factory=list)
+    skips: list[Skip] = field(default_factory=list)
     catchup: CatchUp = field(default_factory=CatchUp)
     check_script: str | None = None
     check_state: Any = None  # what the check saved: its own JSON
-    last_check: dict[str, Any] | None = None  # {at, outcome, error, errors}
+    last_check: CheckRun | None = None
 
     def fire_time(self) -> datetime | None:
         """When it fires next, as a time; None for one waiting on a signal or spent."""
@@ -120,11 +137,13 @@ def _routine(row: Row[Any]) -> Routine:
         last_fired_at=m["last_fired_at"],
         created_at=m["created_at"],
         updated_at=m["updated_at"],
-        skips=m["skips"] or [],
+        skips=[Skip.model_validate(s) for s in m["skips"] or []],
         catchup=CatchUp.model_validate(m["catchup"]) if m["catchup"] else CatchUp(),
         check_script=m["check_script"],
         check_state=(m["check_state"] or {}).get("state"),
-        last_check=(m["check_state"] or {}).get("last"),
+        last_check=CheckRun.model_validate(last)
+        if (last := (m["check_state"] or {}).get("last"))
+        else None,
     )
 
 
@@ -654,12 +673,12 @@ class Routines:
             kept = state if has_state and not error else current.get("state")
             envelope = {
                 "state": kept,
-                "last": {
-                    "at": iso(self._store.now()),
-                    "outcome": outcome,
-                    "error": error,
-                    "errors": errors,
-                },
+                "last": CheckRun(
+                    at=iso(self._store.now()),
+                    outcome=outcome,
+                    error=error,
+                    errors=errors,
+                ).model_dump(),
             }
             conn.execute(
                 sa.update(routines_table)
@@ -677,7 +696,9 @@ class Routines:
                     routines_table.c.id == routine.id
                 )
             ).scalar()
-            skips = [*(current or []), {"at": now, "reason": reason}][-SKIPS_KEPT:]
+            skips = [*(current or []), Skip(at=now, reason=reason).model_dump()][
+                -SKIPS_KEPT:
+            ]
             conn.execute(
                 sa.update(routines_table)
                 .where(routines_table.c.id == routine.id)

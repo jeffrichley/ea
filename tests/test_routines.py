@@ -257,7 +257,7 @@ async def test_a_fire_while_the_previous_run_is_going_is_skipped_and_logged(
 
     assert len(bench.ledger.tasks()) == 1
     [skip] = bench.routines.require(routine.id).skips
-    assert skip["at"] == bench.clock.at(0).isoformat()
+    assert skip.at == bench.clock.at(0).isoformat()
     assert bench.routines.require(routine.id).state == SPENT  # the slot was still used
 
 

@@ -329,6 +329,41 @@
         "title": "BriefOut",
         "type": "object"
       },
+      "CheckRun": {
+        "description": "How a routine's check last ended, and how many checks in a row ended in error.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "errors": {
+            "default": 0,
+            "title": "Errors",
+            "type": "integer"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "outcome"
+        ],
+        "title": "CheckRun",
+        "type": "object"
+      },
       "ChoiceBody": {
         "description": "What `ea ask choice` sends.",
         "properties": {
@@ -1185,14 +1220,12 @@
           "last_check": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/CheckRun"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Last Check"
+            ]
           },
           "last_fired_at": {
             "anyOf": [
@@ -1249,10 +1282,7 @@
           },
           "skips": {
             "items": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
+              "$ref": "#/components/schemas/Skip"
             },
             "title": "Skips",
             "type": "array"
@@ -1358,14 +1388,12 @@
           "last_check": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/CheckRun"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Last Check"
+            ]
           },
           "last_fired_at": {
             "anyOf": [
@@ -1415,10 +1443,7 @@
           },
           "skips": {
             "items": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
+              "$ref": "#/components/schemas/Skip"
             },
             "title": "Skips",
             "type": "array"
@@ -1682,6 +1707,25 @@
           "id"
         ],
         "title": "Seen",
+        "type": "object"
+      },
+      "Skip": {
+        "description": "A fire that was skipped, and why.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "reason"
+        ],
+        "title": "Skip",
         "type": "object"
       },
       "Stopped": {

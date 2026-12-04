@@ -37,7 +37,7 @@ from ea.routine_triggers import (
     parse_hours,
     parse_interval,
 )
-from ea.routines import NewRoutine, Routine, Routines
+from ea.routines import CheckRun, NewRoutine, Routine, Routines, Skip
 from ea.signals import parse_filter
 from ea.task_api import parse_time
 from ea.tokens import AgentSession
@@ -61,10 +61,10 @@ class RoutineOut(BaseModel):
     last_fired_at: str | None
     created_at: str
     updated_at: str
-    skips: list[dict[str, str]]
+    skips: list[Skip]
     catchup: dict[str, Any]
     check_script: str | None
-    last_check: dict[str, Any] | None
+    last_check: CheckRun | None
 
 
 class NewRoutineBody(BaseModel):
@@ -225,7 +225,7 @@ def routine_out(routine: Routine) -> RoutineOut:
         last_fired_at=routine.last_fired_at,
         created_at=routine.created_at,
         updated_at=routine.updated_at,
-        skips=routine.skips,
+        skips=list(routine.skips),
         catchup=routine.catchup.model_dump(mode="json"),
         check_script=routine.check_script,
         last_check=routine.last_check,
