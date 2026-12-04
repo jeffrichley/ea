@@ -9,7 +9,7 @@ event: those are the principal's and the daemon's.
 from collections.abc import Callable
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel
 
 from ea.api_common import ItemOut, Text, refuse, require_thread
@@ -136,6 +136,7 @@ def session_dependency(tokens: TokenRegistry) -> Callable[..., AgentSession]:
     """The route dependency that finds the calling session from its token, or 401."""
 
     def current_session(
+        request: Request,
         authorization: Annotated[str | None, Header()] = None,
     ) -> AgentSession:
         token = (authorization or "").removeprefix("Bearer ").strip()
@@ -145,6 +146,12 @@ def session_dependency(tokens: TokenRegistry) -> Callable[..., AgentSession]:
                 401,
                 "no live session token: `ea` acts only inside a session, "
                 "where EA_TOKEN is set; `ea whoami` checks it",
+            )
+        if session.read_only and request.method not in ("GET", "HEAD"):
+            raise refuse(
+                403,
+                "this token reads only: a check may run `ea` read verbs, "
+                "not change anything",
             )
         return session
 

@@ -84,6 +84,12 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
         "(a thread per run with something to say) or 'none'. "
         "Default: the thread you are in.",
     ),
+    check: str | None = typer.Option(
+        None,
+        "--check",
+        help="A script in your home that runs first and prints {fire, state, note} "
+        "as JSON; fire false ends the fire quietly.",
+    ),
     as_json: bool = JSON,
 ) -> None:
     """Add a routine for you: a worker session does the playbook or prompt, a reminder fires, or a script runs.
@@ -109,6 +115,7 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
         "timeout": timeout,
         "name": name,
         "output": output,
+        "check": check,
     }
     routine = call("POST", "/agent/routines", body=body)
     typer.echo(json.dumps(routine) if as_json else routine["id"])
@@ -143,6 +150,11 @@ def show(
     for key in ("pause_reason", "last_fired_at"):
         if found[key]:
             typer.echo(f"{key}: {found[key]}")
+    last = found.get("last_check")
+    if last:
+        detail = f" ({last['error']})" if last["error"] else ""
+        word = "quiet" if last["outcome"] == "quiet" else last["outcome"]
+        typer.echo(f"last checked {last['at']}, {word}{detail}")
     for run in found["runs"]:
         note = f" ({run['delivery_error']})" if run["delivery_error"] else ""
         typer.echo(

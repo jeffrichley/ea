@@ -3,6 +3,9 @@
 No daemon or HTTP; the CLI side is in test_routines_cli.py.
 """
 
+import json
+import stat
+
 import pytest
 from fastapi import HTTPException
 
@@ -331,3 +334,51 @@ async def test_signals_that_come_while_a_run_is_going_wait_for_it_to_end(make_be
 
     _, later = reactions(bench, routine)
     assert "second" in later.brief
+
+
+def checked(bench, tmp_path, verdict):
+    """An on-signal routine whose check prints `verdict`."""
+    home = tmp_path / "agents" / "researcher" / "scripts"
+    home.mkdir(parents=True, exist_ok=True)
+    path = home / "check.sh"
+    path.write_text(f"#!/bin/sh\necho '{json.dumps(verdict)}'\n")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+    return bench.routines.create(
+        NewRoutine(
+            owner="researcher",
+            trigger=OnSignal(on="task.created"),
+            job=RunJob(prompt="react"),
+            check_script="scripts/check.sh",
+        )
+    )
+
+
+async def test_a_check_that_says_fire_runs_the_job_with_the_gathered_signals(
+    make_bench, tmp_path
+):
+    bench = make_bench()
+    routine = checked(bench, tmp_path, {"fire": True, "note": "worth a look"})
+
+    make_task(bench)
+    bench.clock.advance(GATHER_SECONDS)
+    bench.loop.fire_due()
+    bench.loop.settle()
+
+    [reaction] = reactions(bench, routine)
+    assert "write the report" in reaction.brief
+    assert "worth a look" in reaction.brief
+
+
+async def test_a_quiet_check_drops_the_signals_it_was_asked_about(make_bench, tmp_path):
+    bench = make_bench()
+    routine = checked(bench, tmp_path, {"fire": False})
+
+    make_task(bench)
+    bench.clock.advance(GATHER_SECONDS)
+    bench.loop.fire_due()
+    bench.loop.settle()
+    bench.clock.advance(3600)
+    bench.loop.fire_due()
+
+    assert reactions(bench, routine) == []
+    assert bench.ledger.signals.take(routine.id) == ([], [])

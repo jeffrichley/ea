@@ -13,16 +13,21 @@ moves the clock and calls `fire_due`.
 
 import asyncio
 import contextlib
+import json
 import logging
+import queue
 import threading
 from collections.abc import Callable
 from dataclasses import replace
 
+from ea import checks
 from ea.ledger import ASSISTANT, Ledger
 from ea.push import PushService
-from ea.routines import FireContext, OnSignal, Routine, Routines
+from ea.routines import PAUSED, FireContext, OnSignal, Routine, Routines
+from ea.scripts import ScriptResult, run_script
 from ea.signals import Signal
 from ea.store import make_gist
+from ea.tokens import TokenRegistry
 
 log = logging.getLogger(__name__)
 
@@ -32,13 +37,14 @@ MAX_SLEEP_SECONDS = 60.0
 class RoutineLoop:
     """Fires routines when they are due."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913, PLR0917 -- wiring: the loop's collaborators
         self,
         routines: Routines,
         ledger: Ledger,
         kick: Callable[[], None],
         max_sleep: float = MAX_SLEEP_SECONDS,
         push: PushService | None = None,
+        tokens: TokenRegistry | None = None,
     ) -> None:
         """Fire `routines`' jobs against `ledger`; `kick` nudges the worker manager."""
         self._routines = routines
@@ -46,6 +52,11 @@ class RoutineLoop:
         self._kick = kick
         self._max_sleep = max_sleep
         self._push = push
+        self._tokens = tokens
+        self._checking: set[str] = set()  # routines whose check is running
+        self._checked: queue.SimpleQueue[tuple[Routine, ScriptResult]] = (
+            queue.SimpleQueue()
+        )
         self._wake = asyncio.Event()
         self._running: asyncio.AbstractEventLoop | None = None
         self._threads: list[threading.Thread] = []
@@ -79,13 +90,24 @@ class RoutineLoop:
         for thread in list(self._threads):
             thread.join(timeout)
 
+    def settle(self) -> int:
+        """Wait for background work and checks started so far, then act on them.
+
+        For tests. Returns how many jobs fired from checks.
+        """
+        self.join()
+        return self._finish_checks()
+
     def fire_due(self) -> int:
         """Fire every routine whose time has come; return how many fired."""
         self._ledger.signals.sweep(self._ledger)
-        fired = 0
+        fired = self._finish_checks()
         if self._push is not None:
             self._push.release_held()  # quiet hours holds pushes, not routines
         for routine in self._routines.due():
+            if routine.check_script is not None:
+                self._begin_check(routine)
+                continue
             # A job that must not lose a fire runs first and claims after, so a crash
             # in between repeats it (the job skips a fire it already made).
             after = getattr(routine.job, "claim_after_fire", False)
@@ -104,7 +126,104 @@ class RoutineLoop:
         """
         return self._fire(routine, "run by hand")
 
-    def _fire(self, routine: Routine, why: str) -> bool:
+    def _begin_check(self, routine: Routine) -> None:
+        """Start the routine's check off the loop; its result is acted on by `_finish_checks`.
+
+        A reminder claims its fire only after the job ran (see `fire_due`), so it stays
+        due while its check runs; `_checking` keeps the loop from starting it twice.
+        """
+        if routine.id in self._checking:
+            return
+        if not getattr(routine.job, "claim_after_fire", False):
+            if not self._routines.claim_fire(routine):
+                return
+            if routine.job.type == "run" and self._ledger.routine_going(routine.id):
+                self._routines.log_skip(
+                    routine, "skipped, the previous run was still going (its time came)"
+                )
+                self._ledger.signals.regather(routine.id)
+                return
+        self._checking.add(routine.id)
+        session = self._tokens.issue_read_only(routine.owner) if self._tokens else None
+        env = self._tokens.env(session) if self._tokens and session else {}
+        stdin = json.dumps(routine.check_state)
+        home = self._routines.agents_root / routine.owner
+
+        def work() -> None:
+            try:
+                result = run_script(
+                    home,
+                    routine.owner,
+                    routine.check_script or "",
+                    checks.CHECK_TIMEOUT_SECONDS,
+                    extra_env=env,
+                    stdin=stdin,
+                )
+            except Exception as error:
+                log.exception("check of routine %s failed to run", routine.id)
+                result = checks.error_result(error)
+            finally:
+                if self._tokens and session:
+                    self._tokens.revoke(session.token)
+            self._checked.put((routine, result))
+            self.wake()
+
+        self._background(work)
+
+    def _finish_checks(self) -> int:
+        """Act on every finished check: record it, then fire the job or stay quiet."""
+        fired = 0
+        while True:
+            try:
+                routine, result = self._checked.get_nowait()
+            except queue.Empty:
+                return fired
+            self._checking.discard(routine.id)
+            current = self._routines.get(routine.id)
+            if current is None or current.state == PAUSED:
+                continue  # removed or paused while it ran: nothing to fire
+            fired += self._decide(current, routine, result)
+
+    def _decide(self, current: Routine, snapshot: Routine, result: ScriptResult) -> int:
+        verdict = checks.read_verdict(result)
+        if isinstance(verdict, str):
+            errors = self._routines.record_check(current, checks.FAILED, error=verdict)
+            if errors == checks.ERRORS_BEFORE_CARD:
+                self._ledger.add_notice(
+                    current.owner,
+                    make_gist(
+                        f"Check of routine {current.name} failed "
+                        f"{errors} times in a row: {verdict}"
+                    ),
+                    urgent=False,
+                )
+            self._claim_late(snapshot)
+            return 0
+        self._routines.record_check(
+            current,
+            checks.FIRE if verdict.fire else checks.QUIET,
+            state=verdict.state,
+            has_state=verdict.has_state,
+        )
+        if not verdict.fire:
+            self._claim_late(snapshot)
+            return 0
+        ran = self._fire(snapshot, "its time came", note=verdict.note)
+        self._claim_late(snapshot)
+        return ran
+
+    def _claim_late(self, routine: Routine) -> None:
+        """Finish a fire the check ended: claim a reminder's, drop what was gathered.
+
+        A quiet or failed check leaves nothing to act on, so the signals an on-signal
+        routine gathered are dropped (a fire that ran has taken them already).
+        """
+        if isinstance(routine.trigger, OnSignal):
+            self._ledger.signals.take(routine.id)
+        if getattr(routine.job, "claim_after_fire", False):
+            self._routines.claim_fire(routine)
+
+    def _fire(self, routine: Routine, why: str, note: str = "") -> bool:
         """Run the job unless a worker run of the routine is going: then log a skip.
 
         An on-signal routine's job gets the signals gathered for it, and does not run
@@ -125,6 +244,7 @@ class RoutineLoop:
             self._routines.agents_root,
             self._background,
             self._routines.thread_exists,
+            note,
         )
         if isinstance(routine.trigger, OnSignal):
             run_on = self._gathered(routine)
