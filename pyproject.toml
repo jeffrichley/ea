@@ -4,8 +4,15 @@ version = "0.1.0"
 description = "Executive assistant: a daemon, a PWA and a CLI around Claude Code sessions"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
+    "claude-agent-sdk>=0.2.189",
+    "fastapi>=0.165.0",
+    "httpx>=0.29.0",
+    "pywebpush>=2.5.0",
     "rich>=13.0",
+    "sqlalchemy>=2.1.9",
     "typer>=0.12",
+    "uvicorn>=0.55.0",
 ]
 
 [project.scripts]
@@ -14,6 +21,7 @@ ea = "ea.cli:app"
 [dependency-groups]
 dev = [
     "commitizen>=4.18.0",
+    "hypothesis>=6.170.27",
     "mypy>=2.3.0",
     "pre-commit>=4.0",
     "pytest>=8.0",
@@ -97,6 +105,11 @@ python_version = "3.12"
 strict = true
 warn_unused_ignores = true
 files = ["src/ea"]
+
+[[tool.mypy.overrides]]
+# pywebpush and py_vapid ship no type stubs or py.typed marker.
+module = ["py_vapid", "pywebpush"]
+ignore_missing_imports = true
 
 [tool.vulture]
 paths = ["src"]

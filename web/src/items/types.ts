@@ -32,6 +32,8 @@ export interface Attachment {
   name: string;
   media_type: string;
   size_bytes: number;
+  /** Where the file can be opened; not every shown attachment has one. */
+  url?: string;
 }
 
 /** A thread named from inside another one: a child, a split, a spin-off. */
@@ -151,7 +153,8 @@ export interface ProgressItem extends ItemBase {
   /** Left out when the agent can't say how far along it is. */
   percent: number | null;
   latest: string;
-  status: "running" | "done" | "failed";
+  /** Cancelled and blocked come from the task's own state, never from the agent. */
+  status: "running" | "done" | "failed" | "cancelled" | "blocked";
 }
 
 // ---- handoff ----
@@ -232,7 +235,9 @@ export type EventDetail =
       thread: ThreadLink;
     }
   | { kind: "run_failed"; agent_id: string; reason: string }
-  | { kind: "cap_hit"; agent_id: string; cap: string };
+  | { kind: "cap_hit"; agent_id: string; cap: string }
+  /** A note the daemon's gist says in full: a stopped run, a usage limit. */
+  | { kind: "note"; text: string };
 
 export interface EventItem extends ItemBase {
   type: "event";
@@ -256,4 +261,6 @@ export type ItemType = Item["type"];
 /** An item from a newer daemon, or of a type this PWA predates: drawn as its gist. */
 export interface UnknownItem extends ItemBase {
   type: string;
+  /** Set when the type is one this PWA knows but the body isn't one it can read. */
+  unreadable?: true;
 }

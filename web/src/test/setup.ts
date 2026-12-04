@@ -9,8 +9,21 @@ beforeAll(() => {
 });
 afterEach(() => {
   cleanup();
+  window.location.hash = "";
   server.resetHandlers();
 });
 afterAll(() => {
   server.close();
 });
+
+// jsdom has no layout, so nothing scrolls.
+Element.prototype.scrollIntoView = () => undefined;
+
+// jsdom has no screen either: every media query reads as a phone's. ea reads only
+// `matches`, so the stand-in carries no listeners.
+window.matchMedia = (query: string) =>
+  Object.assign(new EventTarget(), {
+    matches: false,
+    media: query,
+    onchange: null,
+  }) as unknown as MediaQueryList;

@@ -66,6 +66,7 @@ export function ChoiceItem({ item, onAnswer }: ChoiceItemProps) {
       {open && typing && (
         <TextArea
           label={`Something else, for ${agent.name}`}
+          focusOnMount
           value={text}
           onChange={(event) => {
             setText(event.target.value);

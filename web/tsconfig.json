@@ -20,5 +20,11 @@
     "noEmit": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", ".storybook/*.ts", "vite.config.ts"]
+  "include": [
+    "src",
+    "e2e",
+    ".storybook/*.ts",
+    "vite.config.ts",
+    "playwright.config.ts"
+  ]
 }

@@ -149,3 +149,15 @@ export const BlankSomethingElseCannotBeSent = meta.story({
     await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled();
   },
 });
+
+export const SomethingElsePutsTheCursorInItsBox = meta.story({
+  tags: ["!dev"],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Something else…" }),
+    );
+    await expect(
+      canvas.getByRole("textbox", { name: /Something else/ }),
+    ).toHaveFocus();
+  },
+});

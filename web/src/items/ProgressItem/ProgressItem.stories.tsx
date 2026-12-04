@@ -67,3 +67,23 @@ export const Failed = meta.story({
     await expect(canvas.getByText(/timed out/)).toBeVisible();
   },
 });
+
+export const Cancelled = meta.story({
+  args: { item: { ...running, status: "cancelled", latest: "Cancelled" } },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("Cancelled", { selector: "span" }),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("progressbar")).toBeNull();
+  },
+});
+
+export const Blocked = meta.story({
+  args: {
+    item: { ...running, status: "blocked", latest: "No access to the archive" },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Blocked")).toBeVisible();
+    await expect(canvas.getByText(/No access/)).toBeVisible();
+  },
+});

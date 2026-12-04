@@ -1,0 +1,170 @@
+import type { components } from "./schema";
+import { apiUrl } from "./url";
+
+/** The daemon's shapes, as generated from its OpenAPI schema (`npm run api`). */
+export type ThreadOut = components["schemas"]["ThreadOut"];
+export type ItemOut = components["schemas"]["ItemOut"];
+export type AttachmentOut = components["schemas"]["AttachmentOut"];
+
+/** The daemon answered, but not with success. */
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, url: string) {
+    super(`${url} answered ${String(status)}`);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(apiUrl(path), init);
+  if (!response.ok) throw new ApiError(response.status, path);
+  return (await response.json()) as T;
+}
+
+function post<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function listThreads(signal?: AbortSignal): Promise<ThreadOut[]> {
+  return request<ThreadOut[]>("/threads", signal ? { signal } : undefined);
+}
+
+/** Interrupts the thread's current turn at once. */
+export function stopThread(threadId: string): Promise<{ stopped: boolean }> {
+  return post<{ stopped: boolean }>(`/threads/${threadId}/stop`, {});
+}
+
+/** Starts a thread held by the Assistant, which answers at once. */
+/** Starts a thread; `attachments` are ids from `stageAttachment`. */
+export function createThread(
+  text: string,
+  attachments: readonly string[] = [],
+): Promise<ThreadOut> {
+  const body = attachments.length > 0 ? { text, attachments } : { text };
+  return post<ThreadOut>("/threads", body);
+}
+
+/** Holds a file picked before its thread exists, for `createThread` to name. */
+export function stageAttachment(file: File): Promise<AttachmentOut> {
+  return request<AttachmentOut>(
+    `/attachments?name=${encodeURIComponent(file.name)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file,
+    },
+  );
+}
+
+/** Sends a message; `attachments` are ids from `uploadAttachment` on this thread. */
+export function postMessage(
+  threadId: string,
+  text: string,
+  attachments: readonly string[] = [],
+): Promise<ItemOut> {
+  const body = attachments.length > 0 ? { text, attachments } : { text };
+  return post<ItemOut>(`/threads/${threadId}/messages`, body);
+}
+
+/** Saves a file with the thread, to be named in its next message. */
+export function uploadAttachment(
+  threadId: string,
+  file: File,
+): Promise<AttachmentOut> {
+  return request<AttachmentOut>(
+    `/threads/${threadId}/attachments?name=${encodeURIComponent(file.name)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file,
+    },
+  );
+}
+
+/** Where an attachment's bytes are. */
+export function attachmentUrl(threadId: string, attachmentId: string): string {
+  return apiUrl(`/threads/${threadId}/attachments/${attachmentId}`);
+}
+
+export type TaskOut = components["schemas"]["TaskOut"];
+export type RunOut = components["schemas"]["RunOut"];
+export type TaskDetail = components["schemas"]["TaskDetail"];
+
+/** Every task on the ledger, any assignee, any status, each with its runs. */
+export function listTasks(signal?: AbortSignal): Promise<TaskDetail[]> {
+  return request<TaskDetail[]>("/tasks", signal ? { signal } : undefined);
+}
+
+/** What the principal sends to answer an approval request or a choice. */
+export type AskAnswer =
+  | { decision: "approved"; edited_payload: string | null }
+  | { decision: "declined" }
+  | { option_id: string }
+  | { something_else: string };
+
+/** Answers an ask once; the daemon refuses (409) one already answered or withdrawn. */
+export function answerAsk(
+  threadId: string,
+  itemId: string,
+  answer: AskAnswer,
+): Promise<ItemOut> {
+  return post<ItemOut>(`/threads/${threadId}/items/${itemId}/answer`, {
+    ...answer,
+    via: "pwa",
+  });
+}
+
+/** Answers an ask that was filed with no thread, by the task behind it. */
+export function answerHeldAsk(
+  taskId: string,
+  answer: AskAnswer,
+): Promise<ItemOut> {
+  return post<ItemOut>(`/tasks/${taskId}/answer`, { ...answer, via: "pwa" });
+}
+
+export type BriefOut = components["schemas"]["BriefOut"];
+export type FailureOut = components["schemas"]["FailureOut"];
+export type BriefNotice = components["schemas"]["HomeNoticeOut"];
+
+/** What Home shows: what needs the principal, what is moving, what got done. */
+export function getBrief(signal?: AbortSignal): Promise<BriefOut> {
+  return request<BriefOut>("/brief", signal ? { signal } : undefined);
+}
+
+/** Marks an unthreaded notice seen, so Home stops showing it. */
+export function markNoticeSeen(noticeId: string): Promise<{ id: string }> {
+  return post<{ id: string }>(`/brief/notices/${noticeId}/seen`, {});
+}
+
+/** Stops Home showing a task's failure; the task itself is untouched. */
+export function markFailureSeen(taskId: string): Promise<{ id: string }> {
+  return post<{ id: string }>(`/brief/failures/${taskId}/seen`, {});
+}
+
+/** The daemon's VAPID public key (base64url), which a browser subscribes with. */
+export function getPushKey(): Promise<string> {
+  return request<{ public_key: string }>("/push/key").then((k) => k.public_key);
+}
+
+/** Opts this device in: keeps the browser's push subscription on the daemon. */
+export function savePushSubscription(subscription: {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}): Promise<{ subscribed: boolean }> {
+  return post<{ subscribed: boolean }>("/push/subscriptions", subscription);
+}
+
+/** Opts this device out: the daemon forgets the subscription. */
+export function removePushSubscription(
+  endpoint: string,
+): Promise<{ subscribed: boolean }> {
+  return post<{ subscribed: boolean }>("/push/subscriptions/remove", {
+    endpoint,
+  });
+}

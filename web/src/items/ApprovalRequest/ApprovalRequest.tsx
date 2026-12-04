@@ -143,6 +143,7 @@ export function ApprovalRequest({ item, onAnswer }: ApprovalRequestProps) {
       {editing ? (
         <TextArea
           label="What it sends"
+          focusOnMount
           value={draft}
           rows={4}
           onChange={(event) => {

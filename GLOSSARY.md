@@ -80,6 +80,22 @@ _Avoid_: Main session, live session
 A short-lived session started for one job (a timer, a task) that ends when the job is done. It is the agent itself, with the agent's full identity and memory.
 _Avoid_: Worker, job runner, background agent
 
+**Warm spare**:
+A **Chat session** of the **Assistant** started ahead of need and kept idle, so the principal's next new **Thread** gets an answer without waiting for a session to start.
+_Avoid_: Pre-warmed instance, standby
+
+**Attachment**:
+A file the principal sends with a message (a photo, a document); it is stored by ea and handed to the **Holder** for that turn.
+_Avoid_: Upload, media
+
+**Device**:
+A phone or browser the principal uses ea from, identified to the daemon by its **Push subscription** once it opts in.
+_Avoid_: Client, endpoint
+
+**Push subscription**:
+A **Device**'s opt-in to be reached by Web Push when something needs the principal (an approval, a choice, a failure, a thread an agent opened); the principal can turn it off per device in Settings.
+_Avoid_: Notification setting, token
+
 **Eval**:
 A check of how an agent behaves, run on the real model: the agent is given a situation and judged by what it did (tasks made, items posted, what it saved, nothing sent out), never by its wording. Run on purpose by the principal, unlike a test.
 _Avoid_: Test, benchmark, scenario test
@@ -103,6 +119,14 @@ _Avoid_: Memory file, vault, knowledge base
 **Ledger**:
 The install's one list of tasks, handed between agents and between the principal and agents, shown on the dashboard.
 _Avoid_: Queue, inbox, to-do list
+
+**Task**:
+One entry on the **Ledger**: it has a name, a kind, an assignee (an agent or the principal), a requester, blocked-by edges to other tasks, and, once closed, a result **Gist**. A task closes as done or cancelled and never reopens: a redo is a new task. A task for an agent starts that agent's **Worker session** once nothing blocks it.
+_Avoid_: Job, ticket, to-do
+
+**Notice**:
+What the daemon tells an agent, to reach it at its next turn without waking it (a run failed, a task was blocked). A notice tied to a thread is injected, once, at that thread's holder's next chat turn by the `notices` hook; one tied to no thread is kept for Home. Not an **Event**, which is an item in a thread; a failure produces both.
+_Avoid_: Alert, notification
 
 **Gist**:
 The required one-line summary carried by every write and every task result, enough to tell what something is without opening it; the detail sits behind references.

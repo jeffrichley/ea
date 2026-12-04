@@ -1,0 +1,60 @@
+/* A phone shows the list or the open thread; a desktop shows both. */
+.view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+
+.rows {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.problem {
+  margin: 0;
+  color: var(--color-danger-soft);
+  font-size: var(--text-sm);
+}
+
+.thread {
+  min-height: 0;
+}
+
+.view[data-thread-open="true"] .list,
+.view[data-thread-open="false"] .thread {
+  display: none;
+}
+
+@media (width >= 701px) {
+  .view {
+    grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+  }
+
+  /* As specific as the phone rules above, which hide one column, so a desktop shows both. */
+  .view[data-thread-open] .list,
+  .view[data-thread-open] .thread {
+    display: flex;
+  }
+
+  .view .thread {
+    flex-direction: column;
+    justify-content: center;
+    border-left: 1px solid var(--color-line);
+  }
+
+  .view[data-thread-open="true"] .thread {
+    display: block;
+  }
+}

@@ -45,15 +45,19 @@ test:
 
 # --- The gate's PWA steps (web/, ADR 0002) ----------------------------------------
 
-# Install from the lock, then lint, format-check, type-check, test and build the PWA.
+# Install from the lock, check the generated API client against docs/openapi.json, lint,
+# format-check, type-check, test, build the PWA, then drive the build in a real browser
+# against a real daemon (`npm run e2e`).
 # `npm test` runs the unit tests in jsdom and every Storybook story in Chromium.
 web-check:
     cd web && npm ci --no-audit --no-fund
+    cd web && npm run api:check
     cd web && npm run lint
     cd web && npm run format:check
     cd web && npm run typecheck
     cd web && npm test
     cd web && npm run build
+    cd web && npm run e2e
 
 web-fix:
     cd web && npm run lint -- --fix
@@ -64,6 +68,12 @@ web-fix:
 # The component gallery (Storybook), at http://localhost:6006. Dev-only.
 storybook:
     cd web && npm run storybook
+
+# Rewrite docs/openapi.json from the daemon's served schema, after an API change, then
+# the PWA's generated client (web/src/api/schema.ts) from it.
+openapi:
+    uv run python tools/export_openapi.py docs/openapi.json
+    cd web && npm run api
 
 # The suite five times over, shuffled, to find flakes before a run does.
 stress count="5":
@@ -79,3 +89,8 @@ install-hooks:
 # The wayfinder map's takeable tickets, in map order. `--all` adds blocked and claimed ones.
 frontier *args:
     @sh tools/frontier.sh {{args}}
+
+# Record launcher sessions against real Claude (cheap model) into tests/cassettes for
+# review: `just record reply tool_use error`. Spends the subscription; never run in CI.
+record +names:
+    uv run python tools/record_launcher.py {{names}}
