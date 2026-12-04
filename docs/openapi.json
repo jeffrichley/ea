@@ -467,6 +467,11 @@
       "HomeNoticeOut": {
         "description": "A notice tied to no thread.",
         "properties": {
+          "count": {
+            "default": 1,
+            "title": "Count",
+            "type": "integer"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -478,6 +483,17 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "routine_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Routine Id"
           },
           "urgent": {
             "title": "Urgent",
@@ -641,6 +657,17 @@
               }
             ],
             "title": "At"
+          },
+          "check": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check"
           },
           "command": {
             "anyOf": [
@@ -1040,6 +1067,17 @@
             ],
             "title": "Active Hours"
           },
+          "check_script": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Script"
+          },
           "consecutive_failures": {
             "title": "Consecutive Failures",
             "type": "integer"
@@ -1056,6 +1094,18 @@
             "additionalProperties": true,
             "title": "Job",
             "type": "object"
+          },
+          "last_check": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Check"
           },
           "last_fired_at": {
             "anyOf": [
@@ -1162,6 +1212,8 @@
           "created_at",
           "updated_at",
           "skips",
+          "check_script",
+          "last_check",
           "runs"
         ],
         "title": "RoutineDetail",
@@ -1182,6 +1234,17 @@
             ],
             "title": "Active Hours"
           },
+          "check_script": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Script"
+          },
           "consecutive_failures": {
             "title": "Consecutive Failures",
             "type": "integer"
@@ -1198,6 +1261,18 @@
             "additionalProperties": true,
             "title": "Job",
             "type": "object"
+          },
+          "last_check": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Check"
           },
           "last_fired_at": {
             "anyOf": [
@@ -1296,7 +1371,9 @@
           "last_fired_at",
           "created_at",
           "updated_at",
-          "skips"
+          "skips",
+          "check_script",
+          "last_check"
         ],
         "title": "RoutineOut",
         "type": "object"

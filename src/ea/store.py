@@ -131,6 +131,7 @@ notices_table = sa.Table(
     # A routine's failure card on Home: one per routine, its count kept in place.
     sa.Column("routine_id", sa.String),
     sa.Column("count", sa.Integer, nullable=False, server_default="1"),
+    sa.Column("kind", sa.String, nullable=False, server_default="failure"),
 )
 
 rate_limits_table = sa.Table(

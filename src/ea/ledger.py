@@ -138,6 +138,7 @@ class Notice:
     delivered_at: str | None
     routine_id: str | None = None
     count: int = 1
+    kind: str = "failure"
 
 
 @dataclass(frozen=True)
@@ -835,17 +836,20 @@ class Ledger:
         if found.rowcount == 0:
             raise refuse(404, f"no notice {notice_id}")
 
-    def raise_routine_card(
+    def raise_routine_card(  # noqa: PLR0913 -- a card is these fields
         self,
         agent: str,
         routine_id: str,
         gist: str,
         count: int,
+        *,
         run_id: str | None = None,
+        kind: str = "failure",
     ) -> Notice:
         """Show a routine's failure on Home: one card per routine, updated in place.
 
-        An unseen card of the routine takes the new gist and count and is raised to
+        `kind` names what failed ("failure" of runs, "check" of its check), so each
+        has its own card. An unseen card of the routine and kind takes the new gist and count and is raised to
         the top again; with none (never made, or Jeff dismissed it) a new one is made.
         """
         now = self._now()
@@ -854,6 +858,7 @@ class Ledger:
                 sa.select(notices_table.c.id)
                 .where(
                     notices_table.c.routine_id == routine_id,
+                    notices_table.c.kind == kind,
                     notices_table.c.thread_id.is_(None),
                     notices_table.c.delivered_at.is_(None),
                 )
@@ -877,6 +882,7 @@ class Ledger:
                     created_at=now,
                     routine_id=routine_id,
                     count=count,
+                    kind=kind,
                 )
             )
             return self._notice_in(conn, card_id)

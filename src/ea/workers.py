@@ -264,7 +264,7 @@ class WorkerManager:
         elif reason is not None:
             self._ledger.fail(task.id, f"the run {reason}")
             counted = task.routine_id is not None and self._failures is not None
-            if counted:
+            if task.routine_id is not None and self._failures is not None:
                 self._failures.failed(task.routine_id, detail or reason, run_id)
             if not (counted and task.thread_id is None):
                 # A routine's failure with no thread reaches Home as its routine's card.

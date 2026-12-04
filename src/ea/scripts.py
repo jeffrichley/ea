@@ -10,6 +10,7 @@ import contextlib
 import os
 import signal
 import subprocess
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -53,20 +54,27 @@ def clean_env(home: Path, agent: str) -> dict[str, str]:
     }
 
 
-def run_script(
+def run_script(  # noqa: PLR0913 -- keyword-only extras for checks
     home: Path,
     agent: str,
     script: str,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    *,
+    extra_env: Mapping[str, str] | None = None,
+    stdin: str | None = None,
 ) -> ScriptResult:
-    """Run `script` from `home` as `agent`, and say how it ended; never raises."""
+    """Run `script` from `home` as `agent`, and say how it ended; never raises.
+
+    `extra_env` adds to the clean environment (a Check's read-only token); `stdin` is
+    what the script reads, nothing by default.
+    """
     try:
         path = script_in_home(home, script)
         proc = subprocess.Popen(
             [str(path)],
             cwd=home,
-            env=clean_env(home, agent),
-            stdin=subprocess.DEVNULL,
+            env={**clean_env(home, agent), **(extra_env or {})},
+            stdin=subprocess.DEVNULL if stdin is None else subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -76,7 +84,7 @@ def run_script(
         detail = getattr(error, "detail", None) or f"{type(error).__name__}: {error}"
         return ScriptResult(ERROR, make_gist(str(detail)), "")
     try:
-        out, err = proc.communicate(timeout=timeout)
+        out, err = proc.communicate(input=stdin, timeout=timeout)
     except subprocess.TimeoutExpired:
         with contextlib.suppress(ProcessLookupError):
             os.killpg(proc.pid, signal.SIGKILL)  # the script's children too

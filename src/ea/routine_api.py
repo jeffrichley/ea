@@ -56,6 +56,8 @@ class RoutineOut(BaseModel):
     created_at: str
     updated_at: str
     skips: list[dict[str, str]]
+    check_script: str | None
+    last_check: dict[str, Any] | None
 
 
 class NewRoutineBody(BaseModel):
@@ -73,6 +75,7 @@ class NewRoutineBody(BaseModel):
     timeout: float | None = None
     name: str | None = None
     output: str | None = None
+    check: str | None = None
 
 
 class RoutineRunOut(BaseModel):
@@ -163,6 +166,8 @@ def routine_out(routine: Routine) -> RoutineOut:
         created_at=routine.created_at,
         updated_at=routine.updated_at,
         skips=routine.skips,
+        check_script=routine.check_script,
+        last_check=routine.last_check,
     )
 
 
@@ -197,6 +202,7 @@ def routine_router(  # noqa: C901 - one nested route per verb
                 name=body.name,
                 active_hours=parse_hours(body.hours, body.tz) if body.hours else None,
                 output=output,
+                check_script=body.check,
             )
         )
         loop.wake()

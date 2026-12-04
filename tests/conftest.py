@@ -358,7 +358,9 @@ def make_bench(tmp_path):
             failures=failures,
         )
         routines = Routines(store, tmp_path / "agents")
-        loop = RoutineLoop(routines, ledger, workers.kick, failures=failures)
+        loop = RoutineLoop(
+            routines, ledger, workers.kick, tokens=tokens, failures=failures
+        )
         return Bench(
             store,
             ledger,

@@ -8,7 +8,7 @@ failure counts on the routine (`consecutive_failures`); a success resets the cou
 - A one-shot is retried at 1, 5 and 15 minutes; when the last retry fails too, one card.
 - A recurring routine is not retried: it waits for its next slot. Its second failure in
   a row raises one card, later failures update that card's count, and the third pauses
-  the routine ("failed 3×") and says so on the same card.
+  the routine (reason "failed 3", with the multiplication sign) and says so on the same card.
 
 The card is a thread-less notice on Home, one per routine (`Ledger.raise_routine_card`),
 for run jobs and command jobs alike.
@@ -24,7 +24,7 @@ from ea.store import make_gist
 RETRY_DELAYS = (timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=15))
 CARD_AT = 2
 AUTO_PAUSE_AT = 3
-AUTO_PAUSE_REASON = f"failed {AUTO_PAUSE_AT}×"
+AUTO_PAUSE_REASON = f"failed {AUTO_PAUSE_AT}×"  # noqa: RUF001 -- the ticket's wording
 
 
 class RoutineFailures:
@@ -61,7 +61,7 @@ class RoutineFailures:
     ) -> None:
         if count < CARD_AT:
             return
-        gist = f"Routine {routine.name} failed {count}× in a row: {why}"
+        gist = f"Routine {routine.name} failed {count}× in a row: {why}"  # noqa: RUF001
         if count >= AUTO_PAUSE_AT and self._routines.auto_pause(
             routine, AUTO_PAUSE_REASON
         ):
@@ -82,5 +82,5 @@ class RoutineFailures:
         self, routine: Routine, gist: str, count: int, run_id: str | None
     ) -> None:
         self._ledger.raise_routine_card(
-            routine.owner, routine.id, make_gist(gist), count, run_id
+            routine.owner, routine.id, make_gist(gist), count, run_id=run_id
         )

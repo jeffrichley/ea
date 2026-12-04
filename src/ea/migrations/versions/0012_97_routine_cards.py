@@ -20,10 +20,14 @@ def upgrade() -> None:
         batch.add_column(
             sa.Column("count", sa.Integer(), nullable=False, server_default="1")
         )
+        batch.add_column(
+            sa.Column("kind", sa.String(), nullable=False, server_default="failure")
+        )
 
 
 def downgrade() -> None:
     """Drop notices.routine_id and notices.count."""
     with op.batch_alter_table("notices") as batch:
+        batch.drop_column("kind")
         batch.drop_column("count")
         batch.drop_column("routine_id")

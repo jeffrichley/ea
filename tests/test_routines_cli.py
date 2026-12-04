@@ -94,7 +94,14 @@ def test_a_routine_added_through_the_cli_fires_into_a_worker_session(
     make_daemon, agent_cli
 ):
     clock = ManualClock()
-    daemon = make_daemon(FakeLauncher(lambda r: [TextDelta("done")]), clock=clock)
+    box = {}
+
+    def finish(_request):  # a run that finishes its task is not a failed one
+        [task] = box["daemon"].ledger.tasks()
+        box["daemon"].ledger.done(task, "watered", [])
+        return [TextDelta("done")]
+
+    daemon = box["daemon"] = make_daemon(FakeLauncher(finish), clock=clock)
     thread = daemon.store.create_thread("a topic", "assistant")
     ea = agent_cli(daemon, daemon.tokens.issue("assistant", thread.id))
     routine = add(ea, "--at", "2026-01-01T01:00Z", "--prompt", "water the plants")
