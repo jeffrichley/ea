@@ -354,13 +354,14 @@ def test_an_approval_needed_soon_is_pushed_high(daemon, agent_cli):
     assert urgencies(daemon) == ["high"]
 
 
-def test_an_approval_with_no_deadline_is_pushed_normal(daemon, agent_cli):
+def test_an_ask_with_no_deadline_is_still_pushed_high(daemon, agent_cli):
+    """Someone is waiting on the answer, so the phone shouldn't hold it back."""
     subscribe(daemon)
     _, session = ask_session(daemon)
 
     agent_cli(daemon, session)(*APPROVE)
 
-    assert urgencies(daemon) == ["normal"]
+    assert urgencies(daemon) == ["high"]
 
 
 def test_an_agent_cannot_raise_a_pushs_urgency_through_what_it_posts(

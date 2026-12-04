@@ -16,7 +16,6 @@ from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
 from typing import Protocol
 
 from cryptography.hazmat.primitives import serialization
@@ -29,7 +28,6 @@ from ea.store import Item, PushSubscription, Store
 log = logging.getLogger(__name__)
 
 PRIVATE_KEY = "vapid_private_pem"
-URGENT_WITHIN = timedelta(hours=24)
 FAILURE_KINDS = ("run_failed", "cap_hit")
 GONE = (404, 410)
 ASK_TITLES = {"approval_request": "Approval needed", "choice": "A choice"}
@@ -169,8 +167,8 @@ class PushService:
         url = f"#/threads/{item.thread_id}"
         body = item.body
         if item.type in ASK_TITLES:
-            urgency = self._ask_urgency(body)
-            return PushMessage(ASK_TITLES[item.type], item.gist, url, urgency)
+            # Someone is waiting on the answer, so a phone shouldn't hold it back.
+            return PushMessage(ASK_TITLES[item.type], item.gist, url, "high")
         if item.type == "event" and body.get("kind") in FAILURE_KINDS:
             urgency = "high" if body.get("urgent") else "normal"
             return PushMessage("A run failed", item.gist, url, urgency)
@@ -181,13 +179,6 @@ class PushService:
         if self._presence.open:
             return None
         return PushMessage(item.author, item.gist, url)
-
-    def _ask_urgency(self, body: dict[str, object]) -> str:
-        needed_by = body.get("needed_by")
-        if not isinstance(needed_by, str):
-            return "normal"
-        due = datetime.fromisoformat(needed_by)
-        return "high" if due - self._store.now() <= URGENT_WITHIN else "normal"
 
     def _push(self, message: PushMessage) -> None:
         subs = self._store.push_subscriptions()
