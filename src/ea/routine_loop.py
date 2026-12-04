@@ -18,15 +18,18 @@ import logging
 import queue
 import threading
 from collections.abc import Callable
+from datetime import datetime
 
 from ea import checks
 from ea.ledger import Ledger
+from ea.limits import UsageLimits
 from ea.push import PushService
 from ea.routine_failures import RoutineFailures
-from ea.routines import PAUSED, FireContext, Routine, Routines
+from ea.routines import MISSED_AFTER, PAUSED, FireContext, Missed, Routine, Routines
 from ea.scripts import ScriptResult, run_script
 from ea.store import make_gist
 from ea.tokens import TokenRegistry
+from ea.wake import WakeSummaries
 
 log = logging.getLogger(__name__)
 
@@ -45,6 +48,7 @@ class RoutineLoop:
         push: PushService | None = None,
         failures: RoutineFailures | None = None,
         tokens: TokenRegistry | None = None,
+        limits: UsageLimits | None = None,
     ) -> None:
         """Fire `routines`' jobs against `ledger`; `kick` nudges the worker manager."""
         self._routines = routines
@@ -55,6 +59,9 @@ class RoutineLoop:
         self._failures = failures
         if failures is not None:
             failures.wake = self.wake
+        self._limits = limits
+        self._wakes = WakeSummaries(routines.store)
+        self._last_pass: datetime | None = None
         self._tokens = tokens
         self._checking: set[str] = set()  # routines whose check is running
         self._checked: queue.SimpleQueue[tuple[Routine, ScriptResult]] = (
@@ -102,24 +109,68 @@ class RoutineLoop:
         return self._finish_checks()
 
     def fire_due(self) -> int:
-        """Fire every routine whose time has come; return how many fired."""
+        """Fire every routine whose time has come; return how many fired.
+
+        A fire missed by more than `MISSED_AFTER` follows its routine's catch-up
+        policy. If the loop itself was away that long (the machine slept), one wake
+        summary says how many of the missed fires ran and how many were skipped.
+        While a usage limit is in force, due routines that need a model wait for the
+        reset (`hold_for_limit`) and are handled by catch-up once it is over.
+        """
         fired = self._finish_checks()
         if self._push is not None:
             self._push.release_held()  # quiet hours holds pushes, not routines
+        now = self._routines.now()
+        woke = self._last_pass is None or now - self._last_pass > MISSED_AFTER
+        away_since = self._last_pass
+        self._last_pass = now
+        held_until = self._limits.waiting_until() if self._limits else None
+        if held_until is None:
+            self._routines.release_limit_holds()
+        ran = skipped = 0
+        earliest: datetime | None = None
         for routine in self._routines.due():
-            if routine.check_script is not None:
-                self._begin_check(routine)
+            if (
+                held_until is not None
+                and routine.job.type == "run"
+                and self._routines.hold_for_limit(routine, held_until)
+            ):
                 continue
-            # A job that must not lose a fire runs first and claims after, so a crash
-            # in between repeats it (the job skips a fire it already made).
-            after = getattr(routine.job, "claim_after_fire", False)
-            ran = self._fire(routine, "its time came") if after else False
-            if not self._routines.claim_fire(routine):
+            missed = self._routines.missed(routine)
+            if missed is not None and woke and routine.next_fire_at:
+                slot = datetime.fromisoformat(routine.next_fire_at)
+                earliest = min(earliest or slot, slot)
+            did = self._take(routine, missed)
+            if did is None:
                 continue
-            if not after:
-                ran = self._fire(routine, "its time came")
-            fired += ran
+            if routine.check_script is None:
+                fired += did  # a check's job fires later, in `_finish_checks`
+            if missed is not None and woke:
+                ran += did
+                skipped += missed.count - did
+        if earliest is not None:
+            self._wakes.record(now - (away_since or earliest), ran, skipped)
         return fired
+
+    def _take(self, routine: Routine, missed: Missed | None) -> int | None:
+        """Claim a due fire and run it unless catch-up skips it.
+
+        1 if the job ran, 0 if nothing did, None if someone else took the fire.
+        """
+        if missed is not None and not routine.catchup.runs(missed.late_by):
+            return 0 if self._routines.claim_fire(routine) else None
+        if routine.check_script is not None:
+            self._begin_check(routine)  # a catch-up run counts as ran, quiet or not
+            return 1
+        # A job that must not lose a fire runs first and claims after, so a crash
+        # in between repeats it (the job skips a fire it already made).
+        after = getattr(routine.job, "claim_after_fire", False)
+        ran = self._fire(routine, "its time came") if after else False
+        if not self._routines.claim_fire(routine):
+            return None
+        if not after:
+            ran = self._fire(routine, "its time came")
+        return int(ran)
 
     def run_now(self, routine: Routine) -> bool:
         """Fire the routine now, leaving its next scheduled fire where it is.

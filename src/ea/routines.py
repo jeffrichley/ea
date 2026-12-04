@@ -226,6 +226,36 @@ def parse_hours(text: str, tz: str | None = None) -> ActiveHours:
     return hours
 
 
+class CatchUp(BaseModel):
+    """What a routine does about fires it missed (the machine slept or the daemon was off).
+
+    `once` runs one catch-up for all the fires missed; `skip` runs none. With
+    `stale_after`, a missed fire that long overdue is skipped under either policy. A
+    one-shot ignores all of this: it always runs.
+    """
+
+    policy: Literal["once", "skip"] = "once"
+    stale_after: timedelta | None = None
+
+    def runs(self, late_by: timedelta) -> bool:
+        """Whether a catch-up run is made for a missed fire that is `late_by` overdue."""
+        if self.policy == "skip":
+            return False
+        return self.stale_after is None or late_by <= self.stale_after
+
+
+MISSED_AFTER = timedelta(minutes=5)  # later than this, a fire was missed, not just late
+MISSED_SCAN_LIMIT = 5000  # slots counted for one missed stretch
+
+
+@dataclass(frozen=True)
+class Missed:
+    """The fires a due routine missed: how many, and how overdue the latest is."""
+
+    count: int
+    late_by: timedelta
+
+
 Trigger = AtTrigger | EveryTrigger | CronTrigger
 TRIGGERS: dict[str, type[Trigger]] = {
     "at": AtTrigger,
@@ -480,6 +510,7 @@ class Routine:
     created_at: str
     updated_at: str
     skips: list[dict[str, str]] = field(default_factory=list)
+    catchup: CatchUp = field(default_factory=CatchUp)
     check_script: str | None = None
     check_state: Any = None  # what the check saved: its own JSON
     last_check: dict[str, Any] | None = None  # {at, outcome, error, errors}
@@ -510,6 +541,7 @@ def _routine(row: Row[Any]) -> Routine:
         created_at=m["created_at"],
         updated_at=m["updated_at"],
         skips=m["skips"] or [],
+        catchup=CatchUp.model_validate(m["catchup"]) if m["catchup"] else CatchUp(),
         check_script=m["check_script"],
         check_state=(m["check_state"] or {}).get("state"),
         last_check=(m["check_state"] or {}).get("last"),
@@ -528,6 +560,10 @@ class NewRoutine:
     output: Output = field(default_factory=NoOutput)
     check_script: str | None = None
     active_hours: ActiveHours | None = None
+    catchup: CatchUp = field(default_factory=CatchUp)
+
+
+LIMIT_HOLD = "rate limit until "  # the pause reason the daemon sets while a limit holds
 
 
 class Routines:
@@ -538,6 +574,11 @@ class Routines:
         self._store = store
         self.agents_root = agents_root
         self._engine = store.engine
+
+    @property
+    def store(self) -> Store:
+        """The store routines live in."""
+        return self._store
 
     def now(self) -> datetime:
         """The current time, from the injected clock."""
@@ -589,6 +630,7 @@ class Routines:
                     active_hours=new.active_hours.model_dump(mode="json")
                     if new.active_hours
                     else None,
+                    catchup=new.catchup.model_dump(mode="json"),
                     state=ACTIVE,
                     consecutive_failures=0,
                     next_fire_at=_iso(first) if first else None,
@@ -752,6 +794,60 @@ class Routines:
                 )
             ).scalar()
         return datetime.fromisoformat(value) if value else None
+
+    def missed(self, routine: Routine) -> Missed | None:
+        """The fires a due routine missed, or None if it is on time (or a one-shot)."""
+        if routine.next_fire_at is None or not is_repeating(routine.trigger):
+            return None
+        now = self._store.now()
+        slot = datetime.fromisoformat(routine.next_fire_at)
+        if now - slot <= MISSED_AFTER:
+            return None
+        count = 1
+        while count < MISSED_SCAN_LIMIT:
+            following = next_slot(routine.trigger, routine.active_hours, slot, slot)
+            if following is None or following > now:
+                break
+            slot, count = following, count + 1
+        return Missed(count, now - slot)
+
+    def hold_for_limit(self, routine: Routine, until: datetime) -> bool:
+        """Pause a due routine until the usage limit resets; it keeps its fire time.
+
+        Not a failure: the daemon sets the reason, and `release_limit_holds` lifts it.
+        """
+        with self._engine.begin() as conn:
+            held = conn.execute(
+                sa.update(routines_table)
+                .where(
+                    routines_table.c.id == routine.id,
+                    routines_table.c.state == ACTIVE,
+                    routines_table.c.next_fire_at == routine.next_fire_at,
+                )
+                .values(
+                    state=PAUSED,
+                    pause_reason=f"{LIMIT_HOLD}{until.astimezone(UTC):%Y-%m-%d %H:%M} UTC",
+                    updated_at=_iso(self._store.now()),
+                )
+            )
+        return held.rowcount == 1
+
+    def release_limit_holds(self) -> int:
+        """Wake the routines the limit held; they are due, and catch-up handles them."""
+        with self._engine.begin() as conn:
+            released = conn.execute(
+                sa.update(routines_table)
+                .where(
+                    routines_table.c.state == PAUSED,
+                    routines_table.c.pause_reason.like(f"{LIMIT_HOLD}%"),
+                )
+                .values(
+                    state=ACTIVE,
+                    pause_reason=None,
+                    updated_at=_iso(self._store.now()),
+                )
+            )
+        return released.rowcount
 
     def claim_fire(self, routine: Routine) -> bool:
         """Take this fire of the routine: move it to its next time, or spend it.
