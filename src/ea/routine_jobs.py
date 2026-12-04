@@ -47,6 +47,8 @@ class FireContext:
     signals: tuple[Signal, ...] = ()  # what an `on` routine was woken by, oldest first
     depth: int = 0  # how deep the signal chain is that woke it
     by_hand: bool = False  # `ea routine run`: not the scheduled fire
+    # `deliver(routine, text, run_id)`: a result reaching the routine's output.
+    deliver: Callable[["Routine", str, str], None] = lambda _routine, _text, _run: None
 
 
 def _with_signals(prompt: str, signals: tuple[Signal, ...]) -> str:
@@ -156,10 +158,11 @@ class CommandJob(BaseModel):
             ctx.agents_root / routine.owner, routine.owner, self.script, self.timeout
         )
         run = ctx.ledger.record_command_run(
-            routine.owner, started, result.outcome, result.gist
+            routine.owner, started, result.outcome, result.gist, routine.id
         )
         if result.outcome == OK:
             ctx.succeeded(routine.id)
+            ctx.deliver(routine, result.stdout, run.id)
         else:
             ctx.failed(routine.id, result.gist or result.outcome, run.id)
 

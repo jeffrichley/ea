@@ -371,6 +371,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         tokens=tokens,
         limits=limits,
         failures=failures,
+        delivery=delivery,
     )
     signals.on_match = routine_loop.wake
     dispatching = _dispatching(workers, dispatch_every)

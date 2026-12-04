@@ -122,6 +122,8 @@ runs_table = sa.Table(
     # A routine's run: how its result reached the routine's output (see ea.routine_output).
     sa.Column("delivery", sa.String),
     sa.Column("delivery_error", sa.String),
+    # A command run has no task to name its routine, so it names the routine itself.
+    sa.Column("routine_id", sa.String, index=True),
 )
 
 notices_table = sa.Table(

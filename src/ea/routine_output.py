@@ -46,9 +46,15 @@ class Delivery:
         if routine is None:
             return
         done = self._ledger.require(task.id)
-        gist = done.result_gist or ""
+        self.deliver_text(routine, done.result_gist or "", run_id, quiet=done.quiet)
+
+    def deliver_text(
+        self, routine: Routine, text: str, run_id: str, *, quiet: bool = False
+    ) -> None:
+        """Deliver `text` as the result of `run_id`; blank text is quiet, as `quiet` is."""
+        gist = text.strip()
         try:
-            outcome = self._post(routine, gist, run_id, done.quiet)
+            outcome = self._post(routine, gist, run_id, quiet or not gist)
         except Exception as error:
             log.exception("routine %s: output failed", routine.id)
             self._ledger.set_delivery(

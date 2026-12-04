@@ -209,3 +209,84 @@ def test_a_failing_command_routine_shows_on_homes_brief_through_the_daemon(
     [card] = daemon.client.get("/brief").json()["notices"]
     assert name in card["gist"]
     assert daemon.launcher.started == []
+
+
+def test_a_command_job_does_not_overlap_itself(daemon, agent_cli, tmp_path):
+    home = tmp_path / "agents" / "assistant"
+    (home / "scripts").mkdir(parents=True)
+    rel = script(
+        home,
+        "slow.sh",
+        "while [ ! -f release ]; do sleep 0.02; done; echo x >> runs.txt",
+    )
+    thread = daemon.store.create_thread("a topic", "assistant")
+    ea = agent_cli(daemon, daemon.tokens.issue("assistant", thread.id))
+    added = ea(
+        "routine", "add", "--json", "--at", "2030-01-02T09:00Z", "--command", rel,
+        "--timeout", "10",
+    )  # fmt: skip
+    routine = json.loads(added.output)
+
+    first = ea("routine", "run", routine["id"])
+    second = ea("routine", "run", routine["id"])  # the first is still going
+    (home / "release").touch()
+    wait_for(lambda: len(daemon.ledger.list_runs()) == 1)
+
+    assert first.exit_code == 0
+    assert second.exit_code == exitcodes.NEEDS_DECISION
+    assert (home / "runs.txt").read_text() == "x\n"
+    shown = json.loads(ea("routine", "show", routine["id"], "--json").output)
+    assert len(shown["skips"]) == 1
+
+
+def run_command_routine(daemon, agent_cli, tmp_path, body, *output):
+    """A command routine of the Assistant, run now; returns `ea`, its thread, the shown routine."""
+    home = tmp_path / "agents" / "assistant"
+    (home / "scripts").mkdir(parents=True, exist_ok=True)
+    rel = script(home, "say.sh", body)
+    thread = daemon.store.create_thread("a topic", "assistant")
+    ea = agent_cli(daemon, daemon.tokens.issue("assistant", thread.id))
+    added = ea(
+        "routine",
+        "add",
+        "--json",
+        "--at",
+        "2030-01-02T09:00Z",
+        "--command",
+        rel,
+        *output,
+    )
+    routine = json.loads(added.output)
+    assert ea("routine", "run", routine["id"]).exit_code == 0
+
+    def shown():
+        return json.loads(ea("routine", "show", routine["id"], "--json").output)
+
+    wait_for(lambda: [r for r in shown()["runs"] if r["delivery"]])
+    return thread, shown()
+
+
+def messages(daemon, thread):
+    return [i for i in daemon.store.list_items(thread.id) if i.type == "message"]
+
+
+def test_a_command_jobs_output_is_delivered_to_the_routines_output(
+    daemon, agent_cli, tmp_path
+):
+    thread, shown = run_command_routine(daemon, agent_cli, tmp_path, "echo boiler ok")
+
+    assert [r["delivery"] for r in shown["runs"]] == ["delivered"]
+    assert [i.gist for i in messages(daemon, thread)] == ["boiler ok"]
+
+
+def test_a_command_job_that_prints_nothing_is_quiet_and_none_posts_nothing(
+    daemon, agent_cli, tmp_path
+):
+    thread, quiet = run_command_routine(daemon, agent_cli, tmp_path, "true")
+    _, none = run_command_routine(
+        daemon, agent_cli, tmp_path, "echo hi", "--output", "none"
+    )
+
+    assert [r["delivery"] for r in quiet["runs"]] == ["quiet"]
+    assert [r["delivery"] for r in none["runs"]] == ["none"]
+    assert messages(daemon, thread) == []

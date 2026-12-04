@@ -351,6 +351,7 @@ def make_bench(tmp_path):
 
         limits = UsageLimits(store)
         routines = Routines(store, tmp_path / "agents")
+        delivery = Delivery(store, routines, ledger, append)
         failures = RoutineFailures(routines, ledger)
         workers = WorkerManager(
             ledger,
@@ -359,12 +360,17 @@ def make_bench(tmp_path):
             tmp_path / "agents",
             append,
             limits,
-            delivery=Delivery(store, routines, ledger, append),
+            delivery=delivery,
             failures=failures,
         )
         routines = Routines(store, tmp_path / "agents")
         loop = RoutineLoop(
-            routines, ledger, workers.kick, tokens=tokens, failures=failures
+            routines,
+            ledger,
+            workers.kick,
+            tokens=tokens,
+            failures=failures,
+            delivery=delivery,
         )
         return Bench(
             store,

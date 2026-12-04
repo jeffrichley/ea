@@ -125,6 +125,7 @@ class Run:
     transcript: str | None
     delivery: str | None = None
     delivery_error: str | None = None
+    routine_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -682,11 +683,16 @@ class Ledger:
             return [Run(**r._mapping) for r in conn.execute(stmt)]
 
     def routine_runs(self, routine_id: str) -> list[Run]:
-        """Return the runs of the tasks a routine made, oldest first."""
+        """Return a routine's runs, oldest first: of the tasks it made, and its scripts."""
         stmt = (
             sa.select(runs_table)
-            .join(tasks_table, tasks_table.c.id == runs_table.c.task_id)
-            .where(tasks_table.c.routine_id == routine_id)
+            .outerjoin(tasks_table, tasks_table.c.id == runs_table.c.task_id)
+            .where(
+                sa.or_(
+                    tasks_table.c.routine_id == routine_id,
+                    runs_table.c.routine_id == routine_id,
+                )
+            )
             .order_by(runs_table.c.started_at, runs_table.c.id)
         )
         with self._engine.connect() as conn:
@@ -725,7 +731,12 @@ class Ledger:
         return result.rowcount == 1
 
     def record_command_run(
-        self, agent: str, started_at: datetime, outcome: str, error_gist: str | None
+        self,
+        agent: str,
+        started_at: datetime,
+        outcome: str,
+        error_gist: str | None,
+        routine_id: str | None = None,
     ) -> Run:
         """Record a finished command run: a script with no model, so no task or tokens."""
         run_id = uuid.uuid4().hex
@@ -736,6 +747,7 @@ class Ledger:
                     task_id=None,
                     agent=agent,
                     kind="command",
+                    routine_id=routine_id,
                     trigger="routine",
                     started_at=started_at.isoformat(),
                     ended_at=self._now(),

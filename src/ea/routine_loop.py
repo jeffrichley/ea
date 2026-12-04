@@ -28,6 +28,7 @@ from ea.outcomes import ERROR, FIRE, QUIET
 from ea.push import PushService
 from ea.routine_failures import RoutineFailures
 from ea.routine_jobs import FireContext
+from ea.routine_output import Delivery
 from ea.routine_triggers import MISSED_AFTER, Missed, OnSignal, SilenceTrigger
 from ea.routines import Routine, Routines
 from ea.scripts import ScriptResult, run_script
@@ -54,6 +55,7 @@ class RoutineLoop:
         failures: RoutineFailures | None = None,
         tokens: TokenRegistry | None = None,
         limits: UsageLimits | None = None,
+        delivery: Delivery | None = None,
     ) -> None:
         """Fire `routines`' jobs against `ledger`; `kick` nudges the worker manager."""
         self._routines = routines
@@ -64,10 +66,12 @@ class RoutineLoop:
         self._failures = failures or RoutineFailures(routines, ledger)
         self._failures.wake = self.wake
         self._limits = limits
+        self._delivery = delivery
         self._wakes = WakeSummaries(routines.store)
         self._last_pass: datetime | None = None
         self._tokens = tokens
         self._checking: set[str] = set()  # routines whose check is running
+        self._scripts: set[str] = set()  # routines whose script job is running
         self._checked: queue.SimpleQueue[tuple[Routine, ScriptResult]] = (
             queue.SimpleQueue()
         )
@@ -98,6 +102,28 @@ class RoutineLoop:
         self._threads = [t for t in self._threads if t.is_alive()]
         self._threads.append(thread)
         thread.start()
+
+    def _going(self, routine: Routine) -> bool:
+        """Whether the routine's last run is still going: its task, or its script."""
+        if routine.id in self._scripts:
+            return True
+        return routine.job.uses_model and self._ledger.routine_going(routine.id)
+
+    def _tracked(self, routine: Routine) -> Callable[[Callable[[], None]], None]:
+        """A way to run the routine's slow work that knows the routine is going."""
+
+        def run(work: Callable[[], None]) -> None:
+            self._scripts.add(routine.id)
+
+            def done() -> None:
+                try:
+                    work()
+                finally:
+                    self._scripts.discard(routine.id)
+
+            self._background(done)
+
+        return run
 
     def join(self, timeout: float | None = None) -> None:
         """Wait for the background jobs started so far: for tests."""
@@ -201,7 +227,7 @@ class RoutineLoop:
         if not routine.job.claim_after_fire:
             if not self._routines.claim_fire(routine):
                 return
-            if routine.job.uses_model and self._ledger.routine_going(routine.id):
+            if self._going(routine):
                 self._routines.log_skip(
                     routine, "skipped, the previous run was still going (its time came)"
                 )
@@ -299,7 +325,7 @@ class RoutineLoop:
         for a scheduled fire that gathered none.
         """
         signals = self._ledger.signals
-        if routine.job.uses_model and self._ledger.routine_going(routine.id):
+        if self._going(routine):
             self._routines.log_skip(
                 routine, f"skipped, the previous run was still going ({why})"
             )
@@ -311,9 +337,10 @@ class RoutineLoop:
             self._kick,
             self._push,
             self._routines.agents_root,
-            self._background,
+            self._tracked(routine),
             self._routines.thread_exists,
             succeeded=self._failures.succeeded,
+            deliver=self._deliver,
             failed=self._failures.failed,
             note=note,
             by_hand=by_hand,
@@ -355,6 +382,10 @@ class RoutineLoop:
                 kind="signal depth",
             )
         return run_on
+
+    def _deliver(self, routine: Routine, text: str, run_id: str) -> None:
+        if self._delivery is not None:
+            self._delivery.deliver_text(routine, text, run_id)
 
     def sleep_for(self) -> float:
         """Seconds to wait before the earliest next fire, at most the cap."""
