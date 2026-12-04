@@ -22,10 +22,31 @@ def _line(routine: dict[str, Any]) -> str:
 
 
 @routine_app.command("add")
-def add(  # noqa: PLR0913, PLR0917 -- one option per thing a routine is
-    at: str = typer.Option(..., "--at", help="When it fires, like 2026-12-05T09:00Z."),
+def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
+    at: str | None = typer.Option(
+        None, "--at", help="Fire once, at a time like 2026-12-05T09:00Z."
+    ),
+    every: str | None = typer.Option(
+        None, "--every", help="Repeat on an interval like 30m, 2h or 1d (at least 15m)."
+    ),
+    cron: str | None = typer.Option(
+        None, "--cron", help='Repeat by a cron expression like "0 7 * * *".'
+    ),
+    tz: str | None = typer.Option(
+        None,
+        "--tz",
+        help="Timezone for --cron, like Europe/London. Default: the system's.",
+    ),
+    hours: str | None = typer.Option(
+        None, "--hours", help="Active hours for a repeating routine, like 09:00-17:00."
+    ),
+    playbook: str | None = typer.Option(
+        None, "--playbook", help="A playbook in your home, like playbooks/morning.md."
+    ),
     prompt: str | None = typer.Option(
-        None, "--prompt", help="What the worker session does, at most 500 characters."
+        None,
+        "--prompt",
+        help="A one-shot's inline instructions, at most 500 characters.",
     ),
     command: str | None = typer.Option(
         None,
@@ -58,21 +79,27 @@ def add(  # noqa: PLR0913, PLR0917 -- one option per thing a routine is
     ),
     as_json: bool = JSON,
 ) -> None:
-    """Add a one-shot routine for you: a worker session does the prompt, a reminder fires, or a script runs."""
-    routine = call(
-        "POST",
-        "/agent/routines",
-        body={
-            "at": at,
-            "prompt": prompt,
-            "remind": remind,
-            "command": command,
-            "timeout": timeout,
-            "name": name,
-            "output": output,
-            "check": check,
-        },
-    )
+    """Add a routine for you: a worker session does the playbook or prompt, a reminder fires, or a script runs.
+
+    A repeating routine (--every, --cron) follows a playbook in your home; a one-shot
+    (--at) may carry an inline prompt, be a reminder (--remind) or run a script.
+    """
+    body: dict[str, object] = {
+        "at": at,
+        "every": every,
+        "cron": cron,
+        "tz": tz,
+        "hours": hours,
+        "playbook": playbook,
+        "prompt": prompt,
+        "remind": remind,
+        "command": command,
+        "timeout": timeout,
+        "name": name,
+        "output": output,
+        "check": check,
+    }
+    routine = call("POST", "/agent/routines", body=body)
     typer.echo(json.dumps(routine) if as_json else routine["id"])
 
 

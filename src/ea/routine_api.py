@@ -17,6 +17,8 @@ from ea.routine_loop import RoutineLoop
 from ea.routines import (
     AtTrigger,
     CommandJob,
+    CronTrigger,
+    EveryTrigger,
     Job,
     NewRoutine,
     NoOutput,
@@ -25,6 +27,10 @@ from ea.routines import (
     Routines,
     RunJob,
     ThreadOutput,
+    Trigger,
+    is_repeating,
+    parse_hours,
+    parse_interval,
     parse_output,
 )
 from ea.task_api import parse_time
@@ -41,6 +47,7 @@ class RoutineOut(BaseModel):
     trigger: dict[str, Any]
     job: dict[str, Any]
     output: dict[str, Any]
+    active_hours: dict[str, Any] | None
     state: str
     pause_reason: str | None
     consecutive_failures: int
@@ -54,10 +61,15 @@ class RoutineOut(BaseModel):
 
 
 class NewRoutineBody(BaseModel):
-    """What `ea routine add` sends: a one-shot: an inline prompt, a reminder or a command."""
+    """What `ea routine add` sends: one of `at`, `every` or `cron`, and what to do."""
 
-    at: str
+    at: str | None = None
+    every: str | None = None
+    cron: str | None = None
+    tz: str | None = None
+    hours: str | None = None
     prompt: str | None = None
+    playbook: str | None = None
     remind: str | None = None
     command: str | None = None
     timeout: float | None = None
@@ -96,12 +108,12 @@ def run_out(run: Run) -> RoutineRunOut:
 
 
 def _job(body: NewRoutineBody) -> Job:
-    given = [x for x in (body.prompt, body.remind, body.command) if x is not None]
+    given = [x for x in (body.prompt or body.playbook, body.remind, body.command) if x]
     if len(given) != 1:
         raise refuse(
             422,
-            "pass one of `--prompt <what to do>`, `--remind <title>` "
-            "or `--command <script>`",
+            "pass one of `--prompt <what to do>` (or `--playbook <path>`), "
+            "`--remind <title>` or `--command <script>`",
         )
     if body.command is not None:
         if body.timeout is None:
@@ -111,7 +123,26 @@ def _job(body: NewRoutineBody) -> Job:
         return CommandJob(script=body.command, timeout=body.timeout)
     if body.remind is not None:
         return RemindJob(title=body.remind)
-    return RunJob(prompt=body.prompt or "")
+    return RunJob(prompt=body.prompt, playbook=body.playbook)
+
+
+def _trigger(body: NewRoutineBody) -> Trigger:
+    """The trigger the body names; refuse none or several."""
+    given = [k for k in ("at", "every", "cron") if getattr(body, k) is not None]
+    if len(given) != 1:
+        raise refuse(422, "give one of `--at`, `--every` or `--cron`")
+    if body.tz is not None and given != ["cron"]:
+        raise refuse(
+            422, "`--tz` goes with `--cron`: the system timezone is used otherwise"
+        )
+    if body.at is not None:
+        when = parse_time(body.at, "--at")
+        assert when is not None  # given
+        return AtTrigger(at=when)
+    if body.every is not None:
+        return EveryTrigger(every=parse_interval(body.every))
+    assert body.cron is not None  # given
+    return CronTrigger(expr=body.cron, tz=body.tz)
 
 
 def routine_out(routine: Routine) -> RoutineOut:
@@ -124,6 +155,9 @@ def routine_out(routine: Routine) -> RoutineOut:
         trigger=routine.trigger.model_dump(mode="json"),
         job=routine.job.model_dump(mode="json"),
         output=routine.output.model_dump(mode="json"),
+        active_hours=routine.active_hours.model_dump(mode="json")
+        if routine.active_hours
+        else None,
         state=routine.state,
         pause_reason=routine.pause_reason,
         consecutive_failures=routine.consecutive_failures,
@@ -149,8 +183,7 @@ def routine_router(  # noqa: C901 - one nested route per verb
 
     @router.post("", response_model=RoutineOut, status_code=201)
     async def add(body: NewRoutineBody, session: acting) -> RoutineOut:
-        when = parse_time(body.at, "--at")
-        assert when is not None  # `at` is required
+        trigger = _trigger(body)
         if body.output is not None:
             output = parse_output(body.output)
         elif session.thread_id is not None:
@@ -158,13 +191,16 @@ def routine_router(  # noqa: C901 - one nested route per verb
         else:
             output = NoOutput()
         job = _job(body)
+        if isinstance(job, RemindJob) and is_repeating(trigger):
+            raise refuse(422, "a reminder is a one-shot: use `--at`")
         routine = routines.create(
             NewRoutine(
                 owner=session.agent,
-                trigger=AtTrigger(at=when),
+                trigger=trigger,
                 job=job,
                 thread_id=session.thread_id,
                 name=body.name,
+                active_hours=parse_hours(body.hours, body.tz) if body.hours else None,
                 output=output,
                 check_script=body.check,
             )

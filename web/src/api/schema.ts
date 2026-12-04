@@ -1011,25 +1011,35 @@ export interface components {
         };
         /**
          * NewRoutineBody
-         * @description What `ea routine add` sends: a one-shot: an inline prompt, a reminder or a command.
+         * @description What `ea routine add` sends: one of `at`, `every` or `cron`, and what to do.
          */
         NewRoutineBody: {
             /** At */
-            at: string;
+            at?: string | null;
             /** Check */
             check?: string | null;
             /** Command */
             command?: string | null;
+            /** Cron */
+            cron?: string | null;
+            /** Every */
+            every?: string | null;
+            /** Hours */
+            hours?: string | null;
             /** Name */
             name?: string | null;
             /** Output */
             output?: string | null;
+            /** Playbook */
+            playbook?: string | null;
             /** Prompt */
             prompt?: string | null;
             /** Remind */
             remind?: string | null;
             /** Timeout */
             timeout?: number | null;
+            /** Tz */
+            tz?: string | null;
         };
         /**
          * NewSubscription
@@ -1141,6 +1151,10 @@ export interface components {
          * @description A routine with its runs, oldest first.
          */
         RoutineDetail: {
+            /** Active Hours */
+            active_hours: {
+                [key: string]: unknown;
+            } | null;
             /** Check Script */
             check_script: string | null;
             /** Consecutive Failures */
@@ -1193,6 +1207,10 @@ export interface components {
          * @description A routine.
          */
         RoutineOut: {
+            /** Active Hours */
+            active_hours: {
+                [key: string]: unknown;
+            } | null;
             /** Check Script */
             check_script: string | null;
             /** Consecutive Failures */

@@ -629,11 +629,18 @@
         "type": "object"
       },
       "NewRoutineBody": {
-        "description": "What `ea routine add` sends: a one-shot: an inline prompt, a reminder or a command.",
+        "description": "What `ea routine add` sends: one of `at`, `every` or `cron`, and what to do.",
         "properties": {
           "at": {
-            "title": "At",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
           },
           "check": {
             "anyOf": [
@@ -657,6 +664,39 @@
             ],
             "title": "Command"
           },
+          "cron": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cron"
+          },
+          "every": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Every"
+          },
+          "hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hours"
+          },
           "name": {
             "anyOf": [
               {
@@ -678,6 +718,17 @@
               }
             ],
             "title": "Output"
+          },
+          "playbook": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playbook"
           },
           "prompt": {
             "anyOf": [
@@ -711,11 +762,19 @@
               }
             ],
             "title": "Timeout"
+          },
+          "tz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tz"
           }
         },
-        "required": [
-          "at"
-        ],
         "title": "NewRoutineBody",
         "type": "object"
       },
@@ -980,6 +1039,18 @@
       "RoutineDetail": {
         "description": "A routine with its runs, oldest first.",
         "properties": {
+          "active_hours": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Hours"
+          },
           "check_script": {
             "anyOf": [
               {
@@ -1116,6 +1187,7 @@
           "trigger",
           "job",
           "output",
+          "active_hours",
           "state",
           "pause_reason",
           "consecutive_failures",
@@ -1134,6 +1206,18 @@
       "RoutineOut": {
         "description": "A routine.",
         "properties": {
+          "active_hours": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Hours"
+          },
           "check_script": {
             "anyOf": [
               {
@@ -1263,6 +1347,7 @@
           "trigger",
           "job",
           "output",
+          "active_hours",
           "state",
           "pause_reason",
           "consecutive_failures",
