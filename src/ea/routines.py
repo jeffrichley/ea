@@ -16,7 +16,6 @@ States: `active` (will fire at `next_fire_at`), `paused` (held, with a reason), 
 Every refusal is raised through `refuse`, one line naming the next command.
 """
 
-import os
 import re
 import uuid
 from collections.abc import Callable
@@ -38,6 +37,7 @@ from ea.push import PushService
 from ea.scripts import DEFAULT_TIMEOUT_SECONDS, OK, run_script, script_in_home
 from ea.signals import Signal, require_filter
 from ea.store import Store, make_gist, routines_table
+from ea.timeutil import iso, system_timezone
 
 ACTIVE = "active"
 PAUSED = "paused"
@@ -46,11 +46,6 @@ SPENT = "spent"
 SKIPS_KEPT = 20
 PROMPT_MAX = 500
 NAME_MAX = 60
-
-
-def _iso(when: datetime) -> str:
-    """A time as the store keeps it: UTC, so the strings sort as times do."""
-    return when.astimezone(UTC).isoformat()
 
 
 # --- triggers ------------------------------------------------------------------
@@ -84,19 +79,6 @@ def parse_interval(text: str, flag: str = "--every") -> timedelta:
     if match is None:
         raise refuse(422, f"an interval looks like `30m`, `2h` or `1d`: fix `{flag}`")
     return timedelta(**{_UNITS[match.group(2)]: int(match.group(1))})
-
-
-def system_timezone() -> ZoneInfo:
-    """The machine's timezone: `TZ`, else `/etc/localtime`'s zone, else UTC."""
-    name = os.environ.get("TZ", "").lstrip(":")
-    if not name:
-        link = Path("/etc/localtime")
-        target = str(link.resolve()) if link.exists() else ""
-        name = target.partition("zoneinfo/")[2]
-    try:
-        return ZoneInfo(name or "UTC")
-    except (ZoneInfoNotFoundError, ValueError):
-        return ZoneInfo("UTC")
 
 
 def _zone(tz: str | None) -> ZoneInfo:
@@ -475,7 +457,7 @@ class RemindJob(BaseModel):
 
     def fire(self, routine: "Routine", ctx: FireContext) -> None:
         """Make the task, record the run, push; skip all three if this fire was made."""
-        slot = datetime.fromisoformat(routine.next_fire_at or _iso(ctx.now))
+        slot = routine.fire_time() or ctx.now
         if any(
             t.routine_id == routine.id and t.due == slot.isoformat()
             for t in ctx.ledger.tasks(assignee=PRINCIPAL)
@@ -616,6 +598,10 @@ class Routine:
     check_state: Any = None  # what the check saved: its own JSON
     last_check: dict[str, Any] | None = None  # {at, outcome, error, errors}
 
+    def fire_time(self) -> datetime | None:
+        """When it fires next, as a time; None for one waiting on a signal or spent."""
+        return datetime.fromisoformat(self.next_fire_at) if self.next_fire_at else None
+
 
 def _parse(registry: dict[str, Any], data: dict[str, Any]) -> Any:  # noqa: ANN401 -- one of the registry's models
     return registry[data["type"]].model_validate(data)
@@ -717,7 +703,7 @@ class Routines:
         else:
             what = new.job.title
         name = (new.name or "").strip() or make_gist(what)[:NAME_MAX]
-        stamp = _iso(now)
+        stamp = iso(now)
         with self._engine.begin() as conn:
             conn.execute(
                 sa.insert(routines_table).values(
@@ -735,7 +721,7 @@ class Routines:
                     catchup=new.catchup.model_dump(mode="json"),
                     state=ACTIVE,
                     consecutive_failures=0,
-                    next_fire_at=_iso(first) if first else None,
+                    next_fire_at=iso(first) if first else None,
                     silent_since=stamp
                     if isinstance(new.trigger, SilenceTrigger)
                     else None,
@@ -890,7 +876,7 @@ class Routines:
                 sa.select(routines_table)
                 .where(
                     routines_table.c.state == ACTIVE,
-                    routines_table.c.next_fire_at <= _iso(self._store.now()),
+                    routines_table.c.next_fire_at <= iso(self._store.now()),
                 )
                 .order_by(routines_table.c.next_fire_at, routines_table.c.id)
             )
@@ -909,10 +895,10 @@ class Routines:
 
     def missed(self, routine: Routine) -> Missed | None:
         """The fires a due routine missed, or None if it is on time (or a one-shot)."""
-        if routine.next_fire_at is None or not is_repeating(routine.trigger):
+        slot = routine.fire_time()
+        if slot is None or not is_repeating(routine.trigger):
             return None
         now = self._store.now()
-        slot = datetime.fromisoformat(routine.next_fire_at)
         if now - slot <= MISSED_AFTER:
             return None
         count = 1
@@ -943,7 +929,7 @@ class Routines:
             conn.execute(
                 sa.update(routines_table)
                 .where(routines_table.c.id == routine.id)
-                .values(silent_since=_iso(self._store.now()))
+                .values(silent_since=iso(self._store.now()))
             )
 
     def hold_for_limit(self, routine: Routine, until: datetime) -> bool:
@@ -962,7 +948,7 @@ class Routines:
                 .values(
                     state=PAUSED,
                     pause_reason=f"{LIMIT_HOLD}{until.astimezone(UTC):%Y-%m-%d %H:%M} UTC",
-                    updated_at=_iso(self._store.now()),
+                    updated_at=iso(self._store.now()),
                 )
             )
         return held.rowcount == 1
@@ -979,7 +965,7 @@ class Routines:
                 .values(
                     state=ACTIVE,
                     pause_reason=None,
-                    updated_at=_iso(self._store.now()),
+                    updated_at=iso(self._store.now()),
                 )
             )
         return released.rowcount
@@ -991,10 +977,10 @@ class Routines:
         can never both take the same fire. False if someone else did, or the routine
         was removed, paused or moved meanwhile.
         """
-        if routine.next_fire_at is None:
+        fired = routine.fire_time()
+        if fired is None:
             return False
         now = self._store.now()
-        fired = datetime.fromisoformat(routine.next_fire_at)
         following = next_slot(routine.trigger, routine.active_hours, fired, now)
         if following is None and is_repeating(routine.trigger):
             return self._pause_unschedulable(routine, now)
@@ -1007,13 +993,13 @@ class Routines:
                     routines_table.c.next_fire_at == routine.next_fire_at,
                 )
                 .values(
-                    next_fire_at=_iso(following) if following else None,
+                    next_fire_at=iso(following) if following else None,
                     # An `on` routine waits for its next signal; a one-shot is spent.
                     state=ACTIVE
                     if following or isinstance(routine.trigger, OnSignal)
                     else SPENT,
-                    last_fired_at=_iso(now),
-                    updated_at=_iso(now),
+                    last_fired_at=iso(now),
+                    updated_at=iso(now),
                 )
             )
         return taken.rowcount == 1
@@ -1032,8 +1018,8 @@ class Routines:
                     next_fire_at=None,
                     state=PAUSED,
                     pause_reason="no slot inside its active hours",
-                    last_fired_at=_iso(now),
-                    updated_at=_iso(now),
+                    last_fired_at=iso(now),
+                    updated_at=iso(now),
                 )
             )
         return taken.rowcount == 1
@@ -1056,11 +1042,10 @@ class Routines:
         """
         now = self._store.now()
         next_fire = routine.next_fire_at
-        if next_fire is not None:
-            slot = datetime.fromisoformat(next_fire)
-            if slot <= now:
-                following = next_slot(routine.trigger, routine.active_hours, slot, now)
-                next_fire = _iso(following) if following else next_fire
+        slot = routine.fire_time()
+        if slot is not None and slot <= now:
+            following = next_slot(routine.trigger, routine.active_hours, slot, now)
+            next_fire = iso(following) if following else next_fire
         self._set_state(
             routine,
             frm=PAUSED,
@@ -1111,8 +1096,8 @@ class Routines:
                 )
                 .values(
                     state=ACTIVE,
-                    next_fire_at=_iso(now + delay),
-                    updated_at=_iso(now),
+                    next_fire_at=iso(now + delay),
+                    updated_at=iso(now),
                 )
             )
         return taken.rowcount == 1
@@ -1129,7 +1114,7 @@ class Routines:
                 .values(
                     state=PAUSED,
                     pause_reason=reason,
-                    updated_at=_iso(self._store.now()),
+                    updated_at=iso(self._store.now()),
                 )
             )
         return taken.rowcount == 1
@@ -1145,7 +1130,7 @@ class Routines:
             changed = conn.execute(
                 sa.update(routines_table)
                 .where(routines_table.c.id == routine.id, routines_table.c.state == frm)
-                .values(updated_at=_iso(self._store.now()), **values)
+                .values(updated_at=iso(self._store.now()), **values)
             )
         if changed.rowcount != 1:
             raise refuse(409, refusal)
@@ -1177,7 +1162,7 @@ class Routines:
             envelope = {
                 "state": kept,
                 "last": {
-                    "at": _iso(self._store.now()),
+                    "at": iso(self._store.now()),
                     "outcome": outcome,
                     "error": error,
                     "errors": errors,
@@ -1192,7 +1177,7 @@ class Routines:
 
     def log_skip(self, routine: Routine, reason: str) -> None:
         """Record that a fire was skipped, on the routine, newest last."""
-        now = _iso(self._store.now())
+        now = iso(self._store.now())
         with self._engine.begin() as conn:
             current = conn.execute(
                 sa.select(routines_table.c.skips).where(

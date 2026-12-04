@@ -150,8 +150,8 @@ class RoutineLoop:
             ):
                 continue
             missed = self._routines.missed(routine)
-            if missed is not None and woke and routine.next_fire_at:
-                slot = datetime.fromisoformat(routine.next_fire_at)
+            slot = routine.fire_time()
+            if missed is not None and woke and slot is not None:
                 earliest = min(earliest or slot, slot)
             did = self._take(routine, missed)
             if did is None:

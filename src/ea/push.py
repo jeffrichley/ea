@@ -31,6 +31,7 @@ from pywebpush import WebPushException, webpush
 
 from ea.ledger import PRINCIPAL
 from ea.store import Item, PushSubscription, Store
+from ea.timeutil import system_timezone
 
 log = logging.getLogger(__name__)
 
@@ -66,7 +67,7 @@ class QuietHours(BaseModel):
 
     def holds(self, now: datetime) -> bool:
         """Whether `now` falls inside the quiet hours."""
-        zone = ZoneInfo(self.tz) if self.tz else None
+        zone = ZoneInfo(self.tz) if self.tz else system_timezone()
         local = now.astimezone(zone).time().replace(tzinfo=None)
         if self.start <= self.end:
             return self.start <= local < self.end

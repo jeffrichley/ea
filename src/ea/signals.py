@@ -30,7 +30,7 @@ import contextvars
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import sqlalchemy as sa
@@ -44,6 +44,7 @@ from ea.store import (
     signals_table,
     tasks_table,
 )
+from ea.timeutil import iso
 
 if TYPE_CHECKING:
     from ea.ledger import Ledger, Task
@@ -113,10 +114,6 @@ def parse_filter(pairs: list[str]) -> dict[str, str]:
             raise refuse(422, f"--filter is key=value, like assignee=writer: {pair}")
         parsed[key.strip()] = value.strip()
     return parsed
-
-
-def _iso(when: datetime) -> str:
-    return when.astimezone(UTC).isoformat()
 
 
 @dataclass(frozen=True)
@@ -226,7 +223,7 @@ class Signals:
                     gist=gist,
                     cause_routine_id=cause,
                     depth=deep,
-                    created_at=_iso(now),
+                    created_at=iso(now),
                 )
             )
             seq = int(result.lastrowid)
@@ -267,7 +264,7 @@ class Signals:
                 conn.execute(
                     sa.update(routines_table)
                     .where(routines_table.c.id == routine.id)
-                    .values(silent_since=_iso(now))
+                    .values(silent_since=iso(now))
                 )
                 continue
             matched = True
@@ -283,7 +280,7 @@ class Signals:
                     routines_table.c.id == routine.id,
                     routines_table.c.next_fire_at.is_(None),
                 )
-                .values(next_fire_at=_iso(now + timedelta(seconds=GATHER_SECONDS)))
+                .values(next_fire_at=iso(now + timedelta(seconds=GATHER_SECONDS)))
             )
         return matched
 
@@ -334,7 +331,7 @@ class Signals:
                         routines_table.c.id == routine_id,
                         routines_table.c.next_fire_at.is_(None),
                     )
-                    .values(next_fire_at=_iso(due))
+                    .values(next_fire_at=iso(due))
                 )
 
     # --- upkeep, from the loop ---------------------------------------------------
@@ -357,7 +354,7 @@ class Signals:
             if task.id in told or datetime.fromisoformat(task.due) > now:
                 continue
             self.task("task.overdue", task)
-        cutoff = _iso(now - timedelta(days=KEEP_DAYS))
+        cutoff = iso(now - timedelta(days=KEEP_DAYS))
         with self._engine.begin() as conn:
             conn.execute(
                 sa.delete(signals_table).where(signals_table.c.created_at < cutoff)
