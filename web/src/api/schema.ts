@@ -480,6 +480,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/push/quiet-hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quiet Hours */
+        get: operations["quiet_hours_push_quiet_hours_get"];
+        /** Set Quiet Hours */
+        put: operations["set_quiet_hours_push_quiet_hours_put"];
+        post?: never;
+        /** Clear Quiet Hours */
+        delete: operations["clear_quiet_hours_push_quiet_hours_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/push/subscriptions": {
         parameters: {
             query?: never;
@@ -1104,6 +1123,26 @@ export interface components {
         PushKey: {
             /** Public Key */
             public_key: string;
+        };
+        /**
+         * QuietHours
+         * @description When pushes are held: `start` to `end` each day (may cross midnight), in `tz`.
+         *
+         *     `tz` is an IANA name; None is the machine's own timezone.
+         */
+        QuietHours: {
+            /**
+             * End
+             * Format: time
+             */
+            end: string;
+            /**
+             * Start
+             * Format: time
+             */
+            start: string;
+            /** Tz */
+            tz?: string | null;
         };
         /**
          * RoutineDetail
@@ -2426,6 +2465,77 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PushKey"];
                 };
+            };
+        };
+    };
+    quiet_hours_push_quiet_hours_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuietHours"] | null;
+                };
+            };
+        };
+    };
+    set_quiet_hours_push_quiet_hours_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuietHours"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuietHours"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_quiet_hours_push_quiet_hours_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

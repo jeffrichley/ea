@@ -79,6 +79,8 @@ class RoutineLoop:
     def fire_due(self) -> int:
         """Fire every routine whose time has come; return how many fired."""
         fired = 0
+        if self._push is not None:
+            self._push.release_held()  # quiet hours holds pushes, not routines
         for routine in self._routines.due():
             # A job that must not lose a fire runs first and claims after, so a crash
             # in between repeats it (the job skips a fire it already made).
