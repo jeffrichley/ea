@@ -94,6 +94,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/routines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Routines */
+        get: operations["list_routines_agent_routines_get"];
+        put?: never;
+        /** Add */
+        post: operations["add_agent_routines_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/routines/{ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show */
+        get: operations["show_agent_routines__ref__get"];
+        put?: never;
+        post?: never;
+        /** Remove */
+        delete: operations["remove_agent_routines__ref__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/routines/{ref}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause */
+        post: operations["pause_agent_routines__ref__pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/routines/{ref}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume */
+        post: operations["resume_agent_routines__ref__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/routines/{ref}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run */
+        post: operations["run_agent_routines__ref__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/tasks": {
         parameters: {
             query?: never;
@@ -393,6 +480,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/push/quiet-hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quiet Hours */
+        get: operations["quiet_hours_push_quiet_hours_get"];
+        /** Set Quiet Hours */
+        put: operations["set_quiet_hours_push_quiet_hours_put"];
+        post?: never;
+        /** Clear Quiet Hours */
+        delete: operations["clear_quiet_hours_push_quiet_hours_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/push/subscriptions": {
         parameters: {
             query?: never;
@@ -475,6 +581,23 @@ export interface paths {
          * @description Answer an ask that was filed with no thread, by its task.
          */
         post: operations["answer_held_tasks__task_id__answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task_id}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Done */
+        post: operations["done_tasks__task_id__done_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -747,6 +870,25 @@ export interface components {
             moving: components["schemas"]["TaskOut"][];
             /** Notices */
             notices: components["schemas"]["HomeNoticeOut"][];
+            /** Wakes */
+            wakes: components["schemas"]["WakeOut"][];
+        };
+        /**
+         * CheckRun
+         * @description How a routine's check last ended, and how many checks in a row ended in error.
+         */
+        CheckRun: {
+            /** At */
+            at: string;
+            /** Error */
+            error?: string | null;
+            /**
+             * Errors
+             * @default 0
+             */
+            errors: number;
+            /** Outcome */
+            outcome: string;
         };
         /**
          * ChoiceBody
@@ -780,6 +922,11 @@ export interface components {
         DoneBody: {
             /** Gist */
             gist: string;
+            /**
+             * Quiet
+             * @default false
+             */
+            quiet: boolean;
             /** Refs */
             refs?: string[];
         };
@@ -824,12 +971,19 @@ export interface components {
          * @description A notice tied to no thread.
          */
         HomeNoticeOut: {
+            /**
+             * Count
+             * @default 1
+             */
+            count: number;
             /** Created At */
             created_at: string;
             /** Gist */
             gist: string;
             /** Id */
             id: string;
+            /** Routine Id */
+            routine_id?: string | null;
             /** Urgent */
             urgent: boolean;
         };
@@ -904,6 +1058,59 @@ export interface components {
             text: string;
         };
         /**
+         * NewRoutineBody
+         * @description What `ea routine add` sends: one of `at`, `every`, `cron`, `silence` or `on`, and what to do.
+         */
+        NewRoutineBody: {
+            /** At */
+            at?: string | null;
+            /** Catchup */
+            catchup?: string | null;
+            /** Check */
+            check?: string | null;
+            /** Check At */
+            check_at?: string | null;
+            /** Command */
+            command?: string | null;
+            /** Cron */
+            cron?: string | null;
+            /** Every */
+            every?: string | null;
+            /**
+             * Filter
+             * @default []
+             */
+            filter: string[];
+            /** Hours */
+            hours?: string | null;
+            /** Max Seconds */
+            max_seconds?: number | null;
+            /** Max Turns */
+            max_turns?: number | null;
+            /** Name */
+            name?: string | null;
+            /** On */
+            on?: string | null;
+            /** Output */
+            output?: string | null;
+            /** Playbook */
+            playbook?: string | null;
+            /** Prompt */
+            prompt?: string | null;
+            /** Remind */
+            remind?: string | null;
+            /** Silence */
+            silence?: string | null;
+            /** Silence For */
+            silence_for?: string | null;
+            /** Stale After */
+            stale_after?: string | null;
+            /** Timeout */
+            timeout?: number | null;
+            /** Tz */
+            tz?: string | null;
+        };
+        /**
          * NewSubscription
          * @description A browser's `PushSubscription`, as its `toJSON` gives it.
          */
@@ -945,8 +1152,6 @@ export interface components {
             not_before?: string | null;
             /** Parent */
             parent?: string | null;
-            /** Reason */
-            reason?: string | null;
             /** Thread Id */
             thread_id?: string | null;
         };
@@ -981,12 +1186,166 @@ export interface components {
             label: string;
         };
         /**
+         * PrincipalDoneBody
+         * @description The optional note the principal closes their own task with.
+         */
+        PrincipalDoneBody: {
+            /** Note */
+            note?: string | null;
+        };
+        /**
          * PushKey
          * @description The daemon's VAPID public key, for `pushManager.subscribe`.
          */
         PushKey: {
             /** Public Key */
             public_key: string;
+        };
+        /**
+         * QuietHours
+         * @description When pushes are held: `start` to `end` each day (may cross midnight), in `tz`.
+         *
+         *     `tz` is an IANA name; None is the machine's own timezone.
+         */
+        QuietHours: {
+            /**
+             * End
+             * Format: time
+             */
+            end: string;
+            /**
+             * Start
+             * Format: time
+             */
+            start: string;
+            /** Tz */
+            tz?: string | null;
+        };
+        /**
+         * RoutineDetail
+         * @description A routine with its runs, oldest first.
+         */
+        RoutineDetail: {
+            /** Active Hours */
+            active_hours: {
+                [key: string]: unknown;
+            } | null;
+            /** Catchup */
+            catchup: {
+                [key: string]: unknown;
+            };
+            /** Check Script */
+            check_script: string | null;
+            /** Consecutive Failures */
+            consecutive_failures: number;
+            /** Created At */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Job */
+            job: {
+                [key: string]: unknown;
+            };
+            last_check: components["schemas"]["CheckRun"] | null;
+            /** Last Fired At */
+            last_fired_at: string | null;
+            /** Name */
+            name: string;
+            /** Next Fire At */
+            next_fire_at: string | null;
+            /** Output */
+            output: {
+                [key: string]: unknown;
+            };
+            /** Owner */
+            owner: string;
+            /** Pause Reason */
+            pause_reason: string | null;
+            /** Runs */
+            runs: components["schemas"]["RoutineRunOut"][];
+            /** Skips */
+            skips: components["schemas"]["Skip"][];
+            /** State */
+            state: string;
+            /** Thread Id */
+            thread_id: string | null;
+            /** Trigger */
+            trigger: {
+                [key: string]: unknown;
+            };
+            /** Updated At */
+            updated_at: string;
+        };
+        /**
+         * RoutineOut
+         * @description A routine.
+         */
+        RoutineOut: {
+            /** Active Hours */
+            active_hours: {
+                [key: string]: unknown;
+            } | null;
+            /** Catchup */
+            catchup: {
+                [key: string]: unknown;
+            };
+            /** Check Script */
+            check_script: string | null;
+            /** Consecutive Failures */
+            consecutive_failures: number;
+            /** Created At */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Job */
+            job: {
+                [key: string]: unknown;
+            };
+            last_check: components["schemas"]["CheckRun"] | null;
+            /** Last Fired At */
+            last_fired_at: string | null;
+            /** Name */
+            name: string;
+            /** Next Fire At */
+            next_fire_at: string | null;
+            /** Output */
+            output: {
+                [key: string]: unknown;
+            };
+            /** Owner */
+            owner: string;
+            /** Pause Reason */
+            pause_reason: string | null;
+            /** Skips */
+            skips: components["schemas"]["Skip"][];
+            /** State */
+            state: string;
+            /** Thread Id */
+            thread_id: string | null;
+            /** Trigger */
+            trigger: {
+                [key: string]: unknown;
+            };
+            /** Updated At */
+            updated_at: string;
+        };
+        /**
+         * RoutineRunOut
+         * @description One run of a routine: how it ended and whether its result was delivered.
+         */
+        RoutineRunOut: {
+            /** Delivery */
+            delivery: string | null;
+            /** Delivery Error */
+            delivery_error: string | null;
+            /** Ended At */
+            ended_at: string | null;
+            /** Id */
+            id: string;
+            /** Outcome */
+            outcome: string;
+            /** Started At */
+            started_at: string;
         };
         /**
          * RunOut
@@ -1035,6 +1394,16 @@ export interface components {
             id: string;
         };
         /**
+         * Skip
+         * @description A fire that was skipped, and why.
+         */
+        Skip: {
+            /** At */
+            at: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
          * Stopped
          * @description Whether a turn was running to stop.
          */
@@ -1065,6 +1434,8 @@ export interface components {
             blockers: components["schemas"]["Blocker"][];
             /** Brief */
             brief: string;
+            /** Cause Routine Id */
+            cause_routine_id: string | null;
             /** Created At */
             created_at: string;
             /** Due */
@@ -1081,20 +1452,22 @@ export interface components {
             model: string | null;
             /** Name */
             name: string;
-            /** Not Before */
-            not_before: string | null;
-            /** Not Before Reason */
-            not_before_reason: string | null;
             /** Parent Id */
             parent_id: string | null;
+            /** Quiet */
+            quiet: boolean;
             /** Requester */
             requester: string;
             /** Result Gist */
             result_gist: string | null;
             /** Result Refs */
             result_refs: string[];
+            /** Routine Id */
+            routine_id: string | null;
             /** Runs */
             runs: components["schemas"]["RunOut"][];
+            /** Signal Depth */
+            signal_depth: number;
             /** Status */
             status: string;
             /** Thread Id */
@@ -1115,6 +1488,8 @@ export interface components {
             blocked_by: string[];
             /** Brief */
             brief: string;
+            /** Cause Routine Id */
+            cause_routine_id: string | null;
             /** Created At */
             created_at: string;
             /** Due */
@@ -1131,18 +1506,20 @@ export interface components {
             model: string | null;
             /** Name */
             name: string;
-            /** Not Before */
-            not_before: string | null;
-            /** Not Before Reason */
-            not_before_reason: string | null;
             /** Parent Id */
             parent_id: string | null;
+            /** Quiet */
+            quiet: boolean;
             /** Requester */
             requester: string;
             /** Result Gist */
             result_gist: string | null;
             /** Result Refs */
             result_refs: string[];
+            /** Routine Id */
+            routine_id: string | null;
+            /** Signal Depth */
+            signal_depth: number;
             /** Status */
             status: string;
             /** Thread Id */
@@ -1180,6 +1557,24 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * WakeOut
+         * @description One wake after sleep: what the routines did about the fires it missed.
+         */
+        WakeOut: {
+            /** At */
+            at: string;
+            /** Failed */
+            failed: number;
+            /** Gist */
+            gist: string;
+            /** Kind */
+            kind: string;
+            /** Ran */
+            ran: number;
+            /** Skipped */
+            skipped: number;
         };
         /**
          * WhoAmI
@@ -1386,6 +1781,239 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoticeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_routines_agent_routines_get: {
+        parameters: {
+            query?: {
+                owner?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_agent_routines_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRoutineBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_agent_routines__ref__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_agent_routines__ref__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pause_agent_routines__ref__pause_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_agent_routines__ref__resume_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_agent_routines__ref__run_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineOut"];
                 };
             };
             /** @description Validation Error */
@@ -1959,6 +2587,77 @@ export interface operations {
             };
         };
     };
+    quiet_hours_push_quiet_hours_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuietHours"] | null;
+                };
+            };
+        };
+    };
+    set_quiet_hours_push_quiet_hours_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuietHours"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuietHours"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_quiet_hours_push_quiet_hours_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     subscribe_push_subscriptions_post: {
         parameters: {
             query?: never;
@@ -2111,6 +2810,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    done_tasks__task_id__done_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrincipalDoneBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskOut"];
                 };
             };
             /** @description Validation Error */

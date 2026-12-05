@@ -2,12 +2,11 @@
 
 A task has a kind, an assignee (an agent, or the principal), a requester, a status, and
 edges to the tasks that block it. It is *startable* when it is open, assigned to an
-agent, has no open blocker, is past its `not_before` and has no run going; the worker
+agent, has no open blocker, has no run going; the worker
 manager starts a session for each startable task. A task is closed when done or
 cancelled and never reopens: a redo is a new task, linked as a child or a dependent.
 
-Statuses: `open` (waiting to start, or waiting on a blocker, a `not_before` or the
-principal), `running` (a worker session has it), `blocked` (stopped with a reason,
+Statuses: `open` (waiting to start, or waiting on a blocker or the principal), `running` (a worker session has it), `blocked` (stopped with a reason,
 until it is reassigned or cancelled), `done`, `cancelled`. A cancelled blocker no longer
 holds anything back: dependents are released as if it were done.
 
@@ -24,6 +23,7 @@ import sqlalchemy as sa
 from sqlalchemy.engine import Connection, Row
 
 from ea.api_common import refuse
+from ea.signals import Signals
 from ea.store import (
     GIST_MAX,
     Store,
@@ -83,8 +83,6 @@ class Task:
     status: str
     brief: str
     due: str | None
-    not_before: str | None
-    not_before_reason: str | None
     thread_id: str | None
     parent_id: str | None
     result_gist: str | None
@@ -93,9 +91,13 @@ class Task:
     max_turns: int | None
     max_seconds: float | None
     model: str | None
+    routine_id: str | None
     created_at: str
     updated_at: str
     blocked_by: tuple[str, ...] = ()
+    signal_depth: int = 0
+    cause_routine_id: str | None = None
+    quiet: bool = False
 
 
 @dataclass(frozen=True)
@@ -118,6 +120,9 @@ class Run:
     error_gist: str | None
     session_id: str | None
     transcript: str | None
+    delivery: str | None = None
+    delivery_error: str | None = None
+    routine_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -133,6 +138,9 @@ class Notice:
     urgent: bool
     created_at: str
     delivered_at: str | None
+    routine_id: str | None = None
+    count: int = 1
+    kind: str = "failure"
 
 
 @dataclass(frozen=True)
@@ -146,13 +154,14 @@ class NewTask:
     brief: str = ""
     thread_id: str | None = None
     due: datetime | None = None
-    not_before: datetime | None = None
-    not_before_reason: str | None = None
     parent_id: str | None = None
     blocked_by: list[str] = field(default_factory=list)
     max_turns: int | None = None
     max_seconds: float | None = None
     model: str | None = None
+    routine_id: str | None = None
+    signal_depth: int = 0
+    cause_routine_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -171,19 +180,30 @@ class RunEnd:
 
 
 def _task(row: Row[Any], blocked_by: tuple[str, ...]) -> Task:
-    return Task(**row._mapping, blocked_by=blocked_by)
+    # the `not_before` columns outlive the feature: old rows keep them, nothing reads them
+    fields = {
+        k: v
+        for k, v in row._mapping.items()
+        if k not in ("not_before", "not_before_reason")
+    }
+    return Task(**fields, blocked_by=blocked_by)
 
 
 class Ledger:
     """Tasks, their blocked-by edges, runs and notices, over the daemon's store."""
 
     def __init__(
-        self, store: Store, on_change: Callable[[Task], None] | None = None
+        self,
+        store: Store,
+        on_change: Callable[[Task], None] | None = None,
+        signals: Signals | None = None,
     ) -> None:
         """Keep tasks in `store`, stamping times from its clock.
 
-        `on_change` hears every task after it changes.
+        `on_change` hears every task after it changes. Tasks created, assigned, done
+        or blocked are recorded as signals (`signals`, else one over `store`).
         """
+        self.signals = signals or Signals(store)
         self._store = store
         self._engine = store.engine
         self._on_change = on_change
@@ -259,6 +279,19 @@ class Ledger:
         with self._engine.connect() as conn:
             return self._load(conn, where)
 
+    def routine_going(self, routine_id: str) -> bool:
+        """Whether a routine has a run going: a task of its own open or running."""
+        with self._engine.connect() as conn:
+            return (
+                conn.execute(
+                    sa.select(sa.literal(1)).where(
+                        tasks_table.c.routine_id == routine_id,
+                        tasks_table.c.status.in_((OPEN, RUNNING)),
+                    )
+                ).first()
+                is not None
+            )
+
     def open_blockers(self, task_id: str) -> list[str]:
         """Return the ids of the task's blockers that are not closed."""
         stmt = (
@@ -274,7 +307,6 @@ class Ledger:
 
     def startable(self) -> list[Task]:
         """Return the tasks a worker session should start now, oldest first."""
-        now = self._store.now()
         live_run = (
             sa.select(sa.literal(1))
             .where(
@@ -292,12 +324,7 @@ class Ledger:
                     sa.not_(live_run),
                 ),
             )
-        return [
-            t
-            for t in candidates
-            if (t.not_before is None or datetime.fromisoformat(t.not_before) <= now)
-            and not self.open_blockers(t.id)
-        ]
+        return [t for t in candidates if not self.open_blockers(t.id)]
 
     # --- changing tasks -------------------------------------------------------
 
@@ -305,6 +332,11 @@ class Ledger:
         """Add a task, or refuse a task that breaks the rules."""
         name = new.name.strip()
         self._check_new(new, name)
+        cause, depth = new.cause_routine_id, new.signal_depth
+        if new.routine_id is None and cause is None:
+            cause, depth = (
+                self.signals.acting_origin()
+            )  # made by a run: its chain goes on
         task_id = uuid.uuid4().hex
         now = self._now()
         with self._engine.begin() as conn:
@@ -319,14 +351,15 @@ class Ledger:
                     status=OPEN,
                     brief=new.brief,
                     due=new.due.isoformat() if new.due else None,
-                    not_before=new.not_before.isoformat() if new.not_before else None,
-                    not_before_reason=new.not_before_reason,
                     thread_id=new.thread_id,
                     parent_id=new.parent_id,
                     result_refs=[],
                     max_turns=new.max_turns,
                     max_seconds=new.max_seconds,
                     model=new.model,
+                    routine_id=new.routine_id,
+                    signal_depth=depth,
+                    cause_routine_id=cause,
                     created_at=now,
                     updated_at=now,
                 )
@@ -337,7 +370,9 @@ class Ledger:
                         task_id=task_id, blocker_id=blocker
                     )
                 )
-        return self.require(task_id)
+        task = self.require(task_id)
+        self.signals.task("task.created", task)
+        return task
 
     @staticmethod
     def _check_new(new: NewTask, name: str) -> None:
@@ -352,11 +387,6 @@ class Ledger:
                 422,
                 "a task for the principal needs a due date: "
                 "`ea task create <name> --assignee principal --due <time>`",
-            )
-        if new.not_before is not None and not (new.not_before_reason or "").strip():
-            raise refuse(
-                422,
-                "a delayed start needs a reason: pass `--reason <why it waits>`",
             )
         for flag, value in (
             ("max-turns", new.max_turns),
@@ -441,8 +471,13 @@ class Ledger:
                 "a redo is a new task, `ea task create --parent`",
             )
 
-    def done(self, task: Task, gist: str, refs: list[str]) -> Task:
-        """Close the task with its result; the gist is required, at most 200 chars."""
+    def done(
+        self, task: Task, gist: str, refs: list[str], *, quiet: bool = False
+    ) -> Task:
+        """Close the task with its result; the gist is required, at most 200 chars.
+
+        `quiet` says a routine run had nothing to report: its result is not delivered.
+        """
         self._require_live(task)
         gist = gist.strip()
         if not gist:
@@ -461,7 +496,12 @@ class Ledger:
                 "`ea task show` names them",
             )
         return self._update(
-            task.id, status=DONE, result_gist=gist, result_refs=refs, block_reason=None
+            task.id,
+            status=DONE,
+            result_gist=gist,
+            result_refs=refs,
+            block_reason=None,
+            quiet=quiet,
         )
 
     def block(self, task: Task, reason: str, on: Task | None = None) -> Task:
@@ -481,7 +521,9 @@ class Ledger:
                 "block without --on, or create the task it should wait for",
             )
         self.add_blocker(task.id, on.id)
-        return self._update(task.id, status=OPEN, block_reason=reason)
+        waiting = self._update(task.id, status=OPEN, block_reason=reason)
+        self.signals.task("task.blocked", waiting)
+        return waiting
 
     def assign(self, task: Task, assignee: str, due: datetime | None) -> Task:
         """Hand the task to another assignee; it is open again, so it may start."""
@@ -509,7 +551,9 @@ class Ledger:
         }
         if due is not None:
             values["due"] = due.isoformat()
-        return self._update(task.id, **values)
+        moved = self._update(task.id, **values)
+        self.signals.task("task.assigned", moved)
+        return moved
 
     def cancel(self, task: Task) -> Task:
         """Close the task without a result."""
@@ -526,6 +570,10 @@ class Ledger:
         task = self.require(task_id)
         if self._on_change is not None:
             self._on_change(task)
+        if task.status == DONE and values.get("status") == DONE:
+            self.signals.task("task.done", task)
+        elif task.status == BLOCKED and values.get("status") == BLOCKED:
+            self.signals.task("task.blocked", task)
         return task
 
     def fail(self, task_id: str, reason: str) -> Task:
@@ -577,6 +625,28 @@ class Ledger:
             )
         return self.require_run(run_id)
 
+    def record_reminder(self, task: Task, agent: str) -> Run:
+        """Record a reminder's fire as a finished run of kind `reminder`: no model ran."""
+        now = self._now()
+        run_id = uuid.uuid4().hex
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.insert(runs_table).values(
+                    id=run_id,
+                    task_id=task.id,
+                    agent=agent,
+                    kind="reminder",
+                    trigger="routine",
+                    started_at=now,
+                    ended_at=now,
+                    turns=0,
+                    input_tokens=0,
+                    output_tokens=0,
+                    outcome="ok",
+                )
+            )
+        return self.require_run(run_id)
+
     def get_run(self, run_id: str) -> Run | None:
         """Return the run, or None."""
         with self._engine.connect() as conn:
@@ -600,6 +670,33 @@ class Ledger:
         with self._engine.connect() as conn:
             return [Run(**r._mapping) for r in conn.execute(stmt)]
 
+    def routine_runs(self, routine_id: str) -> list[Run]:
+        """Return a routine's runs, oldest first: of the tasks it made, and its scripts."""
+        stmt = (
+            sa.select(runs_table)
+            .outerjoin(tasks_table, tasks_table.c.id == runs_table.c.task_id)
+            .where(
+                sa.or_(
+                    tasks_table.c.routine_id == routine_id,
+                    runs_table.c.routine_id == routine_id,
+                )
+            )
+            .order_by(runs_table.c.started_at, runs_table.c.id)
+        )
+        with self._engine.connect() as conn:
+            return [Run(**r._mapping) for r in conn.execute(stmt)]
+
+    def set_delivery(
+        self, run_id: str, delivery: str, error: str | None = None
+    ) -> None:
+        """Record how a routine's run reached its output, apart from how the run ended."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.update(runs_table)
+                .where(runs_table.c.id == run_id)
+                .values(delivery=delivery, delivery_error=error)
+            )
+
     def end_run(self, run_id: str, end: RunEnd) -> bool:
         """Record how a run ended; False if it had already ended."""
         with self._engine.begin() as conn:
@@ -620,6 +717,36 @@ class Ledger:
                 )
             )
         return result.rowcount == 1
+
+    def record_command_run(
+        self,
+        agent: str,
+        started_at: datetime,
+        outcome: str,
+        error_gist: str | None,
+        routine_id: str | None = None,
+    ) -> Run:
+        """Record a finished command run: a script with no model, so no task or tokens."""
+        run_id = uuid.uuid4().hex
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.insert(runs_table).values(
+                    id=run_id,
+                    task_id=None,
+                    agent=agent,
+                    kind="command",
+                    routine_id=routine_id,
+                    trigger="routine",
+                    started_at=started_at.isoformat(),
+                    ended_at=self._now(),
+                    turns=0,
+                    input_tokens=0,
+                    output_tokens=0,
+                    outcome=outcome,
+                    error_gist=error_gist,
+                )
+            )
+        return self.require_run(run_id)
 
     def stale_runs(self) -> list[Run]:
         """Return runs still unfinished past their task's redelivery timeout."""
@@ -746,6 +873,76 @@ class Ledger:
             )
         if found.rowcount == 0:
             raise refuse(404, f"no notice {notice_id}")
+
+    def raise_routine_card(  # noqa: PLR0913 -- a card is these fields
+        self,
+        agent: str,
+        routine_id: str,
+        gist: str,
+        count: int,
+        *,
+        run_id: str | None = None,
+        kind: str = "failure",
+    ) -> Notice:
+        """Show a routine's failure on Home: one card per routine, updated in place.
+
+        `kind` names what failed ("failure" of runs, "check" of its check), so each
+        has its own card. An unseen card of the routine and kind takes the new gist and count and is raised to
+        the top again; with none (never made, or Jeff dismissed it) a new one is made.
+        """
+        now = self._now()
+        with self._engine.begin() as conn:
+            open_card = conn.execute(
+                sa.select(notices_table.c.id)
+                .where(
+                    notices_table.c.routine_id == routine_id,
+                    notices_table.c.kind == kind,
+                    notices_table.c.thread_id.is_(None),
+                    notices_table.c.delivered_at.is_(None),
+                )
+                .order_by(notices_table.c.created_at.desc())
+            ).scalar()
+            if open_card is not None:
+                conn.execute(
+                    sa.update(notices_table)
+                    .where(notices_table.c.id == open_card)
+                    .values(gist=gist, count=count, run_id=run_id, created_at=now)
+                )
+                return self._notice_in(conn, open_card)
+            card_id = uuid.uuid4().hex
+            conn.execute(
+                sa.insert(notices_table).values(
+                    id=card_id,
+                    agent=agent,
+                    run_id=run_id,
+                    gist=gist,
+                    urgent=False,
+                    created_at=now,
+                    routine_id=routine_id,
+                    count=count,
+                    kind=kind,
+                )
+            )
+            return self._notice_in(conn, card_id)
+
+    @staticmethod
+    def _notice_in(conn: sa.Connection, notice_id: str) -> Notice:
+        row = conn.execute(
+            sa.select(notices_table).where(notices_table.c.id == notice_id)
+        ).one()
+        return Notice(**row._mapping)
+
+    def dismiss_routine_cards(self, routine_id: str) -> None:
+        """Mark a routine's failure cards seen: what they said no longer holds."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.update(notices_table)
+                .where(
+                    notices_table.c.routine_id == routine_id,
+                    notices_table.c.delivered_at.is_(None),
+                )
+                .values(delivered_at=self._now())
+            )
 
     def is_urgent(self, task: Task) -> bool:
         """Whether a failure of this task cannot wait: it is due within a day."""

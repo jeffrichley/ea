@@ -1,4 +1,6 @@
-"""The ledger's routes: `/agent/tasks` for agents, and read-only `/tasks` for the principal.
+"""The ledger's routes: `/agent/tasks` for agents, and `/tasks` for the principal.
+
+The principal reads the ledger and closes their own tasks (`POST /tasks/{id}/done`).
 
 Who may do what is decided here: the assignee finishes or blocks a task, the requester
 or assignee depends, cancels, and the requester, assignee or Assistant reassigns. Every
@@ -14,8 +16,11 @@ from pydantic import BaseModel, Field
 
 from ea.api_common import refuse
 from ea.ledger import ASK_KINDS, ASSISTANT, PRINCIPAL, Ledger, NewTask, Run, Task
+from ea.store import make_gist
 from ea.tokens import AgentSession
 from ea.workers import WorkerManager
+
+PRINCIPAL_DONE = "done by the principal"
 
 
 class TaskOut(BaseModel):
@@ -29,8 +34,6 @@ class TaskOut(BaseModel):
     status: str
     brief: str
     due: str | None
-    not_before: str | None
-    not_before_reason: str | None
     thread_id: str | None
     parent_id: str | None
     result_gist: str | None
@@ -39,6 +42,10 @@ class TaskOut(BaseModel):
     max_turns: int | None
     max_seconds: float | None
     model: str | None
+    routine_id: str | None
+    cause_routine_id: str | None
+    signal_depth: int
+    quiet: bool
     created_at: str
     updated_at: str
     blocked_by: list[str]
@@ -89,8 +96,7 @@ class NewTaskBody(BaseModel):
     brief: str = ""
     thread_id: str | None = None
     due: str | None = None
-    not_before: str | None = None
-    reason: str | None = None
+    not_before: str | None = None  # refused; kept so an old caller is told where to go
     parent: str | None = None
     blocked_by: list[str] = Field(default_factory=list)
     max_turns: int | None = None
@@ -103,6 +109,13 @@ class DoneBody(BaseModel):
 
     gist: str
     refs: list[str] = Field(default_factory=list)
+    quiet: bool = False
+
+
+class PrincipalDoneBody(BaseModel):
+    """The optional note the principal closes their own task with."""
+
+    note: str | None = None
 
 
 class BlockBody(BaseModel):
@@ -207,6 +220,12 @@ def task_router(
     @router.post("", response_model=TaskOut, status_code=201)
     async def create(body: NewTaskBody, session: acting) -> TaskOut:
         _refuse_ask_kind(body.kind)
+        if body.not_before is not None:
+            raise refuse(
+                422,
+                "a task does not wait for a time: for work later, "
+                "`ea routine add --at <time>`",
+            )
         new = NewTask(
             name=body.name,
             assignee=body.assignee or session.agent,
@@ -215,8 +234,6 @@ def task_router(
             brief=body.brief,
             thread_id=body.thread_id or session.thread_id,
             due=parse_time(body.due, "--due"),
-            not_before=parse_time(body.not_before, "--not-before"),
-            not_before_reason=body.reason,
             parent_id=ledger.resolve(body.parent).id if body.parent else None,
             blocked_by=[ledger.resolve(b).id for b in body.blocked_by],
             max_turns=body.max_turns,
@@ -247,7 +264,7 @@ def task_router(
     async def done(ref: str, body: DoneBody, session: acting) -> TaskOut:
         task = ledger.resolve(ref)
         _require_assignee(task, session)
-        closed = ledger.done(task, body.gist, body.refs)
+        closed = ledger.done(task, body.gist, body.refs, quiet=body.quiet)
         workers.kick()
         return task_out(closed)
 
@@ -286,8 +303,17 @@ def task_router(
     return router
 
 
-def principal_router(ledger: Ledger) -> APIRouter:
-    """Read-only routes for the principal's views: the ledger and one task."""
+def _require_principals(task: Task) -> None:
+    if task.assignee != PRINCIPAL:
+        raise refuse(
+            403,
+            f"{task.name} is {task.assignee}'s, not yours to close: "
+            f"`ea task cancel {task.name}` withdraws it",
+        )
+
+
+def principal_router(ledger: Ledger, workers: WorkerManager) -> APIRouter:
+    """Routes for the principal: the ledger, one task, and closing their own task."""
     router = APIRouter(prefix="/tasks")
 
     @router.get("", response_model=list[TaskDetail])
@@ -308,5 +334,25 @@ def principal_router(ledger: Ledger) -> APIRouter:
     @router.get("/{task_id}", response_model=TaskDetail)
     def show(task_id: str) -> TaskDetail:
         return _detail(ledger, ledger.require(task_id))
+
+    @router.post("/{task_id}/done", response_model=TaskOut)
+    async def done(task_id: str, body: PrincipalDoneBody) -> TaskOut:
+        task = ledger.require(task_id)
+        _require_principals(task)
+        note = (body.note or "").strip()
+        closed = ledger.done(task, make_gist(note) if note else PRINCIPAL_DONE, [])
+        if task.requester != PRINCIPAL:
+            # The way a worker's blocked task reaches its requester: a notice.
+            ledger.add_notice(
+                task.requester,
+                make_gist(
+                    f"{task.name} is done: {note}" if note else f"{task.name} is done"
+                ),
+                urgent=False,
+                thread_id=task.thread_id,
+                task_id=task.id,
+            )
+        workers.kick()
+        return task_out(closed)
 
     return router

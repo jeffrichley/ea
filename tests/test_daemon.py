@@ -298,7 +298,7 @@ def test_a_session_cap_holds_the_second_threads_turn_until_the_first_finishes(
     daemon.client.post("/threads", json={"text": "first"})
     wait_for(lambda: gate.entered == ["first"])
     second = daemon.client.post("/threads", json={"text": "second"}).json()["id"]
-    time.sleep(0.3)
+    daemon.settled()
     assert gate.entered == ["first"]  # held back by the cap
 
     gate.open("first")

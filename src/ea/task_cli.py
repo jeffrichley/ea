@@ -42,9 +42,11 @@ def create(  # noqa: PLR0913, PLR0917 -- one option per task field
     ),
     due: str | None = typer.Option(None, "--due", help="Needed for the principal."),
     not_before: str | None = typer.Option(
-        None, "--not-before", help="Start no sooner."
+        None, "--not-before", hidden=True, help="Gone: use `ea routine add --at`."
     ),
-    reason: str | None = typer.Option(None, "--reason", help="Why --not-before."),
+    reason: str | None = typer.Option(  # noqa: ARG001 -- accepted so --not-before's refusal shows
+        None, "--reason", hidden=True
+    ),
     parent: str | None = typer.Option(
         None, "--parent", help="The task this redoes or splits."
     ),
@@ -58,7 +60,10 @@ def create(  # noqa: PLR0913, PLR0917 -- one option per task field
     ),
     as_json: bool = JSON,
 ) -> None:
-    """Put a task on the ledger; it starts its assignee's session once startable."""
+    """Put a task on the ledger; it starts its assignee's session once startable.
+
+    For work later, not a task: `ea routine add --at <time>`.
+    """
     task = call(
         "POST",
         "/agent/tasks",
@@ -70,7 +75,6 @@ def create(  # noqa: PLR0913, PLR0917 -- one option per task field
             "thread_id": thread,
             "due": due,
             "not_before": not_before,
-            "reason": reason,
             "parent": parent,
             "blocked_by": blocked_by,
             "max_turns": max_turns,
@@ -122,8 +126,6 @@ def show(
         "requester",
         "brief",
         "due",
-        "not_before",
-        "not_before_reason",
         "block_reason",
         "result_gist",
     ):
@@ -141,11 +143,20 @@ def done(
     task: str = typer.Argument(..., help="Name or id."),
     gist: str = typer.Option(..., "--gist", help="The result, at most 200 chars."),
     ref: list[str] = REFS,
+    quiet: bool = typer.Option(
+        False,
+        "--quiet",
+        help="A routine run with nothing to report: the result is not posted.",
+    ),
     as_json: bool = JSON,
 ) -> None:
     """Close a task with its result; a closed task never reopens."""
     _print(
-        call("POST", f"/agent/tasks/{task}/done", body={"gist": gist, "refs": ref}),
+        call(
+            "POST",
+            f"/agent/tasks/{task}/done",
+            body={"gist": gist, "refs": ref, "quiet": quiet},
+        ),
         as_json,
     )
 

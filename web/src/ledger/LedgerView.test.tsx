@@ -1,4 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../App";
@@ -197,4 +198,46 @@ test("the ledger is read in one request, not one per task", async () => {
 
   server.events.removeAllListeners();
   expect(asked.filter((path) => path.startsWith("/tasks"))).toEqual(["/tasks"]);
+});
+
+test("a task waiting on you is closed from the Ledger with a note", async () => {
+  const waiting = task({
+    id: "w1",
+    name: "Call the plumber",
+    assignee: "principal",
+    status: "open",
+    due: "2026-01-02T09:00:00+00:00",
+  });
+  ledgerHas([waiting]);
+  const sent: unknown[] = [];
+  server.use(
+    http.post("*/tasks/w1/done", async ({ request }) => {
+      sent.push(await request.json());
+      ledgerHas([{ ...waiting, status: "done" }]);
+      return HttpResponse.json(waiting);
+    }),
+  );
+  render(<App />);
+  const card = await screen.findByRole("region", { name: "Waiting on you" });
+
+  const note = within(card).getByRole("textbox", { name: /note/i });
+  expect(note).not.toHaveFocus();
+  await userEvent.type(note, "all sorted");
+  await userEvent.click(
+    within(card).getByRole("button", { name: "Mark done" }),
+  );
+
+  await waitFor(() => {
+    expect(screen.queryByRole("region", { name: "Waiting on you" })).toBeNull();
+  });
+  expect(sent).toEqual([{ note: "all sorted" }]);
+});
+
+test("an agent's task has no Mark done control", async () => {
+  ledgerHas([task({ id: "a", name: "Read the papers" })]);
+  render(<App />);
+
+  await screen.findByText("Read the papers");
+
+  expect(screen.queryByRole("button", { name: "Mark done" })).toBeNull();
 });

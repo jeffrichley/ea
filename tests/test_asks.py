@@ -266,7 +266,7 @@ def test_declining_closes_the_task_without_a_worker_and_tells_the_requester(
     assert daemon.ledger.tasks(assignee="principal")[0].status == "done"
     [notice] = daemon.ledger.list_notices("assistant")
     assert notice.thread_id == thread.id
-    daemon.workers_idle()
+    daemon.settled()
     assert daemon.launcher.started == []
 
 

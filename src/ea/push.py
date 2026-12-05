@@ -5,6 +5,10 @@ pushed and how urgently; agents only post items. What is pushed: an approval req
 choice, a failed or capped run, the first item of a thread an agent opened, and a
 holder's message while the PWA is not open. Progress and every other event never are.
 A push's text is the item's gist.
+
+Install quiet hours hold pushes, never work: while they last nothing is sent, and what
+would have been is kept. When they end the held pushes go out as they were if there are
+few, or as one summary push.
 """
 
 import base64
@@ -15,15 +19,19 @@ import threading
 from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, time
 from typing import Protocol
+from zoneinfo import ZoneInfo
 
 from cryptography.hazmat.primitives import serialization
 from py_vapid import Vapid02
+from pydantic import BaseModel
 from pywebpush import WebPushException, webpush
 
 from ea.ledger import PRINCIPAL
 from ea.store import Item, PushSubscription, Store
+from ea.timeutil import system_timezone
 
 log = logging.getLogger(__name__)
 
@@ -31,6 +39,9 @@ PRIVATE_KEY = "vapid_private_pem"
 FAILURE_KINDS = ("run_failed", "cap_hit")
 GONE = (404, 410)
 ASK_TITLES = {"approval_request": "Approval needed", "choice": "A choice"}
+QUIET_HOURS = "quiet_hours"
+HELD = "held_pushes"
+FEW_HELD = 3
 SUBJECT = os.environ.get("EA_PUSH_SUBJECT", "mailto:ea@example.com")
 
 
@@ -42,6 +53,25 @@ class PushMessage:
     body: str
     url: str
     urgency: str = "normal"
+
+
+class QuietHours(BaseModel):
+    """When pushes are held: `start` to `end` each day (may cross midnight), in `tz`.
+
+    `tz` is an IANA name; None is the machine's own timezone.
+    """
+
+    start: time
+    end: time
+    tz: str | None = None
+
+    def holds(self, now: datetime) -> bool:
+        """Whether `now` falls inside the quiet hours."""
+        zone = ZoneInfo(self.tz) if self.tz else system_timezone()
+        local = now.astimezone(zone).time().replace(tzinfo=None)
+        if self.start <= self.end:
+            return self.start <= local < self.end
+        return local >= self.start or local < self.end
 
 
 class PushSender(Protocol):
@@ -147,6 +177,35 @@ class PushService:
         self._presence = presence
         self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="push")
         self._pending: set[Future[None]] = set()
+        self._held_lock = threading.Lock()
+
+    def quiet_hours(self) -> QuietHours | None:
+        """The install's quiet hours, or None when none are set."""
+        raw = self._store.setting(QUIET_HOURS)
+        return QuietHours.model_validate_json(raw) if raw else None
+
+    def set_quiet_hours(self, hours: QuietHours | None) -> None:
+        """Set the install's quiet hours, or clear them with None."""
+        if hours is not None and hours.tz:
+            ZoneInfo(hours.tz)  # refuse an unknown zone now, not at the first push
+        value = hours.model_dump_json() if hours else ""
+        self._store.set_setting(QUIET_HOURS, value)
+
+    def release_held(self) -> None:
+        """Once quiet hours are over, send what they held: each if few, else a summary."""
+        if self._quiet():
+            return
+        with self._held_lock:
+            held = self._held()
+            if not held:
+                return
+            self._store.set_setting(HELD, "[]")
+        if len(held) <= FEW_HELD:
+            for message in held:
+                self._send(message)
+            return
+        body = "; ".join(f"{m.title}: {m.body}" for m in held)
+        self._send(PushMessage(f"{len(held)} updates overnight", body, "#/home"))
 
     def item(self, item: Item) -> None:
         """Push for a newly saved item, if it is one that reaches the principal."""
@@ -180,7 +239,22 @@ class PushService:
             return None
         return PushMessage(item.author, item.gist, url)
 
+    def _quiet(self) -> bool:
+        hours = self.quiet_hours()
+        return hours is not None and hours.holds(self._store.now())
+
+    def _held(self) -> list[PushMessage]:
+        return [PushMessage(**m) for m in json.loads(self._store.setting(HELD) or "[]")]
+
     def _push(self, message: PushMessage) -> None:
+        if self._quiet():
+            with self._held_lock:
+                held = [*self._held(), message]
+                self._store.set_setting(HELD, json.dumps([asdict(m) for m in held]))
+            return
+        self._send(message)
+
+    def _send(self, message: PushMessage) -> None:
         subs = self._store.push_subscriptions()
         if subs:
             future = self._pool.submit(self._deliver, subs, message)

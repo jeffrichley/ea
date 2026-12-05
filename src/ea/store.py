@@ -15,6 +15,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal
 
@@ -80,6 +81,14 @@ tasks_table = sa.Table(
     sa.Column("max_turns", sa.Integer),
     sa.Column("max_seconds", sa.Float),
     sa.Column("model", sa.String),
+    sa.Column("routine_id", sa.ForeignKey("routines.id", ondelete="SET NULL")),
+    # How deep a signal chain the task's routine run sits in; 0 for any other task.
+    sa.Column("signal_depth", sa.Integer, nullable=False, server_default="0"),
+    # The routine whose run caused this task (made it, or made what made it), so a
+    # chain of routines and tasks stays one chain; None for a task no routine caused.
+    sa.Column("cause_routine_id", sa.String),
+    # A routine run closed with `--quiet`: it had nothing to report.
+    sa.Column("quiet", sa.Boolean, nullable=False, server_default=sa.false()),
     sa.Column("created_at", sa.String, nullable=False),
     sa.Column("updated_at", sa.String, nullable=False),
 )
@@ -110,6 +119,11 @@ runs_table = sa.Table(
     sa.Column("error_gist", sa.String),
     sa.Column("session_id", sa.String),
     sa.Column("transcript", sa.String),
+    # A routine's run: how its result reached the routine's output (see ea.routine_output).
+    sa.Column("delivery", sa.String),
+    sa.Column("delivery_error", sa.String),
+    # A command run has no task to name its routine, so it names the routine itself.
+    sa.Column("routine_id", sa.String, index=True),
 )
 
 notices_table = sa.Table(
@@ -124,6 +138,10 @@ notices_table = sa.Table(
     sa.Column("urgent", sa.Boolean, nullable=False),
     sa.Column("created_at", sa.String, nullable=False),
     sa.Column("delivered_at", sa.String),
+    # A routine's failure card on Home: one per routine, its count kept in place.
+    sa.Column("routine_id", sa.String),
+    sa.Column("count", sa.Integer, nullable=False, server_default="1"),
+    sa.Column("kind", sa.String, nullable=False, server_default="failure"),
 )
 
 rate_limits_table = sa.Table(
@@ -161,6 +179,82 @@ settings_table = sa.Table(
     metadata,
     sa.Column("key", sa.String, primary_key=True),
     sa.Column("value", sa.String, nullable=False),
+)
+
+ACTIVE = "active"  # a routine that will fire at its `next_fire_at`
+PAUSED = "paused"  # held, with a reason
+SPENT = "spent"  # a one-shot that has fired
+
+
+class TriggerType(StrEnum):
+    """The tag of each kind of trigger, as stored in a routine's trigger JSON."""
+
+    AT = "at"
+    EVERY = "every"
+    CRON = "cron"
+    ON = "on"
+    SILENCE = "silence"
+
+
+routines_table = sa.Table(
+    "routines",
+    metadata,
+    sa.Column("id", sa.String, primary_key=True),
+    sa.Column("name", sa.String, nullable=False),
+    sa.Column("owner", sa.String, nullable=False, index=True),
+    sa.Column("thread_id", sa.ForeignKey("threads.id")),
+    # trigger, job and output are JSON objects tagged by "type"; see ea.routine_triggers and ea.routine_jobs.
+    sa.Column("trigger", sa.JSON, nullable=False),
+    sa.Column("job", sa.JSON, nullable=False),
+    sa.Column("output", sa.JSON, nullable=False),
+    # Columns later routine tickets fill; they are here so each does not need its own
+    # migration (parallel tickets would collide on the revision chain).
+    sa.Column("check_script", sa.String),
+    sa.Column("catchup", sa.JSON),
+    sa.Column("active_hours", sa.JSON),
+    sa.Column("check_state", sa.JSON),
+    # Fires skipped because the last run was still going: [{"at", "reason"}], newest last.
+    sa.Column("skips", sa.JSON),
+    sa.Column("state", sa.String, nullable=False),
+    sa.Column("pause_reason", sa.String),
+    sa.Column("consecutive_failures", sa.Integer, nullable=False),
+    sa.Column("next_fire_at", sa.String, index=True),
+    sa.Column("last_fired_at", sa.String),
+    # A silence routine's: when the current window of silence began.
+    sa.Column("silent_since", sa.String),
+    sa.Column("created_at", sa.String, nullable=False),
+    sa.Column("updated_at", sa.String, nullable=False),
+)
+
+signals_table = sa.Table(
+    "signals",
+    metadata,
+    sa.Column("seq", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("id", sa.String, nullable=False, unique=True),
+    # "task.done", "item.message", ...; the Integrations spec adds "mail.received" etc.
+    sa.Column("type", sa.String, nullable=False, index=True),
+    sa.Column("subject", sa.JSON, nullable=False),
+    sa.Column("gist", sa.String, nullable=False),
+    # The routine whose run caused the signal, if one did: it never fires on it.
+    sa.Column("cause_routine_id", sa.String),
+    sa.Column("depth", sa.Integer, nullable=False),
+    sa.Column("created_at", sa.String, nullable=False, index=True),
+)
+
+# A signal waiting for a routine to gather it into a run.
+signal_inbox_table = sa.Table(
+    "signal_inbox",
+    metadata,
+    sa.Column(
+        "routine_id",
+        sa.ForeignKey("routines.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    sa.Column(
+        "signal_seq",
+        sa.ForeignKey("signals.seq", ondelete="CASCADE"),
+        primary_key=True,
+    ),
 )
 
 Clock = Callable[[], datetime]

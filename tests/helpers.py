@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import socket
+import stat
 import subprocess
 import sys
 import threading
@@ -148,3 +149,25 @@ async def drain(stream):
 async def collect(launcher, request):
     """Every event of a launcher's run of `request`."""
     return await drain(launcher.start(request))
+
+
+DEVICE = {
+    "endpoint": "https://push.example/device-1",
+    "keys": {"p256dh": "k", "auth": "a"},
+}
+
+
+def subscribe(daemon, device=DEVICE):
+    """Subscribe a device to the daemon's pushes; returns its endpoint."""
+    response = daemon.client.post("/push/subscriptions", json=device)
+    assert response.status_code == 201
+    return device["endpoint"]
+
+
+def script(home, name, body):
+    """Write an executable `scripts/<name>` in `home`; returns its path in the home."""
+    path = home / "scripts" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"#!/bin/sh\n{body}\n")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+    return f"scripts/{name}"

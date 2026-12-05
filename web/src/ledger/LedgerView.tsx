@@ -4,6 +4,7 @@ import { Card } from "../components/Card/Card";
 import { EmptyState } from "../components/EmptyState/EmptyState";
 import { ListRow } from "../components/ListRow/ListRow";
 import { SectionHeader } from "../components/SectionHeader/SectionHeader";
+import { DoneControl } from "./DoneControl";
 import { useAgent } from "../items/agents";
 import { clockTime, dayTime } from "../items/time";
 import { dayKey, PRINCIPAL, type Day, type Entry, type Lane } from "./model";
@@ -61,7 +62,15 @@ function Details({ entry }: { entry: Entry }) {
   );
 }
 
-function TaskRow({ entry, waiting }: { entry: Entry; waiting?: boolean }) {
+function TaskRow({
+  entry,
+  waiting,
+  onClosed,
+}: {
+  entry: Entry;
+  waiting?: boolean;
+  onClosed?: () => void;
+}) {
   const { task } = entry;
   return (
     <li>
@@ -83,6 +92,11 @@ function TaskRow({ entry, waiting }: { entry: Entry; waiting?: boolean }) {
           </span>
         }
       />
+      {waiting === true && onClosed !== undefined && (
+        <div className={styles.close}>
+          <DoneControl task={task} onClosed={onClosed} />
+        </div>
+      )}
     </li>
   );
 }
@@ -107,7 +121,7 @@ function AgentLane({ lane }: { lane: Lane }) {
  * per agent of the tasks it worked.
  */
 export function LedgerView() {
-  const { model, unreachable } = useLedger();
+  const { model, unreachable, refresh } = useLedger();
   const now = new Date();
   const empty =
     model !== null && model.waiting.length === 0 && model.days.length === 0;
@@ -139,7 +153,12 @@ export function LedgerView() {
           />
           <ul className={styles.rows}>
             {model.waiting.map((entry) => (
-              <TaskRow key={entry.task.id} entry={entry} waiting />
+              <TaskRow
+                key={entry.task.id}
+                entry={entry}
+                waiting
+                onClosed={refresh}
+              />
             ))}
           </ul>
         </Card>

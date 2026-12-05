@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import uvicorn
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, model_validator
@@ -42,9 +42,15 @@ from ea.ledger import ASSISTANT, BLOCKED, CANCELLED, DONE, PRINCIPAL, Ledger, Ta
 from ea.limits import UsageLimits
 from ea.push import FakePushSender, Presence, PushSender, PushService, WebPushSender
 from ea.push_api import push_router
+from ea.routine_api import routine_router
+from ea.routine_failures import RoutineFailures
+from ea.routine_loop import RoutineLoop
+from ea.routine_output import Delivery
+from ea.routines import Routines
 from ea.sdk_launcher import SdkLauncher
 from ea.sessions import SessionManager, SessionSettings, item_data
-from ea.store import Store, Thread, make_gist, migrate
+from ea.signals import Signals, set_acting
+from ea.store import Item, Store, Thread, make_gist, migrate
 from ea.task_api import principal_router, task_router
 from ea.tokens import TokenRegistry
 from ea.workers import DISPATCH_EVERY_SECONDS, WorkerManager
@@ -255,6 +261,31 @@ def _on_task_change(sessions: SessionManager) -> Callable[[Task], None]:
     return changed
 
 
+def _observing(push: PushService, signals: Signals) -> Callable[[Item], None]:
+    """What hears each item as it is saved: the push service, and the signals."""
+
+    def observe(item: Item) -> None:
+        push.item(item)
+        signals.item_posted(item)
+
+    return observe
+
+
+def _mark_actor(tokens: TokenRegistry) -> Callable[..., Any]:
+    """A route dependency noting which task's session makes the request, if any.
+
+    Signals recorded while serving it are then attributed to that task's routine.
+    """
+
+    async def mark(request: Request) -> None:
+        header = request.headers.get("authorization", "")
+        session = tokens.lookup(header.removeprefix("Bearer ").strip())
+        if session is not None and session.task_id is not None:
+            set_acting(session.task_id)
+
+    return mark
+
+
 def _dispatching(workers: WorkerManager, every: float | None) -> Any:  # noqa: ANN401 -- FastAPI's lifespan type
     """A lifespan that dispatches worker sessions at start and then on a timer."""
 
@@ -303,6 +334,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     presence = Presence()
     push = PushService(store, push_sender or WebPushSender(store), presence)
     now = clock or (lambda: datetime.now(UTC))  # noqa: TID251 - the real clock, unless a test injects one
+    signals = Signals(store)
     sessions = SessionManager(
         store,
         launcher,
@@ -312,13 +344,36 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         now,
         settings,
         limits,
-        push.item,
+        _observing(push, signals),
     )
-    ledger = Ledger(store, _on_task_change(sessions))
+    ledger = Ledger(store, _on_task_change(sessions), signals)
+    routines = Routines(store, agents_root)
+    delivery = Delivery(store, routines, ledger, sessions.append)
+    failures = RoutineFailures(routines, ledger, push=push)
     workers = WorkerManager(
-        ledger, launcher, tokens, agents_root, sessions.append, limits, push
+        ledger,
+        launcher,
+        tokens,
+        agents_root,
+        sessions.append,
+        limits,
+        push,
+        delivery,
+        failures,
     )
     asks = AskService(store, ledger, sessions, workers, push)
+    routines = Routines(store, agents_root)
+    routine_loop = RoutineLoop(
+        routines,
+        ledger,
+        workers.kick,
+        push=push,
+        tokens=tokens,
+        limits=limits,
+        failures=failures,
+        delivery=delivery,
+    )
+    signals.on_match = routine_loop.wake
     dispatching = _dispatching(workers, dispatch_every)
 
     @contextlib.asynccontextmanager
@@ -326,36 +381,46 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         housekeeping = asyncio.get_running_loop().create_task(
             _keep_house(sessions, asks, files, now)
         )
+        firing = asyncio.get_running_loop().create_task(routine_loop.run_forever())
         try:
             async with dispatching(app_):
                 yield
         finally:
             housekeeping.cancel()
-            await asyncio.gather(housekeeping, return_exceptions=True)
+            firing.cancel()
+            await asyncio.gather(housekeeping, firing, return_exceptions=True)
 
     files = AttachmentStore(agents_root.parent / "attachments")
-    app = FastAPI(title="ea daemon", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="ea daemon",
+        version="0.1.0",
+        lifespan=lifespan,
+        dependencies=[Depends(_mark_actor(tokens))],
+    )
     app.state.tokens = tokens
     app.state.ledger = ledger
     app.state.workers = workers
     app.state.asks = asks
     app.state.push = push
     app.state.sessions = sessions
+    app.state.routines = routines
+    app.state.routine_loop = routine_loop
     for router in (
         agent_router(store, sessions, tokens, ledger, workers),
         attachments_router(store, files),
         staging_router(files),
         task_router(ledger, workers, session_dependency(tokens)),
-        principal_router(ledger),
+        principal_router(ledger, workers),
         ask_router(asks, session_dependency(tokens)),
         answer_router(asks),
         brief_router(store, ledger, presence),
-        push_router(store),
+        push_router(store, push),
+        routine_router(routines, routine_loop, ledger, session_dependency(tokens)),
     ):
         app.include_router(router)
 
     @app.get("/health", response_model=Health)
-    def health() -> Health:
+    async def health() -> Health:
         return Health(status="ok")
 
     @app.get("/threads", response_model=list[ThreadOut])

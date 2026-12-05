@@ -4,7 +4,6 @@ Time is a `ManualClock`, so every run is deterministic for a given Hypothesis se
 """
 
 import tempfile
-from datetime import datetime
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -51,10 +50,9 @@ class LedgerMachine(RuleBasedStateMachine):
 
     @rule(
         assignee=st.sampled_from(AGENTS),
-        delay=st.one_of(st.none(), st.integers(1, 3600)),
         blockers=st.lists(st.integers(0, 50), max_size=2),
     )
-    def create(self, assignee, delay, blockers):
+    def create(self, assignee, blockers):
         known = [self.ids[i % len(self.ids)] for i in blockers] if self.ids else []
         task = self._try(
             lambda: self.ledger.create(
@@ -63,8 +61,6 @@ class LedgerMachine(RuleBasedStateMachine):
                     assignee=assignee,
                     requester="assistant",
                     due=self.clock.at(86400) if assignee == PRINCIPAL else None,
-                    not_before=self.clock.at(delay) if delay else None,
-                    not_before_reason="later" if delay else None,
                     blocked_by=list(dict.fromkeys(known)),
                 )
             )
@@ -121,14 +117,9 @@ class LedgerMachine(RuleBasedStateMachine):
 
     @invariant()
     def no_startable_task_has_an_open_blocker(self):
-        now: datetime = self.clock.now
         for task in self.ledger.startable():
             assert not self.ledger.open_blockers(task.id)
             assert task.status == "open" and task.assignee != PRINCIPAL
-            assert (
-                task.not_before is None
-                or datetime.fromisoformat(task.not_before) <= now
-            )
 
     @invariant()
     def no_task_is_lost(self):
@@ -136,7 +127,6 @@ class LedgerMachine(RuleBasedStateMachine):
         assert set(every) == set(self.ids)
         startable = {t.id for t in self.ledger.startable()}
         live = {r.task_id for r in self.ledger.list_runs() if r.ended_at is None}
-        now = self.clock.now
         for task in every.values():
             if task.status == "running":
                 assert task.id in live, "a running task with no run going"
@@ -144,10 +134,6 @@ class LedgerMachine(RuleBasedStateMachine):
                 task.status == "open"
                 and task.assignee != PRINCIPAL
                 and not self.ledger.open_blockers(task.id)
-                and (
-                    task.not_before is None
-                    or datetime.fromisoformat(task.not_before) <= now
-                )
                 and task.id not in live
             )
             assert ready == (task.id in startable), "a ready task is not startable"
