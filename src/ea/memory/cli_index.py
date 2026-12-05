@@ -7,7 +7,7 @@ from typing import Annotated
 
 import typer
 
-from ea.agent_cli import hook_app
+from ea.agent_cli import NOT_YET_IN_STORE, hook_app
 from ea.home import EaHome
 from ea.memory.cli_common import STORE_OPTION, acting_agent, open_store, refusing
 from ea.memory.errors import MemoryRefusal
@@ -16,6 +16,10 @@ from ea.memory.settings import IndexSettings
 
 JSON_OPTION = typer.Option("--json", help="Print JSON.")
 INJECT_ON = ("startup", "compact")  # not `resume`: the prompt cache is kept
+SAVE_NOW = (
+    f'The summary above may end with "{NOT_YET_IN_STORE}": save each item under that '
+    "heading now with `ea add` / `ea write`, with its source."
+)
 
 
 def _settings(store_option: str | None, actor: str) -> IndexSettings:
@@ -65,6 +69,8 @@ def hook_index() -> None:
         text = render_index(
             index(store, EaHome.from_env().memory_settings(agent).index)
         )
+        if source == "compact":
+            text += f"\n{SAVE_NOW}"
     except (MemoryRefusal, typer.Exit, SystemExit, OSError):
         return
     typer.echo(

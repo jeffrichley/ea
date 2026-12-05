@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from ea import exitcodes
+from ea.agent_cli import NOT_YET_IN_STORE
 from ea.home import EaHome
 from ea.hooks import CATALOGUE, HOME_HOOKS, settings_hooks
 from ea.setup import assistant_settings
@@ -358,8 +359,21 @@ def test_the_hook_injects_the_index_on_startup_and_compact(memory_ea, source):
     assert result.exit_code == 0
     out = injected(result)
     assert out["hookEventName"] == "SessionStart"
-    assert out["additionalContext"] == memory_ea("index").output.strip()
+    assert out["additionalContext"].startswith(memory_ea("index").output.strip())
     assert "Dana" in out["additionalContext"]
+
+
+def test_after_compaction_the_hook_adds_a_line_to_save_what_the_summary_lists(
+    memory_ea,
+):
+    startup = injected(memory_ea("hook", "index", input=hook_input("startup")))
+    compact = injected(memory_ea("hook", "index", input=hook_input("compact")))
+
+    extra = compact["additionalContext"].removeprefix(startup["additionalContext"])
+    assert NOT_YET_IN_STORE in extra
+    assert "ea add" in extra
+    assert "ea write" in extra
+    assert len(compact["additionalContext"]) <= HARD_CAP + len(extra)
 
 
 @pytest.mark.parametrize("source", ["resume", "clear"])
