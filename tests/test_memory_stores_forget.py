@@ -214,6 +214,35 @@ def test_the_principal_forgets_an_entity_and_what_hangs_on_it(cli, worker_db):
     assert hits == 0
 
 
+def test_a_record_about_another_entity_too_is_re_pointed_not_deleted(cli, worker_db):
+    store = MemoryStore.open(worker_db, fixed_clock())
+    add_entity(
+        store, kind="person", name="Pip", gist="a pup", source="chat", actor="worker"
+    )
+    write_record(
+        store,
+        kind="note",
+        title="Shared walk",
+        about=["Wren", "Pip"],
+        source="chat",
+        actor="worker",
+        body="walked together",
+    )
+    store.close()
+
+    assert cli("forget", "Wren", "--store", "worker").exit_code == 0
+
+    shown = json.loads(cli("show", "r2", "--store", "worker", "--json").output)
+    assert shown["title"] == "Shared walk"
+    with sqlite3.connect(worker_db) as db:
+        about = db.execute(
+            "SELECT e.name FROM records r JOIN entities e ON e.id = r.about_entity_id"
+            " WHERE r.id = 2"
+        ).fetchall()
+        gone = db.execute("SELECT count(*) FROM records WHERE id = 1").fetchone()[0]
+    assert (about, gone) == ([("Pip",)], 0)
+
+
 def test_forgetting_leaves_a_tombstone_with_no_content(cli, worker_db):
     cli("forget", "r1", "--store", "worker")
 

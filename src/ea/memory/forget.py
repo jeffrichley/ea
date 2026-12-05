@@ -2,7 +2,7 @@
 
 Everything about the thing goes: the row, its links, aliases, confirmations, its change
 log and its full-text rows (the sync triggers). Forgetting an entity forgets the records
-about it too, since a record cannot outlive the entity it is about. One content-free
+about nothing else; one also about another entity is re-pointed to it and stays. One content-free
 `forget` row stays in the change log, saying who forgot which id and when.
 """
 
@@ -57,7 +57,19 @@ def forget(store: MemoryStore, ref: str, actor: str) -> str:
             for (record_id,) in store.db.execute(
                 "SELECT id FROM records WHERE about_entity_id = ?", (entity.id,)
             ).fetchall():
-                _drop_record(store, record_id)
+                other = store.db.execute(
+                    "SELECT to_id FROM links WHERE from_kind = 'record'"
+                    " AND from_id = ? AND type = 'about' AND to_kind = 'entity'"
+                    " AND to_id != ? ORDER BY to_id LIMIT 1",
+                    (record_id, entity.id),
+                ).fetchone()
+                if other is None:
+                    _drop_record(store, record_id)
+                else:  # still about something else: it stays, about that
+                    store.db.execute(
+                        "UPDATE records SET about_entity_id = ? WHERE id = ?",
+                        (other[0], record_id),
+                    )
             _drop_edges(store, "entity", entity.id)
             store.db.execute("DELETE FROM aliases WHERE entity_id = ?", (entity.id,))
             store.db.execute("DELETE FROM entities WHERE id = ?", (entity.id,))
