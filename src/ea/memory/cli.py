@@ -13,6 +13,7 @@ import typer
 
 from ea.memory import cli_links
 from ea.memory.cli_common import STORE_OPTION, open_store, refusing
+from ea.memory.cli_find import register as register_find
 from ea.memory.show import render, show
 from ea.memory.write import add_entity, write_record
 
@@ -89,3 +90,4 @@ def register(app: typer.Typer) -> None:
     app.command("write")(write)
     app.command("show")(show_command)
     cli_links.register(app)
+    register_find(app)

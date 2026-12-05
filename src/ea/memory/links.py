@@ -9,7 +9,7 @@ from ea.memory.models import Action
 from ea.memory.store import MemoryStore
 from ea.memory.write import REF, resolve_entity
 
-RESERVED_TYPES = ("about", "supersedes")
+RESERVED_TYPES = ("about", "supersedes", "superseded_by")
 
 
 def resolve_node(store: MemoryStore, ref: str) -> tuple[str, int]:

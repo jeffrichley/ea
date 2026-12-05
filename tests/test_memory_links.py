@@ -85,7 +85,7 @@ def test_linking_an_unknown_thing_exits_1(people, memory_db):
     assert rows(memory_db, "SELECT count(*) FROM links WHERE type = 'knows'") == [(0,)]
 
 
-@pytest.mark.parametrize("reserved", ["about", "supersedes"])
+@pytest.mark.parametrize("reserved", ["about", "supersedes", "superseded_by"])
 def test_the_types_other_verbs_own_are_refused(people, reserved):
     assert people("link", "Dana", reserved, "Sam").exit_code == exitcodes.USAGE
     assert people("unlink", "r1", reserved, "Dana").exit_code == exitcodes.USAGE
