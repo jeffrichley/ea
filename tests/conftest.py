@@ -388,3 +388,16 @@ def make_bench(tmp_path):
     yield make
     for store in stores:
         store.close()
+
+
+@pytest.fixture
+def memory_ea(daemon, agent_cli):
+    """Run `ea <args>` as the Assistant's session, whose Store the verbs act on."""
+    thread = daemon.store.create_thread("a topic", "assistant")
+    return agent_cli(daemon, daemon.tokens.issue("assistant", thread.id))
+
+
+@pytest.fixture
+def memory_db(ea_home):
+    """Where the Assistant's Store file lives in this test's install."""
+    return EaHome.from_env().store_path("assistant")
