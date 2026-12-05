@@ -96,6 +96,20 @@ export type TaskOut = components["schemas"]["TaskOut"];
 export type RunOut = components["schemas"]["RunOut"];
 export type TaskDetail = components["schemas"]["TaskDetail"];
 
+export type GraphOut = components["schemas"]["GraphOut"];
+
+/** The agents' Stores as nodes and edges: one agent's, or (no `agent`) every one's. */
+export function getGraph(
+  agent: string | null,
+  signal?: AbortSignal,
+): Promise<GraphOut> {
+  const query = agent === null ? "" : `?agent=${encodeURIComponent(agent)}`;
+  return request<GraphOut>(
+    `/memory/graph${query}`,
+    signal ? { signal } : undefined,
+  );
+}
+
 /** Every task on the ledger, any assignee, any status, each with its runs. */
 export function listTasks(signal?: AbortSignal): Promise<TaskDetail[]> {
   return request<TaskDetail[]>("/tasks", signal ? { signal } : undefined);
