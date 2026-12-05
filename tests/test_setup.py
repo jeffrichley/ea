@@ -100,7 +100,10 @@ def test_setup_adds_a_new_catalogue_hook_to_an_existing_home_and_keeps_its_edits
     commands = [
         h["command"] for e in merged["hooks"]["UserPromptSubmit"] for h in e["hooks"]
     ]
-    assert commands == ["ea hook notices"]  # added once, not on every run
+    assert commands == [
+        "ea hook notices",
+        "ea hook recall",
+    ]  # each added once, not on every run
 
 
 def test_setup_refuses_when_claude_is_not_installed(setup, fake_claude, files):
