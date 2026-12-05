@@ -463,6 +463,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/memory/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Graph */
+        get: operations["graph_memory_graph_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/push/key": {
         parameters: {
             query?: never;
@@ -874,6 +891,20 @@ export interface components {
             wakes: components["schemas"]["WakeOut"][];
         };
         /**
+         * CardOut
+         * @description What a node's card shows.
+         */
+        CardOut: {
+            /** Last Confirmed */
+            last_confirmed: string;
+            /** Source */
+            source: string;
+            /** Text */
+            text: string;
+            /** Valid To */
+            valid_to?: string | null;
+        };
+        /**
          * CheckRun
          * @description How a routine's check last ended, and how many checks in a row ended in error.
          */
@@ -931,6 +962,18 @@ export interface components {
             refs?: string[];
         };
         /**
+         * EdgeOut
+         * @description A link, between node ids.
+         */
+        EdgeOut: {
+            /** From */
+            from: string;
+            /** To */
+            to: string;
+            /** Type */
+            type: string;
+        };
+        /**
          * Endpoint
          * @description Names one device's subscription.
          */
@@ -952,6 +995,18 @@ export interface components {
             task: components["schemas"]["TaskOut"];
             /** What */
             what: string;
+        };
+        /**
+         * GraphOut
+         * @description Stores as a graph; `agents` lists every Store there is, whatever was asked.
+         */
+        GraphOut: {
+            /** Agents */
+            agents: string[];
+            /** Edges */
+            edges: components["schemas"]["EdgeOut"][];
+            /** Nodes */
+            nodes: components["schemas"]["NodeOut"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1154,6 +1209,27 @@ export interface components {
             parent?: string | null;
             /** Thread Id */
             thread_id?: string | null;
+        };
+        /**
+         * NodeOut
+         * @description An entity or a record.
+         */
+        NodeOut: {
+            /** Agent */
+            agent: string;
+            card: components["schemas"]["CardOut"];
+            /** Current */
+            current: boolean;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /** Ref */
+            ref: string;
+            /** Type */
+            type: string;
         };
         /**
          * NoticeOut
@@ -2563,6 +2639,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    graph_memory_graph_get: {
+        parameters: {
+            query?: {
+                agent?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
