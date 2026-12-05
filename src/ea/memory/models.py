@@ -27,6 +27,8 @@ class Action(StrEnum):
     ALIAS_RM = "alias rm"
     PIN = "pin"
     UNPIN = "unpin"
+    MERGE = "merge"
+    KIND_DROP = "kind_drop"
 
 
 @dataclass(frozen=True)
