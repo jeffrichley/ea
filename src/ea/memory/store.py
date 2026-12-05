@@ -106,7 +106,7 @@ class MemoryStore:
         self,
         action: Action,
         subject_kind: str,
-        subject_id: int,
+        subject_id: int | str,
         actor: str,
         reason: str | None = None,
         **detail: object,

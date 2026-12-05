@@ -14,6 +14,8 @@ class Action(StrEnum):
 
     ADD = "add"
     WRITE = "write"
+    KIND_CREATE = "kind_create"
+    KIND_OVERRIDE = "kind_override"
 
 
 @dataclass(frozen=True)
