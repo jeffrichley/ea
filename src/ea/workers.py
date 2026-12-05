@@ -12,8 +12,10 @@ its task is sent again.
 """
 
 import asyncio
+import contextlib
 import sqlite3
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -65,6 +67,14 @@ SAVE_BEFORE_CLOSE = (
     "Before you end, save anything you learned that is not in your Store: `ea find` "
     "to check, then `ea add` and `ea write` what is missing."
 )
+
+
+SAVE_AT_END = (
+    "Your task is settled. Before this session closes: run `ea find` for what you "
+    "learned that is not yet in your Store, and `ea add` / `ea write` whatever is "
+    "missing. If everything is saved, say so in one line."
+)
+SAVE_TURN_SECONDS = 120.0  # the last turn is a short one, not a second run
 
 
 def worker_prompt(task: Task, recall: str = "") -> str:
@@ -189,7 +199,7 @@ class WorkerManager:
             return ""
         return injection.text
 
-    async def _work(self, task: Task, run_id: str) -> None:
+    async def _work(self, task: Task, run_id: str) -> None:  # noqa: C901 -- one run's whole lifecycle
         caps = Caps(
             max_turns=effective_max_turns(task),
             max_seconds=effective_max_seconds(task),
@@ -223,6 +233,8 @@ class WorkerManager:
                         self._ending.discard(session.token)
                         await self._launcher.stop(session_id)
                         ended = True
+            if self._should_save(task.assignee, result, ended=ended, limited=limited):
+                await self._save_turn(request, result, session_id)
         except TimeoutError:
             failure = "cap_time"
         except Exception as error:
@@ -242,6 +254,35 @@ class WorkerManager:
         )
         self._finish(task, run_id, outcome, result, None)
         self.kick()
+
+    def _should_save(
+        self, agent: str, result: Result | None, *, ended: bool, limited: bool
+    ) -> bool:
+        """A clean finish of an agent that has a Store gets the save-at-end turn."""
+        clean = result is not None and not (result.is_error or result.cap)
+        has_store = self._recaller is not None and self._recaller.has_store(agent)
+        return clean and not (ended or limited) and has_store
+
+    async def _save_turn(
+        self, request: StartRequest, result: Result | None, started_id: str | None
+    ) -> None:
+        """One last turn of the finished session: save what it learned to its Store.
+
+        Costs the run nothing if it fails; its events are not the run's result.
+        """
+        session_id = (result.session_id if result else "") or started_id
+        if not session_id:
+            return
+        last = replace(
+            request,
+            prompt=SAVE_AT_END,
+            resume_id=session_id,
+            caps=Caps(max_seconds=SAVE_TURN_SECONDS),
+        )
+        with contextlib.suppress(Exception):
+            async with asyncio.timeout(SAVE_TURN_SECONDS + CAP_GRACE_SECONDS):
+                async for _event in self._launcher.start(last):
+                    pass
 
     def _outcome(self, task: Task, result: Result | None) -> str:
         if result is None:

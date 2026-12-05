@@ -20,6 +20,10 @@ class Recaller:
         self._stores = stores
         self.log = log
 
+    def has_store(self, agent: str) -> bool:
+        """Whether `agent` has a Store file."""
+        return agent in self._stores.agents()
+
     def recall(self, session: AgentSession, message: str) -> Injection:
         """The cards for `message` in `session`, logged; empty if its agent has no Store.
 

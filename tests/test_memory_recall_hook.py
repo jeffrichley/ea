@@ -14,7 +14,7 @@ import sqlalchemy as sa
 
 from ea.home import EaHome
 from ea.hooks import CATALOGUE
-from ea.launcher import FakeLauncher, TextDelta
+from ea.launcher import FakeLauncher, Result, TextDelta
 from ea.ledger import NewTask
 from ea.memory.autorecall import HEADER, Injection, auto_recall
 from ea.memory.hit import Hit
@@ -22,7 +22,7 @@ from ea.memory.language import adopt_language
 from ea.memory.settings import MemorySettings
 from ea.memory.store import MemoryStore
 from ea.memory.write import add_entity
-from ea.workers import SAVE_BEFORE_CLOSE
+from ea.workers import SAVE_AT_END, SAVE_BEFORE_CLOSE
 from helpers import wait_for
 
 SOURCE = ("--source", "chat")
@@ -383,3 +383,42 @@ def test_a_worker_with_no_store_still_gets_its_brief(ea_home, make_daemon):
 
     assert "ask Dana Reyes" in prompt_text
     assert HEADER not in prompt_text
+
+
+def _outcome(daemon, task_id):
+    runs = daemon.ledger.list_runs(task_id)
+    return runs[0].outcome != "running" if runs else False
+
+
+def test_a_worker_with_a_store_is_asked_to_save_in_one_last_turn_of_its_session(
+    ea_home, make_daemon
+):
+    _worker_store()
+    daemon, first = _prompt_of_worker(make_daemon, "tidy the desk")
+
+    wait_for(lambda: len(daemon.launcher.started) == 2)
+
+    last = daemon.launcher.started[1]
+    assert (last.prompt, last.resume_id) == (SAVE_AT_END, "fake-1")
+    assert last.env == daemon.launcher.started[0].env  # the token is alive for it
+    assert first != last.prompt
+
+
+def test_a_worker_with_no_store_is_not_asked_to_save(ea_home, make_daemon):
+    daemon, _prompt = _prompt_of_worker(make_daemon, "tidy the desk")
+
+    wait_for(lambda: _outcome(daemon, daemon.ledger.tasks()[0].id))
+
+    assert len(daemon.launcher.started) == 1
+
+
+def test_a_worker_whose_run_failed_is_not_asked_to_save(ea_home, make_daemon):
+    _worker_store()
+    launcher = FakeLauncher(lambda request: [Result("fake-1", is_error=True)])
+    daemon = make_daemon(launcher)
+    task = daemon.ledger.create(
+        NewTask(name="x", brief="y", assignee="researcher", requester="assistant")
+    )
+    wait_for(lambda: _outcome(daemon, task.id))
+
+    assert len(launcher.started) == 1
