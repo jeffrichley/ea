@@ -59,6 +59,12 @@ FAILURES = {
 }
 
 
+SAVE_BEFORE_CLOSE = (
+    "Before you end, save anything you learned that is not in your Store: `ea find` "
+    "to check, then `ea add` and `ea write` what is missing."
+)
+
+
 def worker_prompt(task: Task) -> str:
     """What a worker session is told: the task, and the two ways to end it."""
     quiet = (
@@ -71,7 +77,8 @@ def worker_prompt(task: Task) -> str:
         f"You have a task on the ledger: {task.name}\n\n{task.brief}\n\n"
         f'When it is finished, run `ea task done {task.id} --gist "<the result, at '
         f'most {GIST_MAX} characters>"`.{quiet} If you cannot finish it, run '
-        f'`ea task block {task.id} --reason "<why>"`. End only after one of the two.'
+        f'`ea task block {task.id} --reason "<why>"`. {SAVE_BEFORE_CLOSE} '
+        "End only after one of the two."
     )
 
 

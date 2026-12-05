@@ -4,30 +4,11 @@ import json
 import subprocess
 from pathlib import Path
 
-import pytest
-
 from ea.home import EaHome
 from ea.hooks import CATALOGUE
 from ea.store import schema_state
-from helpers import free_port
 
 EXIT_FAILED = 1
-
-
-@pytest.fixture
-def setup(cli, fake_claude, pdf_reader):
-    """Run `ea setup` on a free port with the fake launcher."""
-
-    def run(*extra: str):
-        return cli("setup", "--port", str(free_port()), "--launcher", "fake", *extra)
-
-    return run
-
-
-@pytest.fixture
-def files(ea_home):
-    """The install's `~/ea/` directory."""
-    return EaHome.from_env().files
 
 
 def assistant_settings(files):

@@ -36,6 +36,7 @@ from ea.attachments_api import (
 )
 from ea.brief_api import brief_router
 from ea.demo import demo_script
+from ea.graph_api import graph_router
 from ea.home import DaemonState, EaHome
 from ea.launcher import FakeLauncher, Launcher
 from ea.ledger import ASSISTANT, BLOCKED, CANCELLED, DONE, PRINCIPAL, Ledger, Task
@@ -420,6 +421,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         brief_router(store, ledger, presence),
         push_router(store, push),
         routine_router(routines, routine_loop, ledger, session_dependency(tokens)),
+        graph_router(),
     ):
         app.include_router(router)
 

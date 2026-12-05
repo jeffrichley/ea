@@ -202,6 +202,24 @@ def hook_notices() -> None:
     )
 
 
+SAVE_PROMPT = (
+    "Before the context is compacted, save anything you learned in this session that "
+    "is not yet in your Store. Check with `ea find`, then `ea add` any entity that is "
+    "missing and `ea write` what you learned about it, with its source. Facts only "
+    "said in chat are lost at compaction."
+)
+
+
+@hook_app.command("precompact")
+def hook_precompact() -> None:
+    """PreCompact hook: tell the agent to save what is not in its Store yet.
+
+    Needs no session and reads nothing: the prompt on stdout steers the compaction.
+    """
+    sys.stdin.read()
+    typer.echo(SAVE_PROMPT)
+
+
 @hook_app.command("guard")
 def hook_guard() -> None:
     """PreToolUse hook: refuse writes of data files outside the home's allowed paths.
