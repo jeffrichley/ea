@@ -94,6 +94,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/recall": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recall */
+        post: operations["recall_agent_recall_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/recall/followup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Follow Up */
+        post: operations["follow_up_agent_recall_followup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/routines": {
         parameters: {
             query?: never;
@@ -997,6 +1031,22 @@ export interface components {
             what: string;
         };
         /**
+         * FollowUpIn
+         * @description An `ea find` query.
+         */
+        FollowUpIn: {
+            /** Query */
+            query: string;
+        };
+        /**
+         * FollowUpOut
+         * @description Whether the find was linked to a recall.
+         */
+        FollowUpOut: {
+            /** Linked */
+            linked: boolean;
+        };
+        /**
          * GraphOut
          * @description Stores as a graph; `agents` lists every Store there is, whatever was asked.
          */
@@ -1296,6 +1346,24 @@ export interface components {
             start: string;
             /** Tz */
             tz?: string | null;
+        };
+        /**
+         * RecallIn
+         * @description The message to recall for.
+         */
+        RecallIn: {
+            /** Message */
+            message: string;
+        };
+        /**
+         * RecallOut
+         * @description What to inject (empty for nothing) and the cards' refs.
+         */
+        RecallOut: {
+            /** Context */
+            context: string;
+            /** Refs */
+            refs: string[];
         };
         /**
          * RoutineDetail
@@ -1857,6 +1925,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoticeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recall_agent_recall_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecallIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecallOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    follow_up_agent_recall_followup_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowUpIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUpOut"];
                 };
             };
             /** @description Validation Error */
