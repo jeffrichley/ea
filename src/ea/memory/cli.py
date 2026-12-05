@@ -11,6 +11,7 @@ from typing import Annotated
 
 import typer
 
+from ea.memory import cli_links
 from ea.memory.cli_common import STORE_OPTION, open_store, refusing
 from ea.memory.cli_find import register as register_find
 from ea.memory.cli_forget import register as register_forget
@@ -130,6 +131,7 @@ def register(app: typer.Typer) -> None:
     app.command("show")(show_command)
     app.command("confirm")(confirm_command)
     app.command("end")(end_command)
+    cli_links.register(app)
     register_find(app)
     app.add_typer(kind_app, name="kind")
     register_forget(app)

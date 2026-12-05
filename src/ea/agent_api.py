@@ -27,6 +27,7 @@ MAY = [
     "whoami",
     "add|write|show|find|timeline|confirm|end",
     "kind list|create",
+    "link|unlink|alias add|strict|rm|pin",
     "ask approval|choice|withdraw",
     "task create|list|show|done|block|depend|assign|cancel",
 ]
