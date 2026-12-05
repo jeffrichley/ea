@@ -14,6 +14,7 @@ class Action(StrEnum):
 
     ADD = "add"
     WRITE = "write"
+    FORGET = "forget"
 
 
 @dataclass(frozen=True)

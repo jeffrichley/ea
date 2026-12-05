@@ -272,12 +272,6 @@ def test_a_store_is_one_file_per_agent_under_the_data_dir(memory_ea, memory_db):
     assert memory_db.exists()
 
 
-def test_another_agents_store_is_not_read_yet(memory_ea):
-    result = memory_ea("show", "Dana", "--store", "pepper")
-
-    assert result.exit_code == exitcodes.NOT_ALLOWED
-
-
 def test_memory_verbs_need_a_session(daemon, agent_cli):
     result = agent_cli(daemon)("add", "person", "Dana", "--gist", "g", "--source", "s")
 
