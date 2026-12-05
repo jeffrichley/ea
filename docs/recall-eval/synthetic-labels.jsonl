@@ -1,0 +1,20 @@
+# Labels for the synthetic Store (`ea eval synth`); ids follow src/ea/memory/synthetic.py.
+# Relative dates are asked as of 2026-06-15.
+{"query": "Dana Reyes", "type": "name", "expected": ["e1"]}
+{"query": "what is Acme asking for", "type": "name", "expected": ["e3"]}
+{"query": "call Mira about the flat", "type": "name", "expected": ["e4"]}
+{"query": "Project Heron status", "type": "name", "expected": ["e7"]}
+{"query": "the Harbor Credit Union fee", "type": "name", "expected": ["e9"]}
+{"query": "Danna Reyes", "type": "typo", "expected": ["e1"]}
+{"query": "Mira Okafur", "type": "typo", "expected": ["e4"]}
+{"query": "order from Lumin Labs", "type": "typo", "expected": ["e6"]}
+{"query": "Tom Hadly the plumber", "type": "typo", "expected": ["e8"]}
+{"query": "when do I pay the landlord", "type": "paraphrase", "expected": ["e4", "r4"]}
+{"query": "the website rebuild timeline", "type": "paraphrase", "expected": ["e7"]}
+{"query": "did my taxes go through", "type": "paraphrase", "expected": ["r2"]}
+{"query": "who handles my teeth", "type": "paraphrase", "expected": ["e1"]}
+{"query": "who fixes my pipes", "type": "paraphrase", "expected": ["e8"]}
+{"query": "where do I do my banking", "type": "paraphrase", "expected": ["e9"]}
+{"query": "what happened last week", "type": "date", "expected": ["r5", "r6", "r7", "r8"], "as_of": "2026-06-15"}
+{"query": "what did I write in May", "type": "date", "expected": ["r1", "r2"], "as_of": "2026-06-15"}
+{"query": "notes from 2026-06-03", "type": "date", "expected": ["r4"], "as_of": "2026-06-15"}

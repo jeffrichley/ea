@@ -13,6 +13,7 @@ import typer
 
 from ea.memory import cli_links
 from ea.memory.cli_common import STORE_OPTION, open_store, refusing
+from ea.memory.cli_eval import register as register_eval
 from ea.memory.cli_find import register as register_find
 from ea.memory.cli_forget import register as register_forget
 from ea.memory.cli_hygiene import register as register_hygiene
@@ -143,3 +144,4 @@ def register(app: typer.Typer) -> None:
     register_forget(app)
     register_index(app)
     register_hygiene(app)
+    register_eval(app)

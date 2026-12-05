@@ -29,6 +29,7 @@ MAY = [
     "kind list|create",
     "index|about",
     "hygiene run|merge|drop-kind",
+    "eval propose|confirm",
     "link|unlink|alias add|strict|rm|pin",
     "ask approval|choice|withdraw",
     "task create|list|show|done|block|depend|assign|cancel",
