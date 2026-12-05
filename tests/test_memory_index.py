@@ -3,7 +3,7 @@ knows at the start, computed from the Store at read time, within a hard size cap
 
 import json
 import sqlite3
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
@@ -12,22 +12,9 @@ from ea.agent_cli import NOT_YET_IN_STORE
 from ea.home import EaHome
 from ea.hooks import CATALOGUE, HOME_HOOKS, settings_hooks
 from ea.setup import assistant_settings
+from helpers import SOURCE, memory_add, sql, today
 
-SOURCE = ("--source", "chat")
 HARD_CAP = 4000
-
-
-def today():
-    return datetime.now(UTC).date()  # noqa: TID251 -- the verbs run on the real clock
-
-
-def sql(db_path, statement, args=()):
-    with sqlite3.connect(db_path) as db:
-        return db.execute(statement, args).fetchall()
-
-
-def add(ea, kind, name, gist="a thing"):
-    assert ea("add", kind, name, "--gist", gist, *SOURCE).exit_code == 0
 
 
 def write(ea, kind, title, about, *extra):
@@ -39,7 +26,7 @@ def write(ea, kind, title, about, *extra):
 def backdate(db_path, days=400):
     """Move every write and confirm to `days` ago, so only what a test adds is recent."""
     then = (today() - timedelta(days=days)).isoformat() + "T00:00:00+00:00"
-    sql(db_path, "UPDATE confirmations SET at = ?", (then,))
+    sql(db_path, "UPDATE confirmations SET at = ?", then)
 
 
 def index(ea):
@@ -55,8 +42,8 @@ def order(ea):
 @pytest.fixture
 def pair(memory_ea, memory_db):
     """Dana (e1) and Sam (e2), both last active long ago."""
-    add(memory_ea, "person", "Dana")
-    add(memory_ea, "person", "Sam")
+    memory_add(memory_ea, "person", "Dana")
+    memory_add(memory_ea, "person", "Sam")
     backdate(memory_db)
     return memory_ea
 
@@ -64,7 +51,7 @@ def pair(memory_ea, memory_db):
 def test_the_index_shows_kinds_with_counts_commitments_entities_and_next_commands(
     memory_ea,
 ):
-    add(memory_ea, "person", "Dana", "my dentist")
+    memory_add(memory_ea, "person", "Dana", "my dentist")
     write(memory_ea, "fact", "Likes oat milk", "Dana")
     soon = (today() + timedelta(days=3)).isoformat()
     write(memory_ea, "commitment", "Send Dana the form", "Dana", "--due", soon)
@@ -82,7 +69,7 @@ def test_the_index_shows_kinds_with_counts_commitments_entities_and_next_command
 
 
 def test_a_due_date_is_a_field_not_the_records_validity_start(memory_ea, memory_db):
-    add(memory_ea, "person", "Dana", "my dentist")
+    memory_add(memory_ea, "person", "Dana", "my dentist")
     due = (today() + timedelta(days=3)).isoformat()
     ref = write(memory_ea, "commitment", "Send Dana the form", "Dana", "--due", due)
 
@@ -99,7 +86,7 @@ def test_a_due_date_is_a_field_not_the_records_validity_start(memory_ea, memory_
 
 
 def test_only_commitments_due_within_seven_days_or_overdue_are_listed(memory_ea):
-    add(memory_ea, "person", "Dana")
+    memory_add(memory_ea, "person", "Dana")
     for title, days in (("Overdue", -5), ("Soon", 7), ("Later", 8), ("Much later", 60)):
         due = (today() + timedelta(days=days)).isoformat()
         write(memory_ea, "commitment", title, "Dana", "--due", due, "--new")
@@ -111,7 +98,7 @@ def test_only_commitments_due_within_seven_days_or_overdue_are_listed(memory_ea)
 
 
 def test_an_ended_or_superseded_commitment_is_not_listed(memory_ea):
-    add(memory_ea, "person", "Dana")
+    memory_add(memory_ea, "person", "Dana")
     soon = (today() + timedelta(days=2)).isoformat()
     ended = write(memory_ea, "commitment", "Ended one", "Dana", "--due", soon)
     old = write(memory_ea, "commitment", "Old one", "Dana", "--due", soon, "--new")
@@ -137,7 +124,7 @@ def test_an_empty_store_has_an_index_that_still_names_the_next_commands(memory_e
 def test_the_index_stays_under_the_hard_cap_however_large_the_store(
     memory_ea, memory_db, entities
 ):
-    add(memory_ea, "person", "Seed")
+    memory_add(memory_ea, "person", "Seed")
     long_name = "n" * 300
     with sqlite3.connect(memory_db) as db:
         for n in range(300):  # 300 agent kinds
@@ -169,7 +156,9 @@ def test_the_index_stays_under_the_hard_cap_however_large_the_store(
 
 def test_an_ordinary_large_store_fits_the_soft_budget(memory_ea, memory_db):
     for n in range(60):
-        add(memory_ea, "person", f"Person number {n}", "someone I know well enough")
+        memory_add(
+            memory_ea, "person", f"Person number {n}", "someone I know well enough"
+        )
     assert len(memory_ea("index").output.strip()) <= 3000
 
 
@@ -194,14 +183,14 @@ def test_more_write_days_outrank_fewer(pair, memory_db):
     sql(  # Sam's second write was a different day than his first
         memory_db,
         "UPDATE confirmations SET at = ? WHERE id = (SELECT max(id) FROM confirmations)",
-        ((today() - timedelta(days=1)).isoformat() + "T00:00:00+00:00",),
+        (today() - timedelta(days=1)).isoformat() + "T00:00:00+00:00",
     )
 
     assert order(pair)[0] == "Sam"
 
 
 def test_link_degree_raises_an_entity(pair, memory_db):
-    add(pair, "organization", "Acme")
+    memory_add(pair, "organization", "Acme")
     pair("link", "Sam", "works at", "Acme")
     backdate(memory_db)
 
@@ -272,7 +261,7 @@ def test_an_agents_weights_override_the_installs(pair):
 
 
 def test_about_gives_a_card_that_names_show_and_find(memory_ea):
-    add(memory_ea, "person", "Dana", "my dentist")
+    memory_add(memory_ea, "person", "Dana", "my dentist")
     memory_ea("alias", "add", "Dana", "Dr D")
     write(memory_ea, "fact", "Likes oat milk", "Dana")
 
@@ -288,7 +277,7 @@ def test_about_gives_a_card_that_names_show_and_find(memory_ea):
 
 
 def test_about_leaves_out_superseded_records(memory_ea):
-    add(memory_ea, "person", "Dana")
+    memory_add(memory_ea, "person", "Dana")
     old = write(memory_ea, "fact", "Lives in Leeds", "Dana")
     write(memory_ea, "fact", "Lives in York", "Dana", "--supersedes", old)
 
@@ -300,11 +289,11 @@ def test_about_leaves_out_superseded_records(memory_ea):
 def test_about_stays_within_its_budget_for_an_entity_with_many_records(
     memory_ea, memory_db
 ):
-    add(memory_ea, "person", "Dana")
+    memory_add(memory_ea, "person", "Dana")
     for n in range(150):
         write(memory_ea, "fact", f"{'long title ' * 7}{n}", "Dana", "--new")
     for n in range(50):
-        add(memory_ea, "person", f"Friend {n}")
+        memory_add(memory_ea, "person", f"Friend {n}")
         memory_ea("link", "Dana", "knows", f"Friend {n}")
 
     result = memory_ea("about", "Dana")
@@ -320,7 +309,7 @@ def test_about_an_unknown_entity_is_refused_as_unknown(memory_ea):
 
 
 def test_a_commitment_due_date_must_be_a_date_on_a_commitment(memory_ea):
-    add(memory_ea, "person", "Dana")
+    memory_add(memory_ea, "person", "Dana")
 
     bad_date = memory_ea(
         "write",
@@ -369,7 +358,7 @@ def injected(result):
 
 @pytest.mark.parametrize("source", ["startup", "compact"])
 def test_the_hook_injects_the_index_on_startup_and_compact(memory_ea, source):
-    add(memory_ea, "person", "Dana", "my dentist")
+    memory_add(memory_ea, "person", "Dana", "my dentist")
 
     result = memory_ea("hook", "index", input=hook_input(source))
 
@@ -397,7 +386,7 @@ def test_after_compaction_the_hook_adds_a_line_to_save_what_the_summary_lists(
 def test_the_hook_injects_nothing_on_resume_so_the_prompt_cache_is_kept(
     memory_ea, source
 ):
-    add(memory_ea, "person", "Dana")
+    memory_add(memory_ea, "person", "Dana")
 
     result = memory_ea("hook", "index", input=hook_input(source))
 

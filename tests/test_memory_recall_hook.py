@@ -23,9 +23,7 @@ from ea.memory.settings import MemorySettings
 from ea.memory.store import MemoryStore
 from ea.memory.write import add_entity
 from ea.workers import SAVE_AT_END, SAVE_BEFORE_CLOSE
-from helpers import wait_for
-
-SOURCE = ("--source", "chat")
+from helpers import memory_add, wait_for
 
 
 def prompt(text: str) -> str:
@@ -43,10 +41,6 @@ def injected(result) -> str:
 def cards(context: str) -> list[str]:
     """The card lines of an injection, without its header."""
     return [line for line in context.splitlines() if line and line != HEADER]
-
-
-def add(ea, kind, name, gist="a thing"):
-    assert ea("add", kind, name, "--gist", gist, *SOURCE).exit_code == 0
 
 
 def settings(**recall):
@@ -71,7 +65,7 @@ def followups(daemon):
 
 @pytest.fixture
 def ea(memory_ea):
-    add(memory_ea, "person", "Dana Reyes", "my dentist")
+    memory_add(memory_ea, "person", "Dana Reyes", "my dentist")
     return memory_ea
 
 
@@ -135,7 +129,7 @@ def test_the_hook_survives_a_garbled_stdin(ea):
 
 def test_at_most_five_cards_are_injected(memory_ea):
     for number in range(8):
-        add(memory_ea, "organization", f"Acme {number}", "a client")
+        memory_add(memory_ea, "organization", f"Acme {number}", "a client")
 
     context = injected(memory_ea("hook", "recall", input=prompt("news from Acme?")))
 
@@ -145,7 +139,7 @@ def test_at_most_five_cards_are_injected(memory_ea):
 def test_the_injection_stays_within_the_default_character_budget(memory_ea):
     long_gist = "word " * 27  # a gist cap is 140
     for number in range(8):
-        add(memory_ea, "person", f"Dana Number{number}", long_gist)
+        memory_add(memory_ea, "person", f"Dana Number{number}", long_gist)
 
     context = injected(memory_ea("hook", "recall", input=prompt("news from Dana?")))
 
@@ -154,7 +148,9 @@ def test_the_injection_stays_within_the_default_character_budget(memory_ea):
 
 def test_the_budgets_are_settings(ea, memory_ea):
     for number in range(4):
-        add(memory_ea, "person", f"Dana Number{number}", "a person worth a long line")
+        memory_add(
+            memory_ea, "person", f"Dana Number{number}", "a person worth a long line"
+        )
     settings(chars=200, cards=2)
 
     context = injected(ea("hook", "recall", input=prompt("news from Dana?")))
@@ -303,8 +299,8 @@ def test_a_find_works_when_the_daemon_cannot_log_it(ea, monkeypatch):
 def test_what_a_session_has_been_shown_breaks_ties_between_matching_names(
     memory_ea, daemon, agent_cli
 ):
-    add(memory_ea, "person", "Dana Reyes", "my dentist")
-    add(memory_ea, "person", "Dana Whitfield", "an accountant")
+    memory_add(memory_ea, "person", "Dana Reyes", "my dentist")
+    memory_add(memory_ea, "person", "Dana Whitfield", "an accountant")
     fresh = agent_cli(daemon, daemon.tokens.issue("assistant", None))
 
     memory_ea("hook", "recall", input=prompt("Reyes"))  # shows e1, the older

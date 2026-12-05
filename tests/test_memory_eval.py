@@ -11,11 +11,11 @@ import pytest
 from ea import exitcodes
 from ea.home import EaHome
 from ea.recall_log import RecallLog
+from helpers import SOURCE
 
 SYNTHETIC_LABELS = (
     Path(__file__).parent.parent / "docs/recall-eval/synthetic-labels.jsonl"
 )
-SOURCE = ("--source", "chat")
 
 
 def label(query, kind, *expected):

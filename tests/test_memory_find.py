@@ -1,9 +1,8 @@
 import json
-import sqlite3
 
 import pytest
 
-SOURCE = ("--source", "chat")
+from helpers import SOURCE, sql
 
 
 def _entity(ea, name, gist="a thing"):
@@ -13,11 +12,6 @@ def _entity(ea, name, gist="a thing"):
 def _record(ea, kind, title, about, body=""):
     out = ea("write", kind, "--title", title, "--about", about, "--body", body, *SOURCE)
     return out.output.split()[0]
-
-
-def _sql(path, statement, *args):
-    with sqlite3.connect(path) as db:
-        db.execute(statement, args)
 
 
 def _find(ea, *args):
@@ -82,13 +76,13 @@ def test_find_hides_superseded_and_ended_records_until_asked(memory_ea, memory_d
     old = _record(memory_ea, "fact", "pelican old", "Dana")
     _record(memory_ea, "fact", "pelican new", "Dana")
     ended = _record(memory_ea, "fact", "pelican ended", "Dana")
-    _sql(
+    sql(
         memory_db,
         "INSERT INTO links(from_kind, from_id, to_kind, to_id, type, created_at)"
         " VALUES ('record', ?, 'record', 2, 'superseded_by', 'x')",
         int(old[1:]),
     )
-    _sql(
+    sql(
         memory_db,
         "UPDATE records SET valid_to = '2020-01-01T00:00:00+00:00' WHERE id = ?",
         int(ended[1:]),
@@ -121,8 +115,8 @@ def test_timeline_lists_records_in_date_order(memory_ea, memory_db):
     _entity(memory_ea, "Dana")
     _record(memory_ea, "event", "first", "Dana")
     _record(memory_ea, "event", "second", "Dana")
-    _sql(memory_db, "UPDATE records SET valid_from = '2030-01-05' WHERE id = 1")
-    _sql(memory_db, "UPDATE records SET valid_from = '2030-01-02' WHERE id = 2")
+    sql(memory_db, "UPDATE records SET valid_from = '2030-01-05' WHERE id = 1")
+    sql(memory_db, "UPDATE records SET valid_from = '2030-01-02' WHERE id = 2")
 
     assert [r["ref"] for r in _timeline(memory_ea)] == ["r2", "r1"]
 
@@ -141,7 +135,7 @@ def test_timeline_filters_by_date_range_inclusive(memory_ea, memory_db):
     _entity(memory_ea, "Dana")
     for n, day in enumerate(["2030-01-01", "2030-02-01", "2030-03-01"], start=1):
         _record(memory_ea, "event", f"e{n}", "Dana")
-        _sql(memory_db, "UPDATE records SET valid_from = ? WHERE id = ?", day, n)
+        sql(memory_db, "UPDATE records SET valid_from = ? WHERE id = ?", day, n)
 
     got = _timeline(memory_ea, "--since", "2030-02-01", "--until", "2030-03-01")
 
@@ -152,7 +146,7 @@ def test_timeline_hides_superseded_and_ended_until_asked(memory_ea, memory_db):
     _entity(memory_ea, "Dana")
     _record(memory_ea, "fact", "kept", "Dana")
     _record(memory_ea, "fact", "ended", "Dana")
-    _sql(memory_db, "UPDATE records SET valid_to = '2020-01-01' WHERE id = 2")
+    sql(memory_db, "UPDATE records SET valid_to = '2020-01-01' WHERE id = 2")
 
     assert [r["ref"] for r in _timeline(memory_ea)] == ["r1"]
     assert [r["ref"] for r in _timeline(memory_ea, "--history")] == ["r1", "r2"]

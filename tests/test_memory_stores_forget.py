@@ -9,9 +9,7 @@ from ea import exitcodes
 from ea.home import EaHome
 from ea.memory.store import MemoryStore
 from ea.memory.write import add_entity, write_record
-from helpers import fixed_clock
-
-SOURCE = ("--source", "chat")
+from helpers import SOURCE, fixed_clock
 
 
 @pytest.fixture

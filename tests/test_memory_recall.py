@@ -5,7 +5,6 @@ What a session knows ("touched this session") and the clock are not reachable fr
 CLI, so those cases call `recall` itself on a real Store with a fixed clock."""
 
 import json
-import sqlite3
 from datetime import UTC, datetime
 
 import pytest
@@ -15,8 +14,7 @@ from ea.memory.recall import Context, recall
 from ea.memory.settings import MemorySettings
 from ea.memory.store import MemoryStore
 from ea.memory.write import add_entity
-
-SOURCE = ("--source", "chat")
+from helpers import SOURCE, sql
 
 
 def _entity(ea, name, gist="a thing", kind="person"):
@@ -30,11 +28,6 @@ def _record(ea, title, about, body="", kind="note"):
     )  # fmt: skip
     assert out.exit_code == 0, out.output
     return out.output.split()[0]
-
-
-def _sql(path, statement, *args):
-    with sqlite3.connect(path) as db:
-        db.execute(statement, args)
 
 
 def _refs(ea, *query):
@@ -112,9 +105,9 @@ def test_a_month_finds_the_records_of_that_month(memory_ea, memory_db):
     _entity(memory_ea, "Kitchen", "a room", kind="place")
     march = _record(memory_ea, "Fixed the tap", "Kitchen")
     july = _record(memory_ea, "Painted the wall", "Kitchen")
-    _sql(memory_db, "UPDATE records SET created_at = '2026-03-14T09:00:00+00:00' "
+    sql(memory_db, "UPDATE records SET created_at = '2026-03-14T09:00:00+00:00' "
          "WHERE id = 1")  # fmt: skip
-    _sql(memory_db, "UPDATE records SET created_at = '2026-07-01T09:00:00+00:00' "
+    sql(memory_db, "UPDATE records SET created_at = '2026-07-01T09:00:00+00:00' "
          "WHERE id = 2")  # fmt: skip
 
     assert _refs(memory_ea, "what", "happened", "in", "March", "2026") == [march]
@@ -125,9 +118,9 @@ def test_a_date_narrows_a_keyword_search(memory_ea, memory_db):
     _entity(memory_ea, "Kitchen", "a room", kind="place")
     _record(memory_ea, "Tap fixed", "Kitchen")
     later = _record(memory_ea, "Tap fixed again", "Kitchen")
-    _sql(memory_db, "UPDATE records SET created_at = '2026-03-14T09:00:00+00:00' "
+    sql(memory_db, "UPDATE records SET created_at = '2026-03-14T09:00:00+00:00' "
          "WHERE id = 1")  # fmt: skip
-    _sql(memory_db, "UPDATE records SET created_at = '2026-07-01T09:00:00+00:00' "
+    sql(memory_db, "UPDATE records SET created_at = '2026-07-01T09:00:00+00:00' "
          "WHERE id = 2")  # fmt: skip
 
     assert _refs(memory_ea, "tap", "in", "July", "2026") == [later]
@@ -138,7 +131,7 @@ def test_a_date_with_a_name_finds_that_entitys_records(memory_ea, memory_db):
     _entity(memory_ea, "Sam", "a friend")
     dana = _record(memory_ea, "Check-up booked", "Dana")
     _record(memory_ea, "Lunch planned", "Sam")
-    _sql(memory_db, "UPDATE records SET created_at = '2026-03-14T09:00:00+00:00'")
+    sql(memory_db, "UPDATE records SET created_at = '2026-03-14T09:00:00+00:00'")
 
     assert _refs(memory_ea, "Dana", "March", "2026") == ["e1", dana]
 
@@ -175,7 +168,7 @@ def test_two_matching_names_come_back_together_not_one_picked(people):
 
 
 def test_ambiguous_names_rank_by_most_recently_confirmed(people, memory_db):
-    _sql(memory_db, "UPDATE entities SET last_confirmed = '2030-01-01' WHERE id = 2")
+    sql(memory_db, "UPDATE entities SET last_confirmed = '2030-01-01' WHERE id = 2")
 
     assert _refs(people, "dana")[:2] == ["e2", "e1"]
 
@@ -183,7 +176,7 @@ def test_ambiguous_names_rank_by_most_recently_confirmed(people, memory_db):
 def test_ambiguous_names_rank_a_link_to_another_matched_entity_above_confirmed(
     people, memory_db
 ):
-    _sql(memory_db, "UPDATE entities SET last_confirmed = '2030-01-01' WHERE id = 1")
+    sql(memory_db, "UPDATE entities SET last_confirmed = '2030-01-01' WHERE id = 1")
     people("link", "Dana Whitfield", "works for", "Acme")
 
     assert _refs(people, "dana", "from", "acme")[:2] == ["e2", "e1"]

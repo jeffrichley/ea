@@ -2,7 +2,6 @@
 it, and the review items a worker session files for the judgement calls."""
 
 import json
-import sqlite3
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -17,23 +16,11 @@ from ea.hygiene_routine import (
 from ea.launcher import FakeLauncher, TextDelta
 from ea.routine_triggers import CronTrigger
 from ea.setup import create_homes
-from helpers import run_ea, wait_for
-
-
-def now():
-    return datetime.now(UTC)  # noqa: TID251 -- the CLI wrote with the real clock
+from helpers import run_ea, sql, wait_for
 
 
 def days_ago(days):
-    return (now() - timedelta(days=days)).isoformat()
-
-
-def sql(memory_db, statement, *params):
-    db = sqlite3.connect(memory_db, isolation_level=None)
-    try:
-        return db.execute(statement, params).fetchall()
-    finally:
-        db.close()
+    return (datetime.now(UTC) - timedelta(days=days)).isoformat()  # noqa: TID251 -- the CLI wrote with the real clock
 
 
 def put(ea, title, *extra, kind="fact", about="Dana", body=""):

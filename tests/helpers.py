@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import socket
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -171,3 +172,25 @@ def script(home, name, body):
     path.write_text(f"#!/bin/sh\n{body}\n")
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
     return f"scripts/{name}"
+
+
+SOURCE = ("--source", "chat")  # every memory write names where the fact came from
+
+
+def sql(path, statement, *args):
+    """Run one statement against a Store file straight from the test; its rows.
+
+    For seeding or inspecting what no verb exposes (backdating, raw rows).
+    """
+    with sqlite3.connect(path) as db:
+        return db.execute(statement, args).fetchall()
+
+
+def today():
+    """The real date, for tests of verbs that run on the real clock."""
+    return datetime.now(UTC).date()  # noqa: TID251 -- the CLI wrote with the real clock
+
+
+def memory_add(ea, kind, name, gist="a thing"):
+    """`ea add` an entity, asserting it worked."""
+    assert ea("add", kind, name, "--gist", gist, *SOURCE).exit_code == 0
