@@ -23,7 +23,7 @@ from typing import Any
 from ea.memory.due import due_sql, open_commitments_due_by
 from ea.memory.settings import IndexSettings
 from ea.memory.store import MemoryStore, current_record_sql
-from ea.memory.write import resolve_entity
+from ea.memory.write import require_entity
 
 HARD_CAP = 4000  # a limit, never a setting
 L0_BUDGET = 3000
@@ -233,7 +233,7 @@ def render_index(view: dict[str, Any]) -> str:
 
 def about(store: MemoryStore, ref: str) -> dict[str, Any]:
     """The L1 card of an entity (an id like `e3` or its name): within `L1_BUDGET`."""
-    entity = resolve_entity(store, ref)
+    entity = require_entity(store, ref)
     aliases = [
         row[0]
         for row in store.db.execute(

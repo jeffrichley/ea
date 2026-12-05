@@ -6,10 +6,9 @@ about nothing else; one also about another entity is re-pointed to it and stays.
 `forget` row stays in the change log, saying who forgot which id and when.
 """
 
-from ea.memory.errors import UnknownThing
 from ea.memory.models import Action
 from ea.memory.store import MemoryStore
-from ea.memory.write import REF, resolve_entity
+from ea.memory.write import REF, require_entity, require_record
 
 
 def _drop_record(store: MemoryStore, record_id: int) -> None:
@@ -38,18 +37,14 @@ def forget(store: MemoryStore, ref: str, actor: str) -> str:
     found = REF.match(ref)
     with store.txn():
         if found and found[1] == "r":
-            record_id = int(found[2])
-            if not store.db.execute(
-                "SELECT 1 FROM records WHERE id = ?", (record_id,)
-            ).fetchone():
-                raise UnknownThing(f"no record r{record_id}: `ea find` lists them")
+            record_id = require_record(store, int(found[2]))
             subject, subject_id = "record", record_id
             store.db.execute(
                 "INSERT OR REPLACE INTO meta(key, value) VALUES ('forgetting', '1')"
             )
             _drop_record(store, record_id)
         else:
-            entity = resolve_entity(store, ref)
+            entity = require_entity(store, ref)
             subject, subject_id = "entity", entity.id
             store.db.execute(
                 "INSERT OR REPLACE INTO meta(key, value) VALUES ('forgetting', '1')"

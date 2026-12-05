@@ -7,7 +7,7 @@ and `supersedes` (made by `ea supersede`) belong to other verbs and are refused 
 from ea.memory.errors import UnknownThing, Unusable
 from ea.memory.models import Action
 from ea.memory.store import MemoryStore
-from ea.memory.write import REF, resolve_entity
+from ea.memory.write import REF, require_entity, require_record
 
 RESERVED_TYPES = ("about", "supersedes", "superseded_by")
 
@@ -17,12 +17,8 @@ def resolve_node(store: MemoryStore, ref: str) -> tuple[str, int]:
     found = REF.match(ref)
     if found and found[1] == "r":
         record_id = int(found[2])
-        if store.db.execute(
-            "SELECT 1 FROM records WHERE id = ?", (record_id,)
-        ).fetchone():
-            return "record", record_id
-        raise UnknownThing(f"no record r{record_id}: `ea show <name>` shows an entity")
-    return "entity", resolve_entity(store, ref).id
+        return "record", require_record(store, record_id)
+    return "entity", require_entity(store, ref).id
 
 
 def _edge(
@@ -95,7 +91,7 @@ def add_alias(store: MemoryStore, *, ref: str, alias: str, actor: str) -> str | 
     A bare alias another entity already has (as a name or a non-strict alias) is still
     added; the warning names the holder and suggests a qualified alias.
     """
-    entity = resolve_entity(store, ref)
+    entity = require_entity(store, ref)
     alias = alias.strip()
     if not alias:
         raise Unusable("missing alias: the other name to give it")
@@ -122,7 +118,7 @@ def add_alias(store: MemoryStore, *, ref: str, alias: str, actor: str) -> str | 
 
 
 def _alias_row(store: MemoryStore, ref: str, alias: str) -> tuple[int, int]:
-    entity = resolve_entity(store, ref)
+    entity = require_entity(store, ref)
     row = store.db.execute(
         "SELECT id FROM aliases WHERE entity_id = ? AND alias = ? COLLATE NOCASE",
         (entity.id, alias.strip()),
@@ -163,7 +159,7 @@ def remove_alias(store: MemoryStore, *, ref: str, alias: str, actor: str) -> Non
 
 def set_pin(store: MemoryStore, *, ref: str, pinned: bool, actor: str) -> None:
     """Keep an entity at the top of the agent's index, or stop."""
-    entity = resolve_entity(store, ref)
+    entity = require_entity(store, ref)
     with store.txn():
         store.db.execute(
             "UPDATE entities SET pin = ? WHERE id = ?", (int(pinned), entity.id)

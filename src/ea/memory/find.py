@@ -12,7 +12,7 @@ from ea.memory.errors import Unusable
 from ea.memory.hit import HIT_MAX, Hit
 from ea.memory.recall import Context, recall
 from ea.memory.store import MemoryStore, current_record_sql
-from ea.memory.write import resolve_entity
+from ea.memory.write import require_entity
 
 TIMELINE_DEFAULT = 50
 
@@ -81,7 +81,7 @@ def timeline(  # noqa: PLR0913 -- the filters are the verb's flags
             "EXISTS (SELECT 1 FROM links l WHERE l.from_kind = 'record'"
             " AND l.from_id = r.id AND l.to_kind = 'entity' AND l.to_id = :about)"
         )
-        args["about"] = resolve_entity(store, about).id
+        args["about"] = require_entity(store, about).id
     if first:
         where.append(f"{when} >= :first")
         args["first"] = first

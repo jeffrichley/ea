@@ -42,17 +42,21 @@ def _require_kind(store: MemoryStore, kind: str, applies_to: str) -> None:
         )
 
 
+def require_record(store: MemoryStore, record_id: int) -> int:
+    """`record_id` if the Store holds that record; else the one refusal for a missing one."""
+    if store.db.execute("SELECT 1 FROM records WHERE id = ?", (record_id,)).fetchone():
+        return record_id
+    raise UnknownThing(
+        f"no record r{record_id}: `ea show <name>` lists an entity's records"
+    )
+
+
 def record_id(store: MemoryStore, ref: str) -> int:
     """The id of the record `ref` (`r12`) names; refuses a ref that names none."""
     found = REF.match(ref)
     if not found or found[1] != "r":
         raise Unusable(f"'{ref}' is not a record id: a record is like r12")
-    exists = store.db.execute("SELECT 1 FROM records WHERE id = ?", (int(found[2]),))
-    if exists.fetchone() is None:
-        raise UnknownThing(
-            f"no record {ref}: `ea show <name>` lists an entity's records"
-        )
-    return int(found[2])
+    return require_record(store, int(found[2]))
 
 
 def check_supersedable(store: MemoryStore, ref: str) -> int:
@@ -93,7 +97,7 @@ def _entity(row: tuple[object, ...]) -> Entity:
 ENTITY_COLUMNS = "id, kind, name, gist, source, path, created_at, last_confirmed"
 
 
-def resolve_entity(store: MemoryStore, ref: str) -> Entity:
+def require_entity(store: MemoryStore, ref: str) -> Entity:
     """The entity `ref` names: its id (`e12`) or its exact name, ignoring case.
 
     Refuses naming `ea add` when there is none, and asks for an id when a name is
@@ -173,7 +177,7 @@ def add_entity(  # noqa: PLR0913 -- the verb's own flags
             (entity_id, now, source, actor),
         )
         store.log(Action.ADD, "entity", entity_id, actor, kind=kind)
-    return resolve_entity(store, f"e{entity_id}")
+    return require_entity(store, f"e{entity_id}")
 
 
 def _due_date(kind: str, due: str | None) -> str | None:
@@ -221,7 +225,7 @@ def write_record(  # noqa: PLR0913 -- the verb's own flags
         )
     _require_kind(store, kind, "record")
     due = _due_date(kind, due)
-    entities = [resolve_entity(store, ref) for ref in about]
+    entities = [require_entity(store, ref) for ref in about]
     if supersedes and new:
         raise Unusable("--supersedes and --new contradict: it replaces a record or not")
     old_id = check_supersedable(store, supersedes) if supersedes else None

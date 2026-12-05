@@ -6,9 +6,8 @@ It shows its source, links and the age since it was last confirmed.
 from datetime import datetime
 from typing import Any
 
-from ea.memory.errors import UnknownThing
 from ea.memory.store import MemoryStore
-from ea.memory.write import REF, resolve_entity
+from ea.memory.write import REF, require_entity, require_record
 
 BODY_BUDGET = 4000
 LISTED = 50
@@ -63,7 +62,7 @@ def show(store: MemoryStore, ref: str) -> dict[str, Any]:
 
 
 def _entity(store: MemoryStore, ref: str) -> dict[str, Any]:
-    entity = resolve_entity(store, ref)
+    entity = require_entity(store, ref)
     edges = _edges(store, "entity", entity.id)
     about = [e for e in edges if e["direction"] == "in" and e["type"] == "about"]
     others = [e for e in edges if e not in about]
@@ -90,13 +89,12 @@ def _entity(store: MemoryStore, ref: str) -> dict[str, Any]:
 
 
 def _record(store: MemoryStore, record_id: int) -> dict[str, Any]:
+    require_record(store, record_id)
     row = store.db.execute(
         "SELECT kind, title, body, source, last_confirmed, valid_from, valid_to"
         " FROM records WHERE id = ?",
         (record_id,),
     ).fetchone()
-    if row is None:
-        raise UnknownThing(f"no record r{record_id}: `ea show <name>` shows an entity")
     kind, title, body, source, last_confirmed, valid_from, valid_to = row
     return {
         "ref": f"r{record_id}",
