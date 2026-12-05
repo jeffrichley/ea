@@ -12,6 +12,7 @@ from ea.memory.write import REF, resolve_entity
 
 BODY_BUDGET = 4000
 LISTED = 50
+MIRRORED = ("supersedes", "superseded_by")  # stored both ways; shown once each
 
 
 def _age_days(store: MemoryStore, since: str) -> int:
@@ -37,6 +38,8 @@ def _edges(store: MemoryStore, kind: str, item_id: int) -> list[dict[str, Any]]:
     edges = []
     for from_kind, from_id, to_kind, to_id, link_type in rows:
         outgoing = (from_kind, from_id) == (kind, item_id)
+        if not outgoing and link_type in MIRRORED:
+            continue  # the other end of a pair already shown from this end
         other = (
             _label(store, to_kind, to_id)
             if outgoing
@@ -127,6 +130,8 @@ def render(view: dict[str, Any]) -> str:
         lines.append(view["body"])
         if view["body_cut"]:
             lines.append("[the body is longer than this view]")
+    if view.get("valid_to"):
+        lines.append(f"ended {view['valid_to']}")
     lines.append(f"source: {view['source']}")
     lines.append(f"last confirmed {view['age_days']} days ago")
     edges = [("record", e) for e in view.get("records", [])]

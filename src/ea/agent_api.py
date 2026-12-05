@@ -25,7 +25,7 @@ MAY = [
     "thread read",
     "thread open",
     "whoami",
-    "add|write|show",
+    "add|write|show|confirm|end",
     "ask approval|choice|withdraw",
     "task create|list|show|done|block|depend|assign|cancel",
 ]

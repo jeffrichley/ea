@@ -14,13 +14,15 @@ from ea.memory.models import (
     Action,
     Entity,
 )
+from ea.memory.similar import similar_records
 from ea.memory.store import MemoryStore
 from ea.memory.text import index_text
 
 REF = re.compile(r"^([er])(\d+)$")
 
 
-def _require_source(source: str | None) -> str:
+def require_source(source: str | None) -> str:
+    """The trimmed source, or a refusal naming `--source`."""
     if source is None or not source.strip():
         raise Unusable(
             "missing --source: say where this came from, e.g. `--source chat`"
@@ -36,6 +38,50 @@ def _require_kind(store: MemoryStore, kind: str, applies_to: str) -> None:
         raise UnknownThing(
             f"no {applies_to} kind '{kind}': `ea {'add' if applies_to == 'entity' else 'write'} --help` lists them"
         )
+
+
+def record_id(store: MemoryStore, ref: str) -> int:
+    """The id of the record `ref` (`r12`) names; refuses a ref that names none."""
+    found = REF.match(ref)
+    if not found or found[1] != "r":
+        raise Unusable(f"'{ref}' is not a record id: a record is like r12")
+    exists = store.db.execute("SELECT 1 FROM records WHERE id = ?", (int(found[2]),))
+    if exists.fetchone() is None:
+        raise UnknownThing(
+            f"no record {ref}: `ea show <name>` lists an entity's records"
+        )
+    return int(found[2])
+
+
+def check_supersedable(store: MemoryStore, ref: str) -> int:
+    """The id of the record `ref` names, if it is not already superseded."""
+    old_id = record_id(store, ref)
+    newer = store.db.execute(
+        "SELECT to_id FROM links WHERE from_kind = 'record' AND from_id = ?"
+        " AND type = 'superseded_by'",
+        (old_id,),
+    ).fetchone()
+    if newer:
+        raise NeedsDecision(
+            f"r{old_id} is already superseded by r{newer[0]}: supersede r{newer[0]} instead"
+        )
+    return old_id
+
+
+def link_supersedes(
+    store: MemoryStore, new_id: int, old_id: int, actor: str, now: str
+) -> None:
+    """Link `new_id` over `old_id` both ways; call inside the write's `txn()`."""
+    for from_id, to_id, link_type in (
+        (new_id, old_id, "supersedes"),
+        (old_id, new_id, "superseded_by"),
+    ):
+        store.db.execute(
+            "INSERT INTO links(from_kind, from_id, to_kind, to_id, type, created_at)"
+            " VALUES ('record', ?, 'record', ?, ?, ?)",
+            (from_id, to_id, link_type, now),
+        )
+    store.log(Action.SUPERSEDE, "record", old_id, actor, superseded_by=new_id)
 
 
 def _entity(row: tuple[object, ...]) -> Entity:
@@ -86,7 +132,7 @@ def add_entity(  # noqa: PLR0913 -- the verb's own flags
     Refuses a missing source or gist, an unknown kind, a document with no path, or a
     name this kind already has.
     """
-    source = _require_source(source)
+    source = require_source(source)
     if gist is None or not gist.strip():
         raise Unusable("missing --gist: one line saying what this is")
     if len(gist) > GIST_MAX:
@@ -128,13 +174,17 @@ def write_record(  # noqa: PLR0913 -- the verb's own flags
     source: str | None,
     actor: str,
     body: str = "",
+    supersedes: str | None = None,
+    new: bool = False,
 ) -> int:
     """Make a record about existing entities; returns its id.
 
     Refuses a missing title, source or `--about`, an `--about` naming no entity (nothing
-    is created for it) and a title over the limit.
+    is created for it) and a title over the limit. With similar current records on the
+    same entities it refuses (exit 3) listing them, unless `supersedes` names the one it
+    replaces (linked both ways) or `new` says it is a different thing.
     """
-    source = _require_source(source)
+    source = require_source(source)
     if title is None or not title.strip():
         raise Unusable("missing --title: a few words saying what this is")
     if len(title) > TITLE_MAX:
@@ -147,6 +197,22 @@ def write_record(  # noqa: PLR0913 -- the verb's own flags
         )
     _require_kind(store, kind, "record")
     entities = [resolve_entity(store, ref) for ref in about]
+    if supersedes and new:
+        raise Unusable("--supersedes and --new contradict: it replaces a record or not")
+    old_id = check_supersedable(store, supersedes) if supersedes else None
+    if old_id is None and not new:
+        found = similar_records(
+            store,
+            kind=kind,
+            text=f"{title} {body}",
+            entity_ids=[entity.id for entity in entities],
+        )
+        if found:
+            listed = "; ".join(f"r{rid} {name}" for rid, name in found)
+            raise NeedsDecision(
+                f"similar current records on these entities: {listed}."
+                " Replace one with `--supersedes <id>`, or write anyway with `--new`"
+            )
     now = store.now()
     with store.txn():
         cursor = store.db.execute(
@@ -175,5 +241,7 @@ def write_record(  # noqa: PLR0913 -- the verb's own flags
             " VALUES ('record', ?, ?, ?, ?)",
             (record_id, now, source, actor),
         )
+        if old_id is not None:
+            link_supersedes(store, record_id, old_id, actor, now)
         store.log(Action.WRITE, "record", record_id, actor, kind=kind)
     return record_id

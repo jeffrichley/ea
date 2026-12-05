@@ -14,6 +14,9 @@ class Action(StrEnum):
 
     ADD = "add"
     WRITE = "write"
+    SUPERSEDE = "supersede"
+    CONFIRM = "confirm"
+    END = "end"
 
 
 @dataclass(frozen=True)
