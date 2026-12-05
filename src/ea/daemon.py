@@ -40,6 +40,7 @@ from ea.home import DaemonState, EaHome
 from ea.launcher import FakeLauncher, Launcher
 from ea.ledger import ASSISTANT, BLOCKED, CANCELLED, DONE, PRINCIPAL, Ledger, Task
 from ea.limits import UsageLimits
+from ea.memory.stores import MemoryStores
 from ea.push import FakePushSender, Presence, PushSender, PushService, WebPushSender
 from ea.push_api import push_router
 from ea.routine_api import routine_router
@@ -316,6 +317,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     web_root: Path | None = None,
     dispatch_every: float | None = DISPATCH_EVERY_SECONDS,
     push_sender: PushSender | None = None,
+    stores_root: Path | None = None,
 ) -> FastAPI:
     """Build the daemon's app over `store`, running sessions through `launcher`.
 
@@ -325,8 +327,9 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     worker sessions. With `web_root`, the PWA's build there is served at `/`, behind
     the API's routes. `dispatch_every` is how often the worker manager looks for tasks
     that became startable by the clock; None leaves that to the caller. `push_sender`
-    delivers web pushes (the real one when None). Attachments are
-    kept in `attachments/` beside the agents' homes.
+    delivers web pushes (the real one when None). `stores_root` is the directory of the
+    agents' Stores (`EaHome.stores` when None), reached on `app.state.memory`.
+    Attachments are kept in `attachments/` beside the agents' homes.
     """
     broker = Broker()
     tokens = TokenRegistry(base_url)
@@ -398,6 +401,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         dependencies=[Depends(_mark_actor(tokens))],
     )
     app.state.tokens = tokens
+    app.state.memory = MemoryStores(stores_root or EaHome.from_env().stores, now)
     app.state.ledger = ledger
     app.state.workers = workers
     app.state.asks = asks
@@ -534,6 +538,7 @@ def serve(
         settings=home.session_settings(),
         web_root=web_root,
         push_sender=_make_push_sender(launcher_name),
+        stores_root=home.stores,
     )
     home.write_state(DaemonState(pid=os.getpid(), host=host, port=port))
     try:

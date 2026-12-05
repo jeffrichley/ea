@@ -172,6 +172,7 @@ def make_daemon(tmp_path):
             web_root=web_root,
             settings=settings,
             push_sender=sender,
+            stores_root=tmp_path / "ea-home" / "stores",  # where `ea_home` puts them
         )
         server = uvicorn.Server(
             uvicorn.Config(app, log_level="warning", timeout_graceful_shutdown=1)

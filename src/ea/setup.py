@@ -13,7 +13,7 @@ from importlib import resources
 from pathlib import Path
 from typing import cast
 
-from ea.hooks import settings_hooks
+from ea.hooks import HOME_HOOKS, settings_hooks
 
 MIN_CLAUDE = (2, 1, 335)  # the version ea was tested against, not a researched minimum
 ASSISTANT = "assistant"
@@ -98,7 +98,7 @@ def assistant_settings() -> dict[str, object]:
         "permissions": {"defaultMode": "bypassPermissions"},
         "autoMemoryEnabled": False,
         "env": {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"},
-        "hooks": settings_hooks(["notices"]),
+        "hooks": settings_hooks(HOME_HOOKS),
     }
 
 
@@ -124,7 +124,7 @@ def _merge_hooks(path: Path) -> bool:
         ) from error
     hooks = settings.setdefault("hooks", {})
     changed = False
-    for event, wanted in settings_hooks(["notices"]).items():
+    for event, wanted in settings_hooks(HOME_HOOKS).items():
         entries = hooks.setdefault(event, [])
         have = {h.get("command") for e in entries for h in e.get("hooks", [])}
         for entry in wanted:

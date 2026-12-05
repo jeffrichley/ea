@@ -15,6 +15,9 @@ class HookSpec:
     event: str  # the Claude Code event it runs on, e.g. UserPromptSubmit
     command: str  # what Claude Code runs; never carries the agent's identity
     test: str  # the file under `tests/` that tests it
+    matcher: str | None = (
+        None  # which starts/tools it fires on (e.g. `startup|compact`)
+    )
 
 
 CATALOGUE: dict[str, HookSpec] = {
@@ -25,13 +28,20 @@ CATALOGUE: dict[str, HookSpec] = {
     ),
 }
 
+# What the Assistant's home names, in order. A ticket that ships a hook appends its
+# catalogue key here and nowhere else; `ea setup` merges them into existing homes.
+HOME_HOOKS = ["notices"]
+
 
 def settings_hooks(names: list[str]) -> dict[str, list[dict[str, object]]]:
     """The `hooks` object of a home's settings for the named catalogue hooks."""
     hooks: dict[str, list[dict[str, object]]] = {}
     for name in names:
         spec = CATALOGUE[name]
-        hooks.setdefault(spec.event, []).append(
-            {"hooks": [{"type": "command", "command": spec.command}]}
-        )
+        entry: dict[str, object] = {
+            "hooks": [{"type": "command", "command": spec.command}]
+        }
+        if spec.matcher is not None:
+            entry["matcher"] = spec.matcher
+        hooks.setdefault(spec.event, []).append(entry)
     return hooks
