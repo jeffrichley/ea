@@ -11,9 +11,10 @@ so an idle agent's rows go too.
 
 import re
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import sqlalchemy as sa
+from sqlalchemy import Connection
 
 from ea.store import Store, recall_followups_table, recall_log_table
 
@@ -40,7 +41,7 @@ class RecallLog:
         with self._store.engine.begin() as conn:
             self._prune(conn, now, {})
 
-    def _prune(self, conn, now, known: dict[str, int]) -> None:  # noqa: ANN001 -- a SQLAlchemy connection
+    def _prune(self, conn: Connection, now: datetime, known: dict[str, int]) -> None:
         agents = conn.execute(sa.select(recall_log_table.c.agent).distinct()).scalars()
         for agent in list(agents):
             days = known.get(agent) or self._retention(agent)
