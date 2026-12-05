@@ -10,9 +10,10 @@ row.
 """
 
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
+from ea.memory.due import due_sql, open_commitments_due_by
 from ea.memory.errors import NeedsDecision, Unusable
 from ea.memory.models import Action
 from ea.memory.similar import similar_records
@@ -26,14 +27,6 @@ _NOT_SUPERSEDED = (
     "NOT EXISTS (SELECT 1 FROM links sup WHERE sup.from_kind = 'record'"
     " AND sup.from_id = r.id AND sup.type = 'superseded_by')"
 )
-
-
-def due_date_sql(alias: str = "r") -> str:
-    """A commitment's due date (`YYYY-MM-DD`) as SQL: the one place that knows where it lives.
-
-    Today it is the record's `valid_from`; if it moves to a field, change only this.
-    """
-    return f"substr({alias}.valid_from, 1, 10)"
 
 
 def _words(text: str) -> str:
@@ -105,9 +98,7 @@ def merge_exact_duplicates(store: MemoryStore, actor: str) -> list[dict[str, str
 
 
 def _cutoff(store: MemoryStore) -> str:
-    return (
-        datetime.fromisoformat(store.now()) - timedelta(days=STALE_DAYS)
-    ).isoformat()
+    return (store.moment() - timedelta(days=STALE_DAYS)).isoformat()
 
 
 def flag_stale(store: MemoryStore) -> list[str]:
@@ -194,13 +185,7 @@ def _item(
 
 
 def _overdue(store: MemoryStore) -> list[dict[str, Any]]:
-    today = datetime.fromisoformat(store.now()).date().isoformat()
-    rows = store.db.execute(
-        f"SELECT r.id, r.title, {due_date_sql()} FROM records r"
-        f" WHERE r.kind = 'commitment' AND r.valid_from IS NOT NULL AND {_CURRENT}"
-        f" AND {due_date_sql()} < :today ORDER BY r.valid_from, r.id LIMIT :limit",
-        {"now": store.now(), "today": today, "limit": REVIEW_MAX},
-    ).fetchall()
+    rows = open_commitments_due_by(store, store.today().isoformat(), before=True)
     return [
         _item(
             "overdue-commitment",
@@ -212,7 +197,7 @@ def _overdue(store: MemoryStore) -> list[dict[str, Any]]:
             ],
             3,
         )
-        for rid, title, due in rows
+        for rid, due, title in ((c.id, c.due, c.title) for c in rows[:REVIEW_MAX])
     ]
 
 
@@ -255,11 +240,11 @@ def _fuzzy(store: MemoryStore) -> list[dict[str, Any]]:
 def _stale_records(store: MemoryStore) -> list[dict[str, Any]]:
     rows = store.db.execute(
         f"SELECT r.id, r.title FROM records r WHERE r.stale_at IS NOT NULL AND {_CURRENT}"
-        f" AND NOT (r.kind = 'commitment' AND r.valid_from IS NOT NULL"
-        f"  AND {due_date_sql()} < :today) ORDER BY r.last_confirmed, r.id LIMIT :limit",
+        f" AND NOT (r.kind = 'commitment' AND {due_sql()} < :today)"
+        " ORDER BY r.last_confirmed, r.id LIMIT :limit",
         {
             "now": store.now(),
-            "today": datetime.fromisoformat(store.now()).date().isoformat(),
+            "today": store.today().isoformat(),
             "limit": REVIEW_MAX,
         },
     ).fetchall()

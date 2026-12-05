@@ -10,15 +10,17 @@ first and whole rows only; the header never does.
 An entity ranks by `ln(1 + sum(age_days ** -0.5))` over its last ~10 write and confirm
 days (its own and its records'), plus `links * ln(1 + live links)`, a due boost for an
 open commitment due soon or overdue, and the pin weight. Reads never count. A
-commitment's due date is its `valid_from`.
+commitment's due date is its `due` field (`ea.memory.due`).
 """
 
+import json
 import math
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
+from ea.memory.due import due_sql, open_commitments_due_by
 from ea.memory.settings import IndexSettings
 from ea.memory.store import MemoryStore, current_record_sql
 from ea.memory.write import resolve_entity
@@ -46,7 +48,7 @@ def _cut(text: str, limit: int) -> str:
 
 
 def _day(store: MemoryStore) -> date:
-    return datetime.fromisoformat(store.now()).date()
+    return store.today()
 
 
 @dataclass(frozen=True)
@@ -100,12 +102,11 @@ def _degrees(store: MemoryStore) -> dict[int, int]:
 def _due_entities(store: MemoryStore, within: int) -> set[int]:
     """Entities with an open commitment due in `within` days or already overdue."""
     horizon = (_day(store) + timedelta(days=within)).isoformat()
+    ids = [c.id for c in open_commitments_due_by(store, horizon)]
     rows = store.db.execute(
-        "SELECT DISTINCT l.to_id FROM records r JOIN links l ON l.type = 'about'"
-        " AND l.from_kind = 'record' AND l.from_id = r.id AND l.to_kind = 'entity'"
-        f" WHERE r.kind = 'commitment' AND r.valid_from IS NOT NULL AND ({_CURRENT})"
-        " AND substr(r.valid_from, 1, 10) <= :horizon",
-        {"now": store.now(), "horizon": horizon},
+        "SELECT DISTINCT to_id FROM links WHERE type = 'about' AND from_kind = 'record'"
+        " AND to_kind = 'entity' AND from_id IN (SELECT value FROM json_each(?))",
+        (json.dumps(ids),),
     )
     return {row[0] for row in rows}
 
@@ -136,13 +137,10 @@ def rank(store: MemoryStore, settings: IndexSettings) -> list[Ranked]:
 def _commitments(store: MemoryStore) -> tuple[list[dict[str, Any]], int]:
     """Open commitments due within a week or overdue, soonest first, and how many."""
     horizon = (_day(store) + timedelta(days=DUE_DAYS)).isoformat()
-    rows = store.db.execute(
-        "SELECT r.id, substr(r.valid_from, 1, 10), r.title FROM records r"
-        f" WHERE r.kind = 'commitment' AND r.valid_from IS NOT NULL AND ({_CURRENT})"
-        " AND substr(r.valid_from, 1, 10) <= :horizon ORDER BY r.valid_from, r.id",
-        {"now": store.now(), "horizon": horizon},
-    ).fetchall()
-    items = [{"ref": f"r{i}", "due": due, "title": title} for i, due, title in rows]
+    items = [
+        {"ref": f"r{c.id}", "due": c.due, "title": c.title}
+        for c in open_commitments_due_by(store, horizon)
+    ]
     return items, len(items)
 
 
@@ -246,7 +244,7 @@ def about(store: MemoryStore, ref: str) -> dict[str, Any]:
         "SELECT pin FROM entities WHERE id = ?", (entity.id,)
     ).fetchone()[0]
     records = store.db.execute(
-        "SELECT r.id, r.kind, r.title, substr(r.valid_from, 1, 10) FROM records r"
+        f"SELECT r.id, r.kind, r.title, {due_sql()} FROM records r"
         " JOIN links l ON l.type = 'about' AND l.from_kind = 'record'"
         "  AND l.from_id = r.id AND l.to_kind = 'entity' AND l.to_id = :id"
         f" WHERE ({_CURRENT}) ORDER BY r.created_at DESC, r.id DESC",

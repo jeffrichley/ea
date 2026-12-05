@@ -10,7 +10,7 @@ import json
 import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from ea import exitcodes
@@ -125,6 +125,14 @@ class MemoryStore:
     def now(self) -> str:
         """The clock's time as the ISO text the file stores."""
         return self._clock().isoformat()
+
+    def moment(self) -> datetime:
+        """The clock's time as a datetime."""
+        return datetime.fromisoformat(self.now())
+
+    def today(self) -> date:
+        """The clock's date."""
+        return self.moment().date()
 
     @contextmanager
     def txn(self) -> Iterator[None]:

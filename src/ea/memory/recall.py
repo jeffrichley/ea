@@ -349,7 +349,7 @@ def recall(
     """
     if not words(text):
         raise Unusable("missing query: `ea find <words>`")
-    now = datetime.fromisoformat(store.now())
+    now = store.moment()
     ranges, rest = find_dates(text, now, store.language)
     spans = [(r.start.isoformat(), r.end.isoformat()) for r in ranges]
     tokens = [fold(w) for w in words(rest)]

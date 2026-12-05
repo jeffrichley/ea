@@ -16,7 +16,7 @@ MIRRORED = ("supersedes", "superseded_by")  # stored both ways; shown once each
 
 
 def _age_days(store: MemoryStore, since: str) -> int:
-    return (datetime.fromisoformat(store.now()) - datetime.fromisoformat(since)).days
+    return (store.moment() - datetime.fromisoformat(since)).days
 
 
 def _label(store: MemoryStore, kind: str, item_id: int) -> dict[str, Any]:

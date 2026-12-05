@@ -8,6 +8,7 @@ still cannot leave an orphan or a sourceless row.
 import re
 from datetime import date
 
+from ea.memory.due import due_fields
 from ea.memory.errors import NeedsDecision, UnknownThing, Unusable
 from ea.memory.models import (
     GIST_MAX,
@@ -176,7 +177,7 @@ def add_entity(  # noqa: PLR0913 -- the verb's own flags
 
 
 def _due_date(kind: str, due: str | None) -> str | None:
-    """A commitment's due date as `YYYY-MM-DD` (kept in `valid_from`); None if not given."""
+    """A commitment's due date as `YYYY-MM-DD` (kept in its `due` field); None if not given."""
     if due is None:
         return None
     if kind != "commitment":
@@ -241,7 +242,7 @@ def write_record(  # noqa: PLR0913 -- the verb's own flags
     with store.txn():
         cursor = store.db.execute(
             "INSERT INTO records(kind, title, body, source, about_entity_id, stems,"
-            " created_at, last_confirmed, valid_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " created_at, last_confirmed, fields) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 kind,
                 title,
@@ -251,7 +252,7 @@ def write_record(  # noqa: PLR0913 -- the verb's own flags
                 index_text(f"{title} {body}", store.language),
                 now,
                 now,
-                due,
+                due_fields(due),
             ),
         )
         record_id = int(cursor.lastrowid or 0)

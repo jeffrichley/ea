@@ -81,6 +81,23 @@ def test_the_index_shows_kinds_with_counts_commitments_entities_and_next_command
         assert next_command in result.output
 
 
+def test_a_due_date_is_a_field_not_the_records_validity_start(memory_ea, memory_db):
+    add(memory_ea, "person", "Dana", "my dentist")
+    due = (today() + timedelta(days=3)).isoformat()
+    ref = write(memory_ea, "commitment", "Send Dana the form", "Dana", "--due", due)
+
+    shown = json.loads(memory_ea("show", ref, "--json").output)
+    row = sql(
+        memory_db, "SELECT valid_from, json_extract(fields, '$.due') FROM records"
+    )
+    on_timeline = json.loads(memory_ea("timeline", "--json").output)
+
+    assert (shown["valid_from"], row) == (None, [(None, due)])
+    assert [r["ref"] for r in on_timeline] == [ref]
+    assert due not in json.dumps(on_timeline)  # filed by when it was written
+    assert [c["due"] for c in index(memory_ea)["commitments"]] == [due]
+
+
 def test_only_commitments_due_within_seven_days_or_overdue_are_listed(memory_ea):
     add(memory_ea, "person", "Dana")
     for title, days in (("Overdue", -5), ("Soon", 7), ("Later", 8), ("Much later", 60)):
