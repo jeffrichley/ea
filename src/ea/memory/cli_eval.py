@@ -14,9 +14,10 @@ from typing import Annotated
 
 import typer
 
+from ea.agent_cli import call
 from ea.home import EaHome
 from ea.memory import evalset, synthetic
-from ea.memory.cli_common import STORE_OPTION, open_store, refusing
+from ea.memory.cli_common import open_store, refusing, require_principal
 from ea.memory.errors import Unusable
 from ea.memory.evalset import TYPES
 from ea.memory.language import adopt_language
@@ -45,6 +46,7 @@ def recall_command(
 ) -> None:
     """Report recall@5 per query type (name, typo, paraphrase, date), then the trigger."""
     with refusing():
+        require_principal()  # it opens any file by path
         wanted = evalset.load_labels(labels)
         moment: list[datetime | None] = [None]
         opened = MemoryStore.open(
@@ -64,6 +66,7 @@ def synth_command(
 ) -> None:
     """Write the synthetic Store the repo's label set is written against."""
     with refusing():
+        require_principal()
         if store.exists():
             raise Unusable(f"{store} exists: pick a path that does not")
         built = synthetic.build(store)
@@ -76,7 +79,6 @@ def synth_command(
 def propose_command(
     labels: Annotated[Path | None, LABELS_OPTION] = None,
     as_json: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
-    store_option: str | None = STORE_OPTION,
 ) -> None:
     """List review items for finds that found what the auto-recall missed.
 
@@ -84,11 +86,11 @@ def propose_command(
     option names the `ea eval confirm` that adds the label.
     """
     with refusing():
-        store, actor = open_store(write=False, store=store_option)
-        agent = store_option or actor
+        store, _actor = open_store(write=False)
+        followups = call("GET", "/agent/recall/followups")
         target = labels or default_labels()
         known = evalset.load_labels(target) if target.exists() else []
-        items = propose(store, EaHome.from_env().db, agent, known)
+        items = propose(store, followups, known)
         store.close()
     for item in items:
         item.pop("label")

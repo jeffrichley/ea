@@ -8,10 +8,9 @@ from pathlib import Path
 
 import pytest
 
+from ea import exitcodes
 from ea.home import EaHome
 from ea.recall_log import RecallLog
-from ea.store import Store, migrate
-from helpers import ManualClock
 
 SYNTHETIC_LABELS = (
     Path(__file__).parent.parent / "docs/recall-eval/synthetic-labels.jsonl"
@@ -106,6 +105,18 @@ def test_a_store_that_does_not_exist_is_refused_and_not_created(cli, tmp_path):
 
     assert result.exit_code == 1
     assert not missing.exists()
+
+
+def test_an_agent_session_may_not_run_eval_recall_or_synth_on_a_path(
+    memory_ea, synthetic, tmp_path
+):
+    ran = memory_ea(
+        "eval", "recall", "--store", str(synthetic), "--labels", str(SYNTHETIC_LABELS)
+    )
+    made = memory_ea("eval", "synth", str(tmp_path / "other.db"))
+
+    assert (ran.exit_code, made.exit_code) == (exitcodes.NOT_ALLOWED,) * 2
+    assert not (tmp_path / "other.db").exists()
 
 
 # --- the label format ----------------------------------------------------------
@@ -246,13 +257,11 @@ def test_confirming_a_label_with_an_unknown_type_is_a_usage_error(cli, tmp_path)
 
 
 @pytest.fixture
-def proposing(memory_ea, memory_db):
+def proposing(memory_ea, memory_db, daemon):
     """The Assistant's Store with two entities, and a recall log in the install's store."""
     memory_ea("add", "person", "Tom Hadley", "--gist", "the plumber", *SOURCE)
     memory_ea("add", "person", "Dana Reyes", "--gist", "my dentist", *SOURCE)
-    db = EaHome.from_env().db
-    migrate(db)
-    log = RecallLog(Store(db, clock=ManualClock()))
+    log = RecallLog(daemon.store)
 
     def turn(message, followup=None, *, injected=()):
         log.record(agent="assistant", session="s1", message=message,

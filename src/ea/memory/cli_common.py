@@ -96,6 +96,12 @@ def open_store(
     return _opened(store, read_only=True), actor
 
 
+def require_principal() -> None:
+    """Refuse a session: this verb takes a file path, which only the principal may name."""
+    if os.environ.get("EA_TOKEN"):
+        raise NotAllowed("only the principal can do this: ask with `ea ask approval`")
+
+
 def _open_as_principal(
     *, write: bool, store: str | None, principal_only: bool
 ) -> tuple[MemoryStore, str]:

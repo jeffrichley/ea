@@ -10,11 +10,8 @@ Not used: a principal's correction. Nothing ties a correction (a supersede, an e
 the message whose recall should have carried the fact, so it is not a cheap signal.
 """
 
-import json
 import shlex
-import sqlite3
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 from ea.memory.dates import find_dates
@@ -25,26 +22,6 @@ from ea.memory.store import MemoryStore
 PROPOSAL_MAX = 8  # per run: the rest come next time
 FOUND_MAX = 3  # the follow-up's best hits that become the expected ids
 SKIP = "Skip | add nothing"
-_FOLLOWUPS = (
-    "SELECT l.message, l.injected, l.at, f.query FROM recall_followups f"
-    " JOIN recall_log l ON l.id = f.recall_id WHERE l.agent = ? ORDER BY f.id"
-)
-
-
-def _followups(log_db: Path, agent: str) -> list[tuple[str, list[str], str, str]]:
-    """(message, injected refs, when, follow-up query) per follow-up of `agent`."""
-    if not log_db.exists():
-        return []
-    db = sqlite3.connect(f"file:{log_db}?mode=ro", uri=True)
-    try:
-        return [
-            (message, list(json.loads(injected)), at, query)
-            for message, injected, at, query in db.execute(_FOLLOWUPS, (agent,))
-        ]
-    except sqlite3.OperationalError:  # a daemon store from before the recall log
-        return []
-    finally:
-        db.close()
 
 
 def _guess_type(store: MemoryStore, message: str, as_of: str) -> str:
@@ -58,17 +35,21 @@ def _guess_type(store: MemoryStore, message: str, as_of: str) -> str:
 
 
 def propose(
-    store: MemoryStore, log_db: Path, agent: str, known: list[Label]
+    store: MemoryStore, followups: list[dict[str, Any]], known: list[Label]
 ) -> list[dict[str, Any]]:
     """Review items for follow-up finds that found what the injection missed.
 
+    `followups` are the agent's own turns the daemon logged (`GET /agent/recall/followups`).
     Skips a message that already has a label, and a follow-up that found nothing new.
     Each item is `{question, options ("label | detail"), recommend}`; `label` holds the
     proposed label for a script.
     """
     seen = {label.query for label in known}
     items: list[dict[str, Any]] = []
-    for message, injected, at, query in _followups(log_db, agent):
+    for turn in followups:
+        message, injected, at, query = (
+            turn[key] for key in ("message", "injected", "at", "query")
+        )
         if message in seen:
             continue
         hits = recall(store, query, context=Context(), limit=FOUND_MAX)

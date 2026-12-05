@@ -128,6 +128,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/recall/followups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Follow Ups */
+        get: operations["follow_ups_agent_recall_followups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/routines": {
         parameters: {
             query?: never;
@@ -1045,6 +1062,20 @@ export interface components {
         FollowUpOut: {
             /** Linked */
             linked: boolean;
+        };
+        /**
+         * FollowUpTurn
+         * @description A turn whose recall an `ea find` followed.
+         */
+        FollowUpTurn: {
+            /** At */
+            at: string;
+            /** Injected */
+            injected: string[];
+            /** Message */
+            message: string;
+            /** Query */
+            query: string;
         };
         /**
          * GraphOut
@@ -1995,6 +2026,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FollowUpOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    follow_ups_agent_recall_followups_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUpTurn"][];
                 };
             };
             /** @description Validation Error */

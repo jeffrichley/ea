@@ -43,10 +43,19 @@ class FollowUpOut(BaseModel):
     linked: bool
 
 
+class FollowUpTurn(BaseModel):
+    """A turn whose recall an `ea find` followed."""
+
+    message: str
+    injected: list[str]
+    at: str
+    query: str
+
+
 def recall_router(
     recaller: Recaller, current_session: Callable[..., AgentSession]
 ) -> APIRouter:
-    """The agent routes `POST /agent/recall` and `POST /agent/recall/followup`."""
+    """The agent routes under `/agent/recall`: recall, follow-up, and the agent's own turns."""
     router = APIRouter(prefix="/agent/recall")
     acting = Annotated[AgentSession, Depends(current_session)]
 
@@ -58,5 +67,12 @@ def recall_router(
     @router.post("/followup", response_model=FollowUpOut)
     def follow_up(body: FollowUpIn, session: acting) -> FollowUpOut:
         return FollowUpOut(linked=recaller.log.follow_up(session.token_id, body.query))
+
+    @router.get("/followups", response_model=list[FollowUpTurn])
+    def follow_ups(session: acting) -> list[FollowUpTurn]:
+        return [
+            FollowUpTurn.model_validate(turn)
+            for turn in recaller.log.followups(session.agent)
+        ]
 
     return router

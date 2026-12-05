@@ -95,6 +95,28 @@ class RecallLog:
             )
         return True
 
+    def followups(self, agent: str) -> list[dict[str, object]]:
+        """`agent`'s finds that followed a recall: message, injected refs, when, query."""
+        with self._store.engine.connect() as conn:
+            rows = conn.execute(
+                sa.select(
+                    recall_log_table.c.message,
+                    recall_log_table.c.injected,
+                    recall_log_table.c.at,
+                    recall_followups_table.c.query,
+                )
+                .join(
+                    recall_log_table,
+                    recall_log_table.c.id == recall_followups_table.c.recall_id,
+                )
+                .where(recall_log_table.c.agent == agent)
+                .order_by(recall_followups_table.c.id)
+            )
+            return [
+                {"message": m, "injected": list(i), "at": at, "query": q}
+                for m, i, at, q in rows
+            ]
+
     def touched(self, session: str) -> frozenset[int]:
         """The entity ids `session`'s recent recalls injected: what it has touched."""
         with self._store.engine.connect() as conn:

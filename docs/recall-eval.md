@@ -26,7 +26,7 @@ JSONL, one label per line; blank lines and lines starting `#` are skipped.
 
 ## Growing the set
 
-`ea eval propose` (run by an agent, or `--store <agent>` at a terminal) reads the recall
+`ea eval propose` (run by an agent, over the daemon) reads the recall
 log for turns where `ea find` found cards the injection missed, and prints review items
 (`--json`: question, options, recommend). The agent files each as an unthreaded
 `ea ask choice`. The options are "Add as name|typo|paraphrase|date" (each naming an

@@ -573,6 +573,38 @@
         "title": "FollowUpOut",
         "type": "object"
       },
+      "FollowUpTurn": {
+        "description": "A turn whose recall an `ea find` followed.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "injected": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Injected",
+            "type": "array"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "injected",
+          "at",
+          "query"
+        ],
+        "title": "FollowUpTurn",
+        "type": "object"
+      },
       "GraphOut": {
         "description": "Stores as a graph; `agents` lists every Store there is, whatever was asked.",
         "properties": {
@@ -3007,6 +3039,56 @@
           }
         },
         "summary": "Follow Up"
+      }
+    },
+    "/agent/recall/followups": {
+      "get": {
+        "operationId": "follow_ups_agent_recall_followups_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FollowUpTurn"
+                  },
+                  "title": "Response Follow Ups Agent Recall Followups Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Follow Ups"
       }
     },
     "/agent/routines": {
