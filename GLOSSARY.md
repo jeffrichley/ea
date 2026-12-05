@@ -116,6 +116,10 @@ _Avoid_: Workspace, profile, agent folder
 What one agent knows and tracks: facts, people, commitments, notes, journal. Every item is linked to what it is about and where it came from. Only its own agent writes it.
 _Avoid_: Memory file, vault, knowledge base
 
+**Record**:
+A typed, dated entry in a **Store** (a fact, commitment, note, journal entry or event), linked to the entity it is about and carrying its source. Not a thread **Item**, which is posted in a thread, and not an **Event**, which the daemon posts to a thread; a record of kind `event` is an occurrence an agent noted.
+_Avoid_: Memory, entry, row
+
 **Ledger**:
 The install's one list of tasks, handed between agents and between the principal and agents, shown on the dashboard.
 _Avoid_: Queue, inbox, to-do list
