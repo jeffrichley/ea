@@ -41,7 +41,7 @@ def refusal(home: Path, target: str) -> str | None:
     if any(a.endswith("/") and relative.startswith(a) for a in ALLOWED):
         return None
     return (
-        f"{relative}: facts live in the Store, not in files. Use `ea memory` verbs; "
+        f"{relative}: facts live in the Store, not in files. Use `ea add`, `ea write`, `ea find`; "
         "files in the home are written only at CLAUDE.md, playbooks/, skills/ and "
         ".claude/settings.json."
     )
