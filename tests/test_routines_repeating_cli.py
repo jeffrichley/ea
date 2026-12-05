@@ -163,6 +163,8 @@ def test_a_repeating_routine_fires_into_a_worker_session_again_and_again(
         clock.advance(3600)
         daemon.app.state.routine_loop.wake()
         wait_for(lambda n=n: len(daemon.ledger.tasks()) == n)
+        # the run must end first, or the overlap guard skips the next slot
+        wait_for(lambda: not daemon.ledger.routine_going(routine["id"]))
 
     wait_for(lambda: len(daemon.launcher.started) == 2)
     assert all("playbooks/morning.md" in r.prompt for r in daemon.launcher.started)
