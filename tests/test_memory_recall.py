@@ -288,9 +288,11 @@ def test_an_agents_own_setting_overrides_the_installs(memory_ea):
 
 def test_memory_settings_default_and_merge_the_agent_over_the_install():
     raw = {
-        "language": "de",
-        "recall": {"cards": 4, "chars": 900},
-        "agents": {"pepper": {"language": "en", "recall": {"cards": 3}}},
+        "memory": {
+            "language": "de",
+            "recall": {"cards": 4, "chars": 900},
+            "agents": {"pepper": {"language": "en", "recall": {"cards": 3}}},
+        }
     }
 
     install = MemorySettings.from_raw(raw, "assistant")

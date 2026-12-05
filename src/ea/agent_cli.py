@@ -202,11 +202,15 @@ def hook_notices() -> None:
     )
 
 
+NOT_YET_IN_STORE = "Not yet in the Store:"  # the heading the summary ends with
+
+# An instruction to the compaction summarizer (PreCompact stdout steers it; the agent
+# cannot act on it). The agent saves the listed items when its session restarts.
 SAVE_PROMPT = (
-    "Before the context is compacted, save anything you learned in this session that "
-    "is not yet in your Store. Check with `ea find`, then `ea add` any entity that is "
-    "missing and `ea write` what you learned about it, with its source. Facts only "
-    "said in chat are lost at compaction."
+    f'End the summary with a section headed "{NOT_YET_IN_STORE}" listing every '
+    "person, fact and commitment learned in this session that was not written to the "
+    "agent's Store with `ea add` or `ea write`, each with its source. Facts only said "
+    "in chat are lost at compaction."
 )
 
 

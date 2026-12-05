@@ -49,4 +49,6 @@ Every record is about at least one entity and says where it came from.
 
 ## Before you lose context
 
-When the session is about to compact, or your task is about to end, save anything you learned that is not in your Store: `ea find` to check, then `ea add` / `ea write` for what is missing.
+When your task is about to end, save anything you learned that is not in your Store: `ea find` to check, then `ea add` / `ea write` for what is missing.
+
+When the session compacts, the summary ends with "Not yet in the Store:" listing what you learned but never wrote. Right after compaction, save each item under that heading with `ea add` / `ea write`.
