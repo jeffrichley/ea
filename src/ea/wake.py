@@ -50,12 +50,16 @@ class WakeSummary:
 
     @property
     def gist(self) -> str:
-        """The line Home shows, like `Slept 9h: ran 4, skipped 3, failed 1`."""
+        """The line Home shows, like `Slept 9h: ran 4, skipped 3, failed 1`.
+
+        The failed count shows only when something failed.
+        """
         word = _WORDS[self.kind]
-        return (
+        line = (
             f"{word} {_span(self.slept_seconds)}: ran {self.ran}, "
-            f"skipped {self.skipped}, failed {self.failed}"
+            f"skipped {self.skipped}"
         )
+        return f"{line}, failed {self.failed}" if self.failed else line
 
 
 @dataclass

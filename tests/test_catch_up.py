@@ -178,7 +178,7 @@ def test_a_wake_leaves_one_summary_of_what_ran_and_what_was_skipped(bench, playb
 
     [wake] = bench.wakes.recent()
     assert (wake.ran, wake.skipped, wake.failed) == (1, 17, 0)
-    assert wake.gist == "Slept 9h: ran 1, skipped 17, failed 0"
+    assert wake.gist == "Slept 9h: ran 1, skipped 17"
 
 
 def one_shots(bench, owner="researcher"):
@@ -208,7 +208,7 @@ def test_a_sleep_that_missed_only_one_shots_still_gets_a_summary(bench):
 
     [wake] = bench.wakes.recent()
     assert (wake.ran, wake.skipped) == (2, 0)
-    assert wake.gist == "Slept 9h: ran 2, skipped 0, failed 0"
+    assert wake.gist == "Slept 9h: ran 2, skipped 0"
 
 
 def test_a_daemon_restart_is_not_labelled_as_a_sleep(bench, playbook):
