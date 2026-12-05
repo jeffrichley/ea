@@ -221,6 +221,18 @@ def test_an_unused_agent_kind_becomes_a_review_item_but_a_built_in_never_does(
     assert "ea hygiene drop-kind hobby" in " ".join(items[0]["options"])
 
 
+def test_an_item_already_asked_and_still_open_is_not_filed_again(dana):
+    dana("kind", "create", "hobby", "--description", "pastimes", "--field", "club")
+    [item] = asks(run(dana), "unused-kind")
+    filed = dana(
+        "ask", "choice", item["question"], "--recommend", "1",
+        *[arg for option in item["options"] for arg in ("--option", option)],
+    )  # fmt: skip
+    assert filed.exit_code == 0, filed.output
+
+    assert asks(run(dana), "unused-kind") == []
+
+
 def test_an_agent_kind_in_use_is_not_asked_about(dana):
     dana("kind", "create", "hobby", "--description", "pastimes", "--field", "club")
     put(dana, "Dana plays chess", kind="hobby")

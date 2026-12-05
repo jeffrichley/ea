@@ -320,24 +320,36 @@ def _stale_gists(store: MemoryStore) -> list[dict[str, Any]]:
     ]
 
 
-def review_items(store: MemoryStore) -> list[dict[str, Any]]:
-    """The judgement calls, as `ea ask choice` items: question, options, recommended one."""
-    return [
+def review_items(
+    store: MemoryStore, asked: frozenset[str] = frozenset()
+) -> list[dict[str, Any]]:
+    """The judgement calls, as `ea ask choice` items: question, options, recommended one.
+
+    A question in `asked` (an ask still open on the ledger) is not offered again.
+    """
+    items = [
         *_overdue(store),
         *_fuzzy(store),
         *_stale_records(store),
         *_unused_kinds(store),
         *_stale_gists(store),
     ]
+    return [item for item in items if item["question"] not in asked]
 
 
-def run_hygiene(store: MemoryStore, actor: str) -> dict[str, Any]:
-    """Do the deterministic work and report it with the review items still to ask."""
+def run_hygiene(
+    store: MemoryStore, actor: str, asked: frozenset[str] = frozenset()
+) -> dict[str, Any]:
+    """Do the deterministic work and report it with the review items still to ask.
+
+    `asked` holds the questions already open as asks, so a week's run does not file them
+    twice.
+    """
     merged = merge_exact_duplicates(store, actor)
     flagged = flag_stale(store)
     return {
         "merged": merged,
         "flagged": flagged,
         "maintenance": maintain(store),
-        "review": review_items(store),
+        "review": review_items(store, asked),
     }
