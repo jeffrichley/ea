@@ -137,4 +137,8 @@ STEP_1: tuple[str, ...] = (
     *_fts("records_fts", "records", "title, body, stems"),
 )
 
-STEPS: list[tuple[str, ...]] = [STEP_1]
+# Step 2 (#124): the weekly hygiene flags a record untouched for 90 days or past its
+# `valid_to`; the flag is when it was set, and a later run clears it once it no longer holds.
+STEP_2: tuple[str, ...] = ("ALTER TABLE records ADD COLUMN stale_at TEXT",)
+
+STEPS: list[tuple[str, ...]] = [STEP_1, STEP_2]

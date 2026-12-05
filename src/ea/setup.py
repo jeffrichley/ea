@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from ea.hooks import HOME_HOOKS, settings_hooks
+from ea.hygiene_routine import HYGIENE_PLAYBOOK, hygiene_playbook_text
 
 MIN_CLAUDE = (2, 1, 335)  # the version ea was tested against, not a researched minimum
 ASSISTANT = "assistant"
@@ -188,6 +189,7 @@ def create_homes(files: Path) -> list[str]:
             home / ".claude" / "skills" / "ea" / "SKILL.md",
             _template("skills/ea/SKILL.md"),
         ),
+        (home / HYGIENE_PLAYBOOK, hygiene_playbook_text()),
         (
             home / ".claude" / "settings.json",
             json.dumps(assistant_settings(), indent=2) + "\n",

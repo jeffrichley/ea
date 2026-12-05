@@ -38,6 +38,7 @@ from ea.brief_api import brief_router
 from ea.demo import demo_script
 from ea.graph_api import graph_router
 from ea.home import DaemonState, EaHome
+from ea.hygiene_routine import ensure_hygiene_routines
 from ea.launcher import FakeLauncher, Launcher
 from ea.ledger import ASSISTANT, BLOCKED, CANCELLED, DONE, PRINCIPAL, Ledger, Task
 from ea.limits import UsageLimits
@@ -550,6 +551,7 @@ def serve(
         push_sender=_make_push_sender(launcher_name),
         stores_root=home.stores,
     )
+    ensure_hygiene_routines(app.state.routines, home.agents)
     home.write_state(DaemonState(pid=os.getpid(), host=host, port=port))
     try:
         uvicorn.run(app, host=host, port=port, timeout_graceful_shutdown=2)
