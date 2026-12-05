@@ -12,6 +12,7 @@ from typing import Annotated
 import typer
 
 from ea.memory.cli_common import STORE_OPTION, open_store, refusing
+from ea.memory.cli_find import register as register_find
 from ea.memory.lifecycle import confirm, end_record
 from ea.memory.show import render, show
 from ea.memory.write import add_entity, write_record
@@ -127,3 +128,4 @@ def register(app: typer.Typer) -> None:
     app.command("show")(show_command)
     app.command("confirm")(confirm_command)
     app.command("end")(end_command)
+    register_find(app)
