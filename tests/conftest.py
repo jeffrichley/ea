@@ -29,7 +29,7 @@ from ea.setup import create_homes
 from ea.store import Store, migrate
 from ea.tokens import TokenRegistry
 from ea.workers import WorkerManager
-from helpers import ManualClock, fixed_clock
+from helpers import ManualClock, fixed_clock, free_port
 
 # Output reads the same on a laptop and in CI. Typer forces colour when any of these is
 # set (GITHUB_ACTIONS is, on CI) and reads them once, at import, so they go before any
@@ -148,6 +148,22 @@ class RunningDaemon:
         """
         for _ in range(2):
             self.client.get("/health")
+
+
+@pytest.fixture
+def setup(cli, fake_claude, pdf_reader):
+    """Run `ea setup` on a free port with the fake launcher."""
+
+    def run(*extra: str):
+        return cli("setup", "--port", str(free_port()), "--launcher", "fake", *extra)
+
+    return run
+
+
+@pytest.fixture
+def files(ea_home):
+    """The install's `~/ea/` directory."""
+    return EaHome.from_env().files
 
 
 @pytest.fixture

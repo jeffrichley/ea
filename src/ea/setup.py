@@ -185,6 +185,10 @@ def create_homes(files: Path) -> list[str]:
         (files / "CLAUDE.md", _template("CLAUDE.md")),
         (home / "CLAUDE.md", _template("assistant/CLAUDE.md")),
         (
+            home / ".claude" / "skills" / "ea" / "SKILL.md",
+            _template("skills/ea/SKILL.md"),
+        ),
+        (
             home / ".claude" / "settings.json",
             json.dumps(assistant_settings(), indent=2) + "\n",
         ),
