@@ -38,10 +38,26 @@ const graph: GraphOut = {
     }),
     node({ ref: "e2", label: "Acme", kind: "organization" }),
     node({ ref: "r1", label: "Dana is a nurse", kind: "fact", current: false }),
+    node({ ref: "r2", label: "Dana is a charge nurse", kind: "fact" }),
+    node({
+      ref: "r3",
+      label: "Dana has a cat",
+      kind: "fact",
+      current: false,
+      card: {
+        text: "",
+        source: "email",
+        last_confirmed: "2026-01-01T00:00:00+00:00",
+        valid_to: "2026-02-01T00:00:00+00:00",
+      },
+    }),
   ],
   edges: [
     { from: "assistant/e1", to: "assistant/e2", type: "works at" },
     { from: "assistant/r1", to: "assistant/e1", type: "about" },
+    { from: "assistant/r2", to: "assistant/e1", type: "about" },
+    { from: "assistant/r3", to: "assistant/e1", type: "about" },
+    { from: "assistant/r2", to: "assistant/r1", type: "supersedes" },
   ],
 };
 
@@ -62,7 +78,7 @@ beforeEach(() => {
   window.location.hash = "#/memory";
 });
 
-test("the Memory tab draws every node of the graph", async () => {
+test("the Memory tab draws only current nodes", async () => {
   graphIs(graph);
   render(<App />);
 
@@ -71,6 +87,53 @@ test("the Memory tab draws every node of the graph", async () => {
   });
   const nodes = within(picture).getAllByRole("button");
   expect(nodes).toHaveLength(3);
+  expect(
+    within(picture).queryByRole("button", { name: /^Dana is a nurse,/ }),
+  ).toBeNull();
+  expect(screen.getByText("2 earlier versions hidden")).toBeVisible();
+});
+
+test("Show history draws what is no longer current and drops the note", async () => {
+  graphIs(graph);
+  render(<App />);
+  await screen.findByRole("group", { name: "Graph of what is known" });
+
+  await userEvent.click(screen.getByRole("switch", { name: "Show history" }));
+
+  const picture = screen.getByRole("group", { name: "Graph of what is known" });
+  expect(within(picture).getAllByRole("button")).toHaveLength(5);
+  expect(screen.queryByText(/earlier versions? hidden/)).toBeNull();
+});
+
+test("a record's card lists the earlier versions it replaces", async () => {
+  graphIs(graph);
+  render(<App />);
+  await userEvent.click(
+    await screen.findByRole("button", { name: /^Dana is a charge nurse,/ }),
+  );
+
+  const card = screen.getByRole("region", { name: "Selected node" });
+  const toggle = within(card).getByRole("button", {
+    name: "Replaces 1 earlier version",
+  });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await userEvent.click(toggle);
+
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(within(card).getByText("Dana is a nurse")).toBeVisible();
+  expect(within(card).getByText(/source chat/)).toBeVisible();
+});
+
+test("an entity's card lists its ended records", async () => {
+  graphIs(graph);
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: /^Dana,/ }));
+
+  const card = screen.getByRole("region", { name: "Selected node" });
+  await userEvent.click(within(card).getByRole("button", { name: "1 ended" }));
+
+  expect(within(card).getByText("Dana has a cat")).toBeVisible();
+  expect(within(card).queryByText("Dana is a nurse")).toBeNull();
 });
 
 test("selecting a node shows its card with its links", async () => {
@@ -117,6 +180,9 @@ test("a node is picked with the keyboard", async () => {
 test("a record that is no longer current says so", async () => {
   graphIs(graph);
   render(<App />);
+  await userEvent.click(
+    await screen.findByRole("switch", { name: "Show history" }),
+  );
 
   await userEvent.click(
     await screen.findByRole("button", { name: /^Dana is a nurse,/ }),
