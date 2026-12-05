@@ -329,6 +329,41 @@
         "title": "BriefOut",
         "type": "object"
       },
+      "CardOut": {
+        "description": "What a node's card shows.",
+        "properties": {
+          "last_confirmed": {
+            "title": "Last Confirmed",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          }
+        },
+        "required": [
+          "text",
+          "source",
+          "last_confirmed"
+        ],
+        "title": "CardOut",
+        "type": "object"
+      },
       "CheckRun": {
         "description": "How a routine's check last ended, and how many checks in a row ended in error.",
         "properties": {
@@ -438,6 +473,30 @@
         "title": "DoneBody",
         "type": "object"
       },
+      "EdgeOut": {
+        "description": "A link, between node ids.",
+        "properties": {
+          "from": {
+            "title": "From",
+            "type": "string"
+          },
+          "to": {
+            "title": "To",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "type"
+        ],
+        "title": "EdgeOut",
+        "type": "object"
+      },
       "Endpoint": {
         "description": "Names one device's subscription.",
         "properties": {
@@ -483,6 +542,39 @@
           "at"
         ],
         "title": "FailureOut",
+        "type": "object"
+      },
+      "GraphOut": {
+        "description": "Stores as a graph; `agents` lists every Store there is, whatever was asked.",
+        "properties": {
+          "agents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Agents",
+            "type": "array"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/EdgeOut"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/NodeOut"
+            },
+            "title": "Nodes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "agents",
+          "nodes",
+          "edges"
+        ],
+        "title": "GraphOut",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1073,6 +1165,54 @@
           "name"
         ],
         "title": "NewTaskBody",
+        "type": "object"
+      },
+      "NodeOut": {
+        "description": "An entity or a record.",
+        "properties": {
+          "agent": {
+            "title": "Agent",
+            "type": "string"
+          },
+          "card": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "agent",
+          "ref",
+          "type",
+          "kind",
+          "label",
+          "current",
+          "card"
+        ],
+        "title": "NodeOut",
         "type": "object"
       },
       "NoticeOut": {
@@ -3959,6 +4099,52 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/memory/graph": {
+      "get": {
+        "operationId": "graph_memory_graph_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "agent",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Graph"
       }
     },
     "/push/key": {

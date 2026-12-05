@@ -18,6 +18,12 @@ class MemoryStores:
         self.root = root
         self._clock = clock
 
+    def agents(self) -> list[str]:
+        """Every agent with a Store file, by name."""
+        if not self.root.is_dir():
+            return []
+        return sorted(path.stem for path in self.root.glob("*.db"))
+
     def open(self, agent: str, *, read_only: bool = True) -> MemoryStore:
         """`agent`'s Store; read-only by default, as the daemon only reads."""
         return MemoryStore.open(

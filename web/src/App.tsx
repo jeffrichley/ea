@@ -6,6 +6,7 @@ import { useRoute, type TabId } from "./shell/route";
 import { team } from "./threads/assistant";
 import { HomeView } from "./home/HomeView";
 import { LedgerView } from "./ledger/LedgerView";
+import { MemoryView } from "./memory/MemoryView";
 import { SettingsView } from "./settings/SettingsView";
 import { ThreadsView } from "./threads/ThreadsView";
 import styles from "./App.module.css";
@@ -14,6 +15,7 @@ const tabs: readonly Tab<TabId>[] = [
   { id: "home", label: "Home", icon: "home" },
   { id: "threads", label: "Threads", icon: "chat" },
   { id: "ledger", label: "Ledger", icon: "ledger" },
+  { id: "memory", label: "Memory", icon: "memory" },
   { id: "settings", label: "Settings", icon: "settings" },
 ];
 
@@ -46,6 +48,8 @@ export function App() {
             />
           ) : route.tab === "ledger" ? (
             <LedgerView />
+          ) : route.tab === "memory" ? (
+            <MemoryView />
           ) : route.tab === "home" ? (
             <HomeView go={go} />
           ) : (
