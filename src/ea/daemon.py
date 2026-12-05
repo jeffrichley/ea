@@ -44,6 +44,9 @@ from ea.limits import UsageLimits
 from ea.memory.stores import MemoryStores
 from ea.push import FakePushSender, Presence, PushSender, PushService, WebPushSender
 from ea.push_api import push_router
+from ea.recall_api import recall_router
+from ea.recall_log import RecallLog
+from ea.recaller import Recaller
 from ea.routine_api import routine_router
 from ea.routine_failures import RoutineFailures
 from ea.routine_loop import RoutineLoop
@@ -350,6 +353,8 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         limits,
         _observing(push, signals),
     )
+    memory = MemoryStores(stores_root or EaHome.from_env().stores, now)
+    recaller = Recaller(memory, RecallLog(store))
     ledger = Ledger(store, _on_task_change(sessions), signals)
     routines = Routines(store, agents_root)
     delivery = Delivery(store, routines, ledger, sessions.append)
@@ -364,6 +369,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         push,
         delivery,
         failures,
+        recaller,
     )
     asks = AskService(store, ledger, sessions, workers, push)
     routines = Routines(store, agents_root)
@@ -382,6 +388,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
 
     @contextlib.asynccontextmanager
     async def lifespan(app_: FastAPI) -> AsyncIterator[None]:
+        await asyncio.to_thread(memory.warm)  # so the first recall meets its budget
         housekeeping = asyncio.get_running_loop().create_task(
             _keep_house(sessions, asks, files, now)
         )
@@ -402,7 +409,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         dependencies=[Depends(_mark_actor(tokens))],
     )
     app.state.tokens = tokens
-    app.state.memory = MemoryStores(stores_root or EaHome.from_env().stores, now)
+    app.state.memory = memory
     app.state.ledger = ledger
     app.state.workers = workers
     app.state.asks = asks
@@ -422,6 +429,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         push_router(store, push),
         routine_router(routines, routine_loop, ledger, session_dependency(tokens)),
         graph_router(),
+        recall_router(recaller, session_dependency(tokens)),
     ):
         app.include_router(router)
 

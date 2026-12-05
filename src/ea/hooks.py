@@ -43,11 +43,16 @@ CATALOGUE: dict[str, HookSpec] = {
         test="test_memory_index.py",
         matcher="startup|compact",
     ),
+    "recall": HookSpec(
+        event="UserPromptSubmit",
+        command="ea hook recall",
+        test="test_memory_recall_hook.py",
+    ),
 }
 
 # What the Assistant's home names, in order. A ticket that ships a hook appends its
 # catalogue key here and nowhere else; `ea setup` merges them into existing homes.
-HOME_HOOKS = ["notices", "guard", "precompact", "index"]
+HOME_HOOKS = ["notices", "guard", "precompact", "index", "recall"]
 
 
 def settings_hooks(names: list[str]) -> dict[str, list[dict[str, object]]]:

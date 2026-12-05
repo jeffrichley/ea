@@ -16,6 +16,8 @@ Each level names the next. Go down only as far as you need.
 3. `ea show <ref>`: one entity or record in full: source, links, age since last confirmed.
 4. `ea find <words>` and `ea timeline [--about <entity>] [--since D] [--until D]`: search, or list by date. Up to 10 hits, then `ea show`.
 
+Each message of yours arrives with up to 5 cards your Store recalled for it ("From your Store, matched to this message"). If a card is missing what you need, `ea find` with other words; that is how a miss is noticed.
+
 `ea find --history` and `ea timeline --history` include superseded and ended records.
 
 ### When a find misses, reword and retry

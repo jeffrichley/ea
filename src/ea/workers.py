@@ -12,6 +12,7 @@ its task is sent again.
 """
 
 import asyncio
+import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -39,10 +40,11 @@ from ea.ledger import (
 )
 from ea.limits import REJECTED, UsageLimits
 from ea.push import PushService
+from ea.recaller import Recaller
 from ea.routine_failures import RoutineFailures
 from ea.routine_output import Delivery
 from ea.store import GIST_MAX, Item, make_gist
-from ea.tokens import TokenRegistry
+from ea.tokens import AgentSession, TokenRegistry
 
 # Time a launcher gets to wind a session down after its own cap, before we give up on it.
 CAP_GRACE_SECONDS = 5.0
@@ -65,16 +67,17 @@ SAVE_BEFORE_CLOSE = (
 )
 
 
-def worker_prompt(task: Task) -> str:
-    """What a worker session is told: the task, and the two ways to end it."""
+def worker_prompt(task: Task, recall: str = "") -> str:
+    """What a worker session is told: the task, what its Store recalls, how to end it."""
     quiet = (
         " A routine's result is posted for the principal to read. If there is nothing "
         "to report, add `--quiet` to `ea task done` and nothing is posted."
         if task.routine_id
         else ""
     )
+    recalled = f"{recall}\n\n" if recall else ""
     return (
-        f"You have a task on the ledger: {task.name}\n\n{task.brief}\n\n"
+        f"You have a task on the ledger: {task.name}\n\n{task.brief}\n\n{recalled}"
         f'When it is finished, run `ea task done {task.id} --gist "<the result, at '
         f'most {GIST_MAX} characters>"`.{quiet} If you cannot finish it, run '
         f'`ea task block {task.id} --reason "<why>"`. {SAVE_BEFORE_CLOSE} '
@@ -96,8 +99,12 @@ class WorkerManager:
         push: PushService | None = None,
         delivery: Delivery | None = None,
         failures: RoutineFailures | None = None,
+        recaller: Recaller | None = None,
     ) -> None:
-        """Wire the manager; `append(thread, type, gist, body, author)` saves an item."""
+        """Wire the manager; `append(thread, type, gist, body, author)` saves an item.
+
+        With a `recaller`, a task's brief is sent with what the assignee's Store recalls.
+        """
         self._ledger = ledger
         self._launcher = launcher
         self._tokens = tokens
@@ -107,6 +114,7 @@ class WorkerManager:
         self._push = push
         self._delivery = delivery
         self._failures = failures
+        self._recaller = recaller
         self._lock = asyncio.Lock()
         self._ending: set[str] = set()
         self._tasks: set[asyncio.Task[None]] = set()
@@ -166,6 +174,21 @@ class WorkerManager:
         while self._tasks:
             await asyncio.gather(*self._tasks, return_exceptions=True)
 
+    async def _recalled(self, session: AgentSession, task: Task) -> str:
+        """What the assignee's Store recalls for the task's name and brief, or nothing."""
+        if self._recaller is None:
+            return ""
+        try:
+            injection = await asyncio.to_thread(
+                self._recaller.recall, session, f"{task.name}\n{task.brief}"
+            )
+        except (
+            sqlite3.Error,
+            OSError,
+        ):  # a Store that cannot be read costs the run nothing
+            return ""
+        return injection.text
+
     async def _work(self, task: Task, run_id: str) -> None:
         caps = Caps(
             max_turns=effective_max_turns(task),
@@ -175,7 +198,7 @@ class WorkerManager:
         request = StartRequest(
             agent=task.assignee,
             home=self._agents_root / task.assignee,
-            prompt=worker_prompt(task),
+            prompt=worker_prompt(task, await self._recalled(session, task)),
             caps=caps,
             model=task.model,
             env=self._tokens.env(session),

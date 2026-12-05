@@ -41,7 +41,8 @@ def refuse_exit(message: str, code: int) -> NoReturn:
     raise typer.Exit(code)
 
 
-def _base_url() -> str:
+def base_url() -> str:
+    """The daemon's address: `EA_URL` in a session, else the running daemon's."""
     url = os.environ.get("EA_URL")
     if url:
         return url
@@ -67,7 +68,7 @@ def call(
     try:
         response = httpx.request(
             method,
-            f"{_base_url().rstrip('/')}{path}",
+            f"{base_url().rstrip('/')}{path}",
             headers={"Authorization": f"Bearer {token}"},
             timeout=TIMEOUT,
             json=body,

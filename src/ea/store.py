@@ -257,6 +257,34 @@ signal_inbox_table = sa.Table(
     ),
 )
 
+# Every auto-recall (message, the cards injected) and the `ea find`s that followed it;
+# see `ea.recall_log`. Kept `log_days`, 90 by default.
+recall_log_table = sa.Table(
+    "recall_log",
+    metadata,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("agent", sa.String, nullable=False, index=True),
+    sa.Column("session", sa.String, nullable=False, index=True),
+    sa.Column("message", sa.String, nullable=False),
+    sa.Column("injected", sa.JSON, nullable=False),  # the refs injected, best first
+    sa.Column("elapsed_ms", sa.Integer, nullable=False),
+    sa.Column("at", sa.String, nullable=False, index=True),
+)
+
+recall_followups_table = sa.Table(
+    "recall_followups",
+    metadata,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column(
+        "recall_id",
+        sa.ForeignKey("recall_log.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    ),
+    sa.Column("query", sa.String, nullable=False),
+    sa.Column("at", sa.String, nullable=False),
+)
+
 Clock = Callable[[], datetime]
 SchemaState = Literal["missing", "outdated", "current"]
 

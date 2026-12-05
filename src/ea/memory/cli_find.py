@@ -6,6 +6,7 @@ from typing import Annotated
 import typer
 
 from ea.memory.cli_common import STORE_OPTION, open_store, refusing
+from ea.memory.cli_recall import report_find
 from ea.memory.find import (
     TIMELINE_DEFAULT,
     find,
@@ -26,8 +27,10 @@ def find_command(
 ) -> None:
     """Search names, gists, titles and bodies: up to 10 ranked hits, then `ea show`."""
     with refusing():
-        store, _actor = open_store(write=False, store=store_option)
+        store, actor = open_store(write=False, store=store_option)
         hits = find(store, " ".join(query), history=history)
+    if store_option in (None, actor):
+        report_find(" ".join(query))  # a miss of this turn's recall, if there was one
     typer.echo(json.dumps(hits) if as_json else render_hits(hits))
 
 

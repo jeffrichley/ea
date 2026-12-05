@@ -385,3 +385,16 @@ def recall(
     for _rank, hit in ranked:
         unique.setdefault(hit.ref, hit)
     return list(unique.values())[:limit]
+
+
+def warm(language: str) -> None:
+    """Import what a first recall would, so it costs milliseconds, not a second.
+
+    `dateparser` and `wordfreq` load lazily (about 0.7 s together); a long-lived
+    process that recalls on a budget, the daemon, calls this once at start.
+    """
+    find_dates("today", datetime.fromisoformat("2026-01-01T00:00:00"), language)
+    if language:
+        from wordfreq import zipf_frequency  # noqa: PLC0415 -- the slow import to warm
+
+        zipf_frequency("will", language)
