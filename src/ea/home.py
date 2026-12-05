@@ -7,6 +7,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from ea.memory.settings import MemorySettings
 from ea.sessions import SessionSettings
 
 
@@ -133,6 +134,17 @@ class EaHome:
             max_sessions_per_agent=dict(raw.get("max_sessions_per_agent", {})),
             crash_resumes=int(raw.get("crash_resumes", defaults.crash_resumes)),
         )
+
+    def memory_settings(self, agent: str) -> MemorySettings:
+        """`agent`'s memory settings: `{"memory": {...}}` in settings, then its override.
+
+        See `ea.memory.settings` for the keys; a missing file or key keeps its default.
+        """
+        try:
+            raw = json.loads(self.settings_file.read_text())
+        except FileNotFoundError:
+            raw = {}
+        return MemorySettings.from_raw(raw, agent)
 
     def write_state(self, state: DaemonState) -> None:
         """Record the running daemon."""

@@ -6,6 +6,7 @@ still cannot leave an orphan or a sourceless row.
 """
 
 import re
+from datetime import date
 
 from ea.memory.errors import NeedsDecision, UnknownThing, Unusable
 from ea.memory.models import (
@@ -165,6 +166,18 @@ def add_entity(  # noqa: PLR0913 -- the verb's own flags
     return resolve_entity(store, f"e{entity_id}")
 
 
+def _due_date(kind: str, due: str | None) -> str | None:
+    """A commitment's due date as `YYYY-MM-DD` (kept in `valid_from`); None if not given."""
+    if due is None:
+        return None
+    if kind != "commitment":
+        raise Unusable("--due is for a commitment: drop it, or write a commitment")
+    try:
+        return date.fromisoformat(due).isoformat()
+    except ValueError:
+        raise Unusable(f"'{due}' is not a date: use YYYY-MM-DD") from None
+
+
 def write_record(  # noqa: PLR0913 -- the verb's own flags
     store: MemoryStore,
     *,
@@ -176,6 +189,7 @@ def write_record(  # noqa: PLR0913 -- the verb's own flags
     body: str = "",
     supersedes: str | None = None,
     new: bool = False,
+    due: str | None = None,
 ) -> int:
     """Make a record about existing entities; returns its id.
 
@@ -196,6 +210,7 @@ def write_record(  # noqa: PLR0913 -- the verb's own flags
             "missing --about: name the entity this is about (`ea add` makes one)"
         )
     _require_kind(store, kind, "record")
+    due = _due_date(kind, due)
     entities = [resolve_entity(store, ref) for ref in about]
     if supersedes and new:
         raise Unusable("--supersedes and --new contradict: it replaces a record or not")
@@ -217,7 +232,7 @@ def write_record(  # noqa: PLR0913 -- the verb's own flags
     with store.txn():
         cursor = store.db.execute(
             "INSERT INTO records(kind, title, body, source, about_entity_id, stems,"
-            " created_at, last_confirmed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            " created_at, last_confirmed, valid_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 kind,
                 title,
@@ -227,6 +242,7 @@ def write_record(  # noqa: PLR0913 -- the verb's own flags
                 index_text(f"{title} {body}"),
                 now,
                 now,
+                due,
             ),
         )
         record_id = int(cursor.lastrowid or 0)

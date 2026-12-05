@@ -4,6 +4,7 @@ session gets before it closes."""
 import json
 import re
 
+from ea.agent_cli import NOT_YET_IN_STORE
 from ea.hooks import CATALOGUE, HOME_HOOKS
 from ea.launcher import FakeLauncher, TextDelta
 from ea.ledger import NewTask
@@ -80,13 +81,13 @@ def test_the_precompact_hook_is_catalogued_and_in_the_home():
     assert "precompact" in HOME_HOOKS
 
 
-def test_the_precompact_hook_prompts_the_agent_to_save_what_is_not_in_its_store(cli):
+def test_the_precompact_hook_tells_the_summary_to_list_what_is_not_in_the_store(cli):
     result = cli("hook", "precompact", input=HOOK_INPUT)
 
     assert result.exit_code == 0, result.output
+    assert NOT_YET_IN_STORE in result.output  # the heading the summary ends with
     assert "ea write" in result.output
     assert "ea add" in result.output
-    assert "ea find" in result.output
 
 
 def test_a_worker_session_is_prompted_to_save_before_it_closes(make_daemon):
