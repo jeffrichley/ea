@@ -89,7 +89,7 @@ def _merge(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
 def _section[T](cls: type[T], raw: dict[str, Any]) -> T:
     """`cls` built from the keys of `raw` it knows, each cast to its default's type."""
     defaults = cls()
-    known = {f.name for f in fields(defaults)}  # type: ignore[arg-type]
+    known = {f.name for f in fields(defaults)}  # type: ignore[arg-type]  # `cls()` is a dataclass instance; `T` is not bound to one
     return cls(
         **{
             key: type(getattr(defaults, key))(value)

@@ -24,7 +24,7 @@ def list_command(
         typer.echo(json.dumps(kinds))
         return
     for kind in kinds:
-        fields = ", ".join(kind["fields"])  # type: ignore[arg-type]
+        fields = ", ".join(kind["fields"])  # type: ignore[arg-type]  # list_kinds is dict[str, object]; "fields" is a list[str]
         typer.echo(
             f"{kind['name']} ({kind['applies_to']}): {kind['description']}"
             + (f" [{fields}]" if fields else "")
