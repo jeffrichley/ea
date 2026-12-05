@@ -19,6 +19,7 @@ class Action(StrEnum):
     SUPERSEDE = "supersede"
     CONFIRM = "confirm"
     END = "end"
+    FORGET = "forget"
 
 
 @dataclass(frozen=True)
