@@ -28,6 +28,20 @@ class StoreMissing(MemoryRefusal):
     code = exitcodes.FAILED
 
 
+def current_record_sql(alias: str = "records") -> str:
+    """The one definition of a current record, as a SQL condition on table `alias`.
+
+    Current means not superseded and not past its `valid_to`. Bind `:now` to
+    `store.now()`. Ended and superseded records stay in the file (`ea show` still shows
+    them); every current view (find, timeline, the index) filters with this.
+    """
+    return (
+        f"({alias}.valid_to IS NULL OR {alias}.valid_to > :now)"
+        " AND NOT EXISTS (SELECT 1 FROM links sup WHERE sup.from_kind = 'record'"
+        f" AND sup.from_id = {alias}.id AND sup.type = 'superseded_by')"
+    )
+
+
 class MemoryStore:
     """One agent's Store file, open."""
 
@@ -86,6 +100,14 @@ class MemoryStore:
                 self.db.execute("ROLLBACK")
                 raise
             self.db.execute("COMMIT")
+
+    def current_record_ids(self) -> set[int]:
+        """The ids of every current record (see `current_record_sql`)."""
+        rows = self.db.execute(
+            f"SELECT id FROM records WHERE {current_record_sql()}",
+            {"now": self.now()},
+        )
+        return {row[0] for row in rows}
 
     def now(self) -> str:
         """The clock's time as the ISO text the file stores."""

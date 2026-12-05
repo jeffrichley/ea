@@ -11,7 +11,7 @@ from datetime import date
 from typing import Any
 
 from ea.memory.errors import Unusable
-from ea.memory.store import MemoryStore
+from ea.memory.store import MemoryStore, current_record_sql
 from ea.memory.text import index_text
 from ea.memory.write import resolve_entity
 
@@ -19,13 +19,7 @@ HIT_MAX = 10
 HIT_CHARS = 150
 TIMELINE_DEFAULT = 50
 
-# A record is "current" unless it has ended or has been superseded. One small private
-# predicate so the Store's own definition of current can replace it at merge.
-_CURRENT = (
-    "(r.valid_to IS NULL OR r.valid_to > :now)"
-    " AND NOT EXISTS (SELECT 1 FROM links l WHERE l.from_kind = 'record'"
-    " AND l.from_id = r.id AND l.type = 'superseded_by')"
-)
+_CURRENT = current_record_sql("r")  # the Store's one definition of current
 
 
 @dataclass(frozen=True)

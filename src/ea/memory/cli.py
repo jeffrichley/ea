@@ -14,6 +14,7 @@ import typer
 from ea.memory.cli_common import STORE_OPTION, open_store, refusing
 from ea.memory.cli_find import register as register_find
 from ea.memory.cli_kinds import kind_app
+from ea.memory.lifecycle import confirm, end_record
 from ea.memory.show import render, show
 from ea.memory.write import add_entity, write_record
 
@@ -44,7 +45,7 @@ def add(
     typer.echo(f"{entity.ref} {entity.kind}: {entity.name}")
 
 
-def write(
+def write(  # noqa: PLR0913, PLR0917 -- the verb's own flags
     kind: Annotated[
         str, typer.Argument(help="fact, commitment, note, journal entry or event.")
     ],
@@ -56,6 +57,12 @@ def write(
     body: Annotated[
         str, typer.Option(help="The detail, if the title is not enough.")
     ] = "",
+    supersedes: Annotated[
+        str | None, typer.Option(help="The record (r12) this one replaces.")
+    ] = None,
+    new: Annotated[
+        bool, typer.Option("--new", help="Write anyway: not like the records listed.")
+    ] = False,
 ) -> None:
     """Write a record about entities that exist; `ea add` makes a missing one first."""
     with refusing():
@@ -68,8 +75,39 @@ def write(
             source=source,
             actor=actor,
             body=body,
+            supersedes=supersedes,
+            new=new,
         )
     typer.echo(f"r{record_id} {kind}: {title}")
+
+
+def confirm_command(
+    ref: Annotated[str, typer.Argument(help="A record (r12) or entity (e3) id.")],
+    source: Annotated[
+        str | None, typer.Option(help="What says it is still true.")
+    ] = None,
+) -> None:
+    """Mark a record still true: its age since last confirmed starts again."""
+    with refusing():
+        store, actor = open_store(write=True)
+        confirm(store, ref, source=source, actor=actor)
+    typer.echo(f"{ref} confirmed")
+
+
+def end_command(
+    ref: Annotated[str, typer.Argument(help="A record id (r12).")],
+    reason: Annotated[
+        str | None, typer.Option(help="Why it is no longer true.")
+    ] = None,
+    on: Annotated[
+        str | None, typer.Option(help="The date it ended (YYYY-MM-DD); default now.")
+    ] = None,
+) -> None:
+    """End a record: it leaves current views but stays in history."""
+    with refusing():
+        store, actor = open_store(write=True)
+        end_record(store, ref, reason=reason, on=on, actor=actor)
+    typer.echo(f"{ref} ended")
 
 
 def show_command(
@@ -89,5 +127,7 @@ def register(app: typer.Typer) -> None:
     app.command("add")(add)
     app.command("write")(write)
     app.command("show")(show_command)
+    app.command("confirm")(confirm_command)
+    app.command("end")(end_command)
     register_find(app)
     app.add_typer(kind_app, name="kind")

@@ -16,6 +16,9 @@ class Action(StrEnum):
     WRITE = "write"
     KIND_CREATE = "kind_create"
     KIND_OVERRIDE = "kind_override"
+    SUPERSEDE = "supersede"
+    CONFIRM = "confirm"
+    END = "end"
 
 
 @dataclass(frozen=True)
