@@ -52,9 +52,10 @@ def similar_kinds(
         shortest = min(len(norm), len(other_norm))
         limit = SHORT_DISTANCE if shortest < SHORT_NAME else LONG_DISTANCE
         theirs = {_normalize_field(f) for f in other_fields}
-        smaller = min(len(mine), len(theirs))
+        union = len(mine | theirs)
         overlapping = (
-            smaller > 0 and len(mine & theirs) * 100 >= FIELD_OVERLAP_PERCENT * smaller
+            bool(mine & theirs)
+            and len(mine & theirs) * 100 >= FIELD_OVERLAP_PERCENT * union
         )
         if norm == other_norm or _distance(norm, other_norm) <= limit or overlapping:
             found.append(other)

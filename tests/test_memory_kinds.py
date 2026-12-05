@@ -103,20 +103,22 @@ def test_a_short_name_two_edits_away_is_made(memory_ea):
 
 
 def test_seventy_percent_field_overlap_is_refused(memory_ea):
+    """Overlap is intersection over union: 7 shared of 10 in all is exactly 70%."""
     ten = [f"f{i}" for i in range(10)]
     assert create(memory_ea, "alpha", *fields(*ten)).exit_code == 0
 
-    result = create(memory_ea, "omega", *fields(*ten[:7], "x1", "x2", "x3"))
+    result = create(memory_ea, "omega", *fields(*ten[:7]))
 
     assert result.exit_code == exitcodes.NEEDS_DECISION
     assert "alpha" in result.output
 
 
-def test_sixty_percent_field_overlap_is_made(memory_ea):
+def test_overlap_under_seventy_percent_of_the_union_is_made(memory_ea):
+    """Seven shared fields of eleven in all is 64%: a subset plus extras is not a twin."""
     ten = [f"f{i}" for i in range(10)]
     assert create(memory_ea, "alpha", *fields(*ten)).exit_code == 0
 
-    result = create(memory_ea, "omega", *fields(*ten[:6], "x1", "x2", "x3", "x4"))
+    result = create(memory_ea, "omega", *fields(*ten[:7], "x1"))
 
     assert result.exit_code == 0
 
