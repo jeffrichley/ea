@@ -49,7 +49,10 @@ def close_item(ref: str) -> None:
 
 
 def close_items_as_principal(agent: str, refs: list[str]) -> None:
-    """The principal's `ea forget`: take each forgotten commitment off the list."""
+    """The principal's `ea forget`: take each commitment off the list, or exit 1.
+
+    Called before the delete commits, so a daemon that cannot be told deletes nothing.
+    """
     for ref in refs:
         try:
             response = httpx.post(
@@ -60,8 +63,8 @@ def close_items_as_principal(agent: str, refs: list[str]) -> None:
             response.raise_for_status()
         except (httpx.HTTPError, typer.Exit):
             typer.echo(
-                f"forgotten, but {ref} is still on your list: the daemon did not answer,"
-                " cancel its task in the app",
+                f"nothing forgotten: the daemon did not answer, so {ref} stays on your list."
+                " Run `ea start`, then forget again",
                 err=True,
             )
             raise typer.Exit(exitcodes.FAILED) from None

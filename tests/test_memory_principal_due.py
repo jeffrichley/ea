@@ -237,7 +237,7 @@ def test_forgetting_the_entity_cancels_the_tasks_of_its_commitments(
     assert [t.status for t in items(daemon)] == ["cancelled"]
 
 
-def test_when_the_daemon_cannot_be_told_forget_fails_and_names_what_is_left(
+def test_when_the_daemon_cannot_be_told_forget_deletes_nothing(
     dana, daemon, agent_cli, memory_db
 ):
     ref = rid(commit(dana, "Send Dana the lease", *OWED))
@@ -246,6 +246,5 @@ def test_when_the_daemon_cannot_be_told_forget_fails_and_names_what_is_left(
     result = agent_cli(gone)("forget", ref, "--store", "assistant")
 
     assert result.exit_code == exitcodes.FAILED
-    assert "still on your list" in result.output
-    assert record(memory_db, ref) is None
+    assert record(memory_db, ref) is not None
     assert [t.status for t in items(daemon)] == ["open"]

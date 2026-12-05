@@ -6,6 +6,8 @@ about nothing else; one also about another entity is re-pointed to it and stays.
 `forget` row stays in the change log, saying who forgot which id and when.
 """
 
+from collections.abc import Callable
+
 from ea.memory.due import principal_item
 from ea.memory.models import Action
 from ea.memory.store import MemoryStore
@@ -36,13 +38,17 @@ def _drop_edges(store: MemoryStore, kind: str, item_id: int) -> None:
 
 
 def forget(
-    store: MemoryStore, ref: str, actor: str, items: list[int] | None = None
+    store: MemoryStore,
+    ref: str,
+    actor: str,
+    before_commit: Callable[[list[int]], None] | None = None,
 ) -> str:
     """Hard-delete the record or entity `ref` names; returns its id.
 
-    `items` collects the ids of deleted commitments the principal owed by a date, whose
-    ledger items the caller cancels.
+    `before_commit` is given the ids of the deleted commitments the principal owed by a
+    date, to cancel their ledger items; if it raises, nothing is deleted.
     """
+    items: list[int] = []
     found = REF.match(ref)
     with store.txn():
         if found and found[1] == "r":
@@ -78,5 +84,7 @@ def forget(
             store.db.execute("DELETE FROM aliases WHERE entity_id = ?", (entity.id,))
             store.db.execute("DELETE FROM entities WHERE id = ?", (entity.id,))
         store.db.execute("DELETE FROM meta WHERE key = 'forgetting'")
+        if before_commit is not None:
+            before_commit(items)
         store.log(Action.FORGET, subject, subject_id, actor)
     return f"{subject[0]}{subject_id}"

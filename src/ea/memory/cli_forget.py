@@ -19,10 +19,15 @@ def forget_command(
         if store_option is None:
             raise Unusable("say whose Store: `ea forget <id> --store <agent>`")
         store, actor = open_store(write=True, store=store_option, principal_only=True)
-        items: list[int] = []
-        gone = forget(store, ref, actor, items)
+        gone = forget(
+            store,
+            ref,
+            actor,
+            lambda items: close_items_as_principal(
+                store_option, [f"r{item}" for item in items]
+            ),
+        )
     typer.echo(f"forgot {gone}")
-    close_items_as_principal(store_option, [f"r{item}" for item in items])
 
 
 def register(app: typer.Typer) -> None:
