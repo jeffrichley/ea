@@ -63,8 +63,14 @@ class RoutineLoop:
         tokens: TokenRegistry | None = None,
         limits: UsageLimits | None = None,
         delivery: Delivery | None = None,
+        on_tick: Callable[[], None] | None = None,
     ) -> None:
-        """Fire `routines`' jobs against `ledger`; `kick` nudges the worker manager."""
+        """Fire `routines`' jobs against `ledger`; `kick` nudges the worker manager.
+
+        `on_tick` runs at the start of every pass, for upkeep that must not wait for a
+        restart (a new home's routines).
+        """
+        self._on_tick = on_tick
         self._routines = routines
         self._ledger = ledger
         self._kick = kick
@@ -157,6 +163,8 @@ class RoutineLoop:
         While a usage limit is in force, due routines that need a model wait for the
         reset (`hold_for_limit`) and are handled by catch-up once it is over.
         """
+        if self._on_tick is not None:
+            self._on_tick()
         self._ledger.signals.sweep(self._ledger)
         fired = self._finish_checks()
         if self._push is not None:

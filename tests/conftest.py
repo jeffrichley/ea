@@ -171,7 +171,7 @@ def make_daemon(tmp_path):
     """Serve the daemon with a given launcher; returns `RunningDaemon`."""
     servers: list[tuple[uvicorn.Server, threading.Thread, httpx.Client, Store]] = []
 
-    def make(launcher=None, web_root=None, clock=None, settings=None):
+    def make(launcher=None, web_root=None, clock=None, settings=None, **app_options):
         launcher = launcher or FakeLauncher()
         db = tmp_path / "ea.db"
         migrate(db)
@@ -189,6 +189,7 @@ def make_daemon(tmp_path):
             settings=settings,
             push_sender=sender,
             stores_root=tmp_path / "ea-home" / "stores",  # where `ea_home` puts them
+            **app_options,
         )
         server = uvicorn.Server(
             uvicorn.Config(app, log_level="warning", timeout_graceful_shutdown=1)

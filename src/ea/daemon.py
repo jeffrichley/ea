@@ -323,6 +323,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     dispatch_every: float | None = DISPATCH_EVERY_SECONDS,
     push_sender: PushSender | None = None,
     stores_root: Path | None = None,
+    hygiene_routines: bool = False,
 ) -> FastAPI:
     """Build the daemon's app over `store`, running sessions through `launcher`.
 
@@ -334,6 +335,8 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     that became startable by the clock; None leaves that to the caller. `push_sender`
     delivers web pushes (the real one when None). `stores_root` is the directory of the
     agents' Stores (`EaHome.stores` when None), reached on `app.state.memory`.
+    `hygiene_routines` gives every home its weekly memory-hygiene routine now and on
+    each pass of the routine loop, so a home made later gets one too.
     Attachments are kept in `attachments/` beside the agents' homes.
     """
     broker = Broker()
@@ -376,6 +379,10 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     )
     asks = AskService(store, ledger, sessions, workers, push)
     routines = Routines(store, agents_root)
+
+    def ensure_hygiene() -> None:
+        ensure_hygiene_routines(routines, agents_root)
+
     routine_loop = RoutineLoop(
         routines,
         ledger,
@@ -385,7 +392,10 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         limits=limits,
         failures=failures,
         delivery=delivery,
+        on_tick=ensure_hygiene if hygiene_routines else None,
     )
+    if hygiene_routines:
+        ensure_hygiene()
     signals.on_match = routine_loop.wake
     dispatching = _dispatching(workers, dispatch_every)
 
@@ -552,8 +562,8 @@ def serve(
         web_root=web_root,
         push_sender=_make_push_sender(launcher_name),
         stores_root=home.stores,
+        hygiene_routines=True,
     )
-    ensure_hygiene_routines(app.state.routines, home.agents)
     home.write_state(DaemonState(pid=os.getpid(), host=host, port=port))
     try:
         uvicorn.run(app, host=host, port=port, timeout_graceful_shutdown=2)

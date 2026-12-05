@@ -368,6 +368,21 @@ def test_every_home_gets_one_weekly_hygiene_routine_and_a_rerun_adds_none(
         assert (agents / routine.owner / HYGIENE_PLAYBOOK).is_file()
 
 
+def test_a_home_made_after_the_daemon_started_gets_its_routine_on_the_next_tick(
+    make_daemon, tmp_path
+):
+    agents = tmp_path / "agents"
+    (agents / "assistant").mkdir(parents=True)
+    daemon = make_daemon(hygiene_routines=True)
+    routines = daemon.app.state.routines
+    assert [r.owner for r in routines.list_all()] == ["assistant"]
+
+    (agents / "researcher").mkdir()
+    daemon.app.state.routine_loop.fire_due()
+
+    assert sorted(r.owner for r in routines.list_all()) == ["assistant", "researcher"]
+
+
 def test_a_paused_hygiene_routine_is_not_duplicated_on_restart(make_daemon, tmp_path):
     daemon = make_daemon()
     agents = tmp_path / "agents"
