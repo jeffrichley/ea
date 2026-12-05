@@ -115,8 +115,8 @@ def cli(ea_home):
     """Run `ea <args>` as a user would, and return typer's result."""
     runner = CliRunner()
 
-    def run(*args: str):
-        return runner.invoke(app, list(args), prog_name="ea")
+    def run(*args: str, input: str | None = None):  # noqa: A002 - CliRunner's name
+        return runner.invoke(app, list(args), prog_name="ea", input=input)
 
     yield run
     runner.invoke(app, ["stop"], prog_name="ea")
