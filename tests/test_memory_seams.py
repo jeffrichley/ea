@@ -2,6 +2,7 @@
 catalogue's matcher and home list."""
 
 import json
+import sqlite3
 
 import pytest
 
@@ -27,8 +28,10 @@ def test_a_read_only_open_never_writes(daemon, memory_ea):
     memory_ea("add", "person", "Dana", "--gist", "g", "--source", "chat")
     store = daemon.app.state.memory.open("assistant", read_only=True)
 
-    with pytest.raises(Exception, match="readonly"):
+    with pytest.raises(sqlite3.OperationalError):  # our `mode=ro` open, not a guess
         store.db.execute("DELETE FROM entities")
+
+    assert show(store, "Dana")["gist"] == "g"
 
 
 def test_a_read_only_open_of_a_missing_store_is_refused(daemon):
