@@ -85,6 +85,18 @@ def test_a_due_date_is_a_field_not_the_records_validity_start(memory_ea, memory_
     assert [c["due"] for c in index(memory_ea)["commitments"]] == [due]
 
 
+def test_show_gives_a_commitments_due_date(memory_ea):
+    memory_add(memory_ea, "person", "Dana")
+    due = (today() + timedelta(days=3)).isoformat()
+    ref = write(memory_ea, "commitment", "Send Dana the form", "Dana", "--due", due)
+
+    shown = json.loads(memory_ea("show", ref, "--json").output)
+    text = memory_ea("show", ref).output
+
+    assert shown["due"] == due
+    assert due in text
+
+
 def test_only_commitments_due_within_seven_days_or_overdue_are_listed(memory_ea):
     memory_add(memory_ea, "person", "Dana")
     for title, days in (("Overdue", -5), ("Soon", 7), ("Later", 8), ("Much later", 60)):

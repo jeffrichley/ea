@@ -6,6 +6,7 @@ It shows its source, links and the age since it was last confirmed.
 from datetime import datetime
 from typing import Any
 
+from ea.memory.due import due_sql
 from ea.memory.store import MemoryStore
 from ea.memory.write import REF, require_entity, require_record
 
@@ -91,11 +92,11 @@ def _entity(store: MemoryStore, ref: str) -> dict[str, Any]:
 def _record(store: MemoryStore, record_id: int) -> dict[str, Any]:
     require_record(store, record_id)
     row = store.db.execute(
-        "SELECT kind, title, body, source, last_confirmed, valid_from, valid_to"
-        " FROM records WHERE id = ?",
+        "SELECT kind, title, body, source, last_confirmed, valid_from, valid_to,"
+        f" {due_sql()} FROM records r WHERE id = ?",
         (record_id,),
     ).fetchone()
-    kind, title, body, source, last_confirmed, valid_from, valid_to = row
+    kind, title, body, source, last_confirmed, valid_from, valid_to, due = row
     return {
         "ref": f"r{record_id}",
         "type": "record",
@@ -106,6 +107,7 @@ def _record(store: MemoryStore, record_id: int) -> dict[str, Any]:
         "source": source,
         "valid_from": valid_from,
         "valid_to": valid_to,
+        "due": due,
         "last_confirmed": last_confirmed,
         "age_days": _age_days(store, last_confirmed),
         "links": _edges(store, "record", record_id)[:LISTED],
@@ -128,6 +130,8 @@ def render(view: dict[str, Any]) -> str:
         lines.append(view["body"])
         if view["body_cut"]:
             lines.append("[the body is longer than this view]")
+    if view.get("due"):
+        lines.append(f"due {view['due']}")
     if view.get("valid_to"):
         lines.append(f"ended {view['valid_to']}")
     lines.append(f"source: {view['source']}")

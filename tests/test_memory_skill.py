@@ -15,6 +15,7 @@ VERBS = (
     "ea write",
     "--supersedes",
     "--new",
+    "--due",
     "ea confirm",
     "ea end",
     "ea link",

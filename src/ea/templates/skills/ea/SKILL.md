@@ -30,6 +30,7 @@ Every record is about at least one entity and says where it came from.
 
 - `ea add <kind> <name> [--gist ".." --source ".." --path ..]`: an entity, a thing you track: person, organization, place, project, document (a document needs `--path`). Gist is one line, at most 140 characters.
 - `ea write <kind> --title ".." --about <entity> [--about ..] --source ".." [--body ".."]`: a record: fact, commitment, note, journal entry, event. The entity must exist; `ea add` it first. The title is at most 80 characters.
+- A commitment with a deadline takes `--due YYYY-MM-DD`: `ea write commitment --title ".." --about <entity> --source ".." --due 2026-12-11`. Work out the date ("Friday" is the coming Friday) and put it in `--due`, not only in the title: only then does it show in `ea index` as due soon and get flagged when overdue.
 - If `ea write` refuses because the new record is like ones already listed:
   - it replaces one of them: `ea write ... --supersedes r12`. The old record leaves current views and stays in history.
   - it is truly different: `ea write ... --new`.
