@@ -14,6 +14,13 @@ class Action(StrEnum):
 
     ADD = "add"
     WRITE = "write"
+    LINK = "link"
+    UNLINK = "unlink"
+    ALIAS_ADD = "alias add"
+    ALIAS_STRICT = "alias strict"
+    ALIAS_RM = "alias rm"
+    PIN = "pin"
+    UNPIN = "unpin"
 
 
 @dataclass(frozen=True)
