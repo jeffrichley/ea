@@ -17,6 +17,7 @@ from ea.routine_jobs import (
     CommandJob,
     Job,
     NoOutput,
+    Output,
     RemindJob,
     RunJob,
     ThreadOutput,
@@ -264,7 +265,15 @@ def routine_router(  # noqa: C901 - one nested route per verb
     @router.post("", response_model=RoutineOut, status_code=201)
     async def add(body: NewRoutineBody, session: acting) -> RoutineOut:
         trigger = _trigger(body)
-        if body.output is not None:
+        if body.remind is not None and body.output is not None:
+            raise refuse(
+                422,
+                "a reminder lands on Home as a task with a push, never in a thread: "
+                "drop `--output`",
+            )
+        if body.remind is not None:
+            output: Output = NoOutput()
+        elif body.output is not None:
             output = parse_output(body.output)
         elif session.thread_id is not None:
             output = ThreadOutput(thread_id=session.thread_id)  # where it was set up

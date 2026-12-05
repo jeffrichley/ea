@@ -223,7 +223,7 @@ def add(  # noqa: PLR0913, PLR0917 -- one flag for each thing a routine says
         "--output",
         help="Where results go: 'thread <id>' (quote it, or thread:<id>), 'new' "
         "(a thread per run with something to say) or 'none'. "
-        "Default: the thread you are in.",
+        "Default: the thread you are in. Not for --remind, which lands on Home.",
     ),
     check: str | None = typer.Option(
         None,

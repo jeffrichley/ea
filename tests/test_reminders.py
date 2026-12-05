@@ -56,6 +56,15 @@ def test_a_routine_is_a_prompt_or_a_reminder_not_both_nor_neither(reminding):
     assert neither.exit_code == exitcodes.USAGE
 
 
+def test_a_reminder_has_no_output_and_refuses_one(reminding):
+    routine = remind(reminding)
+    given = reminding("routine", "add", "--at", AT, "--remind", "y", "--output", "new")
+
+    assert routine["output"] == {"type": "none"}
+    assert given.exit_code == exitcodes.USAGE
+    assert "--output" in given.output
+
+
 def test_at_fire_a_task_for_the_principal_is_due_at_the_fire_time(reminding, clock):
     routine = remind(reminding)
 
