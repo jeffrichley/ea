@@ -7,6 +7,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from ea.memory.settings import MemorySettings
 from ea.sessions import SessionSettings
 
 
@@ -113,6 +114,18 @@ class EaHome:
             str(agent): str(model)
             for agent, model in settings.get("models", {}).items()
         }
+
+    def memory_settings(self, agent: str) -> MemorySettings:
+        """`agent`'s Memory settings.
+
+        From `{"memory": {...}}` with `memory.agents.<agent>` laid over it. A missing
+        file or key keeps its default.
+        """
+        try:
+            raw = json.loads(self.settings_file.read_text()).get("memory", {})
+        except FileNotFoundError:
+            raw = {}
+        return MemorySettings.from_raw(raw, agent)
 
     def session_settings(self) -> SessionSettings:
         """The session lifecycle's settings, from `{"sessions": {...}}` in settings.

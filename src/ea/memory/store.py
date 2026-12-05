@@ -17,9 +17,11 @@ from ea import exitcodes
 from ea.memory.errors import MemoryRefusal
 from ea.memory.models import Action
 from ea.memory.schema import STEPS
+from ea.memory.settings import MemorySettings
 
 BUSY_TIMEOUT_MS = 5000
 Clock = Callable[[], datetime]
+DEFAULT_LANGUAGE = "en"
 
 
 class StoreMissing(MemoryRefusal):
@@ -49,6 +51,8 @@ class MemoryStore:
         """Wrap `db`; use `MemoryStore.open` to get one."""
         self.db = db
         self._clock = clock
+        self.language = DEFAULT_LANGUAGE  # what `stems` are written and queried in
+        self.settings = MemorySettings()  # the owning agent's, set by `open_store`
 
     @classmethod
     def open(
@@ -77,10 +81,19 @@ class MemoryStore:
                     "that Store is not at this version of ea: its agent upgrades it"
                     " on its next write"
                 )
+            # Its stems are in the language it was last written in ("" = plain words).
+            store.language = store.stored_language() or ""
         else:
             db.execute("PRAGMA journal_mode=WAL")
             store._migrate()
         return store
+
+    def stored_language(self) -> str | None:
+        """The language the file's `stems` were written in, None before the first."""
+        row = self.db.execute(
+            "SELECT value FROM meta WHERE key = 'language'"
+        ).fetchone()
+        return None if row is None else str(row[0])
 
     def version(self) -> int:
         """How many schema steps the file has had applied."""

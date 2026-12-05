@@ -13,7 +13,7 @@ def similar_records(
 
     Returns `(id, title)` pairs, the likeliest first.
     """
-    words = set(index_text(text).split())
+    words = set(index_text(text, store.language).split())
     if not words or not entity_ids:
         return []
     params: dict[str, object] = {"kind": kind, "now": store.now()}
