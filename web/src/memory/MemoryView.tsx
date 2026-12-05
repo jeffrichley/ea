@@ -4,6 +4,7 @@ import { Badge } from "../components/Badge/Badge";
 import { Card } from "../components/Card/Card";
 import { EmptyState } from "../components/EmptyState/EmptyState";
 import { SegmentedControl } from "../components/SegmentedControl/SegmentedControl";
+import { Switch } from "../components/Switch/Switch";
 import { dayTime } from "../items/time";
 import { layoutGraph } from "./layout";
 import { useGraph } from "./useGraph";
@@ -17,6 +18,10 @@ const SHORT = 18;
 
 function short(label: string): string {
   return label.length > SHORT ? `${label.slice(0, SHORT - 1)}…` : label;
+}
+
+function plural(n: number, word: string): string {
+  return `${String(n)} ${word}${n === 1 ? "" : "s"}`;
 }
 
 function describe(node: Node, withAgent: boolean): string {
@@ -130,14 +135,90 @@ function Connections({
   );
 }
 
+/** Earlier versions of a record: follow `supersedes` (new over old) back to the first. */
+function earlierVersions(node: Node, graph: GraphOut): Node[] {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const found: Node[] = [];
+  const seen = new Set([node.id]);
+  let frontier = [node.id];
+  while (frontier.length > 0) {
+    const next: string[] = [];
+    for (const edge of graph.edges) {
+      if (
+        edge.type === "supersedes" &&
+        frontier.includes(edge.from) &&
+        !seen.has(edge.to)
+      ) {
+        seen.add(edge.to);
+        next.push(edge.to);
+        const old = byId.get(edge.to);
+        if (old) found.push(old);
+      }
+    }
+    frontier = next;
+  }
+  return found;
+}
+
+/** Records about an entity that were ended, not replaced. */
+function endedAbout(entity: Node, graph: GraphOut): Node[] {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const replaced = new Set(
+    graph.edges.filter((e) => e.type === "supersedes").map((e) => e.to),
+  );
+  return graph.edges.flatMap((edge) => {
+    if (edge.type !== "about" || edge.to !== entity.id) return [];
+    const record = byId.get(edge.from);
+    return record && !record.current && !replaced.has(record.id)
+      ? [record]
+      : [];
+  });
+}
+
+function History({ label, nodes }: { label: string; nodes: readonly Node[] }) {
+  const [open, setOpen] = useState(false);
+  if (nodes.length === 0) return null;
+  return (
+    <section className={styles.links}>
+      <button
+        type="button"
+        className={styles.jump}
+        aria-expanded={open}
+        onClick={() => {
+          setOpen(!open);
+        }}
+      >
+        {label}
+      </button>
+      {open && (
+        <ul className={styles.linkList}>
+          {nodes.map((old) => (
+            <li key={old.id}>
+              <strong>{old.label}</strong>
+              <span className={styles.meta}>
+                {" "}
+                {dayTime(old.card.last_confirmed)}, source {old.card.source}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function NodeCard({
   node,
   graph,
+  history,
   withAgent,
   onSelect,
 }: {
   node: Node;
+  /** What is drawn: the links listed on the card come from here. */
   graph: GraphOut;
+  /** Everything, drawn or not: earlier versions come from here. */
+  history: GraphOut;
   withAgent: boolean;
   onSelect: (id: string) => void;
 }) {
@@ -157,6 +238,19 @@ function NodeCard({
       </p>
       {card.valid_to != null && (
         <p className={styles.meta}>Ended {dayTime(card.valid_to)}</p>
+      )}
+      {node.type === "record" ? (
+        <History
+          key={node.id}
+          label={`Replaces ${plural(earlierVersions(node, history).length, "earlier version")}`}
+          nodes={earlierVersions(node, history)}
+        />
+      ) : (
+        <History
+          key={node.id}
+          label={`${String(endedAbout(node, history).length)} ended`}
+          nodes={endedAbout(node, history)}
+        />
       )}
       <Connections node={node} graph={graph} onSelect={onSelect} />
     </Card>
@@ -226,6 +320,17 @@ function Picture({
   );
 }
 
+/** The graph without records that are no longer current, nor links touching them. */
+function currentOnly(graph: GraphOut): GraphOut {
+  const nodes = graph.nodes.filter((n) => n.current);
+  const ids = new Set(nodes.map((n) => n.id));
+  return {
+    ...graph,
+    nodes,
+    edges: graph.edges.filter((e) => ids.has(e.from) && ids.has(e.to)),
+  };
+}
+
 /**
  * The Memory tab: what the team knows, as a graph. Entities are circles, records are
  * squares, links are lines; a node's card opens beside it (below it on a phone).
@@ -233,26 +338,47 @@ function Picture({
 export function MemoryView() {
   const [agent, setAgent] = useState(ALL);
   const [selected, setSelected] = useState<string | null>(null);
-  const { graph, unreachable } = useGraph(agent === ALL ? null : agent);
+  const [showHistory, setShowHistory] = useState(false);
+  const { graph: full, unreachable } = useGraph(agent === ALL ? null : agent);
+  const graph = useMemo(
+    () => (full === null || showHistory ? full : currentOnly(full)),
+    [full, showHistory],
+  );
+  const hidden =
+    full === null ? 0 : full.nodes.filter((n) => !n.current).length;
   const chosen = graph?.nodes.find((n) => n.id === selected) ?? null;
   const withAgent = agent === ALL;
 
   return (
     <div className={styles.view}>
       <h1 className={styles.heading}>Memory</h1>
-      {graph !== null && graph.agents.length > 1 && (
-        <SegmentedControl
-          label="Whose Store"
-          options={[
-            { value: ALL, label: "Everyone" },
-            ...graph.agents.map((name) => ({ value: name, label: name })),
-          ]}
-          value={agent}
-          onChange={(next) => {
-            setAgent(next);
-            setSelected(null);
-          }}
-        />
+      {graph !== null && (
+        <div className={styles.controls}>
+          {graph.agents.length > 1 && (
+            <SegmentedControl
+              label="Whose Store"
+              options={[
+                { value: ALL, label: "Everyone" },
+                ...graph.agents.map((name) => ({ value: name, label: name })),
+              ]}
+              value={agent}
+              onChange={(next) => {
+                setAgent(next);
+                setSelected(null);
+              }}
+            />
+          )}
+          <Switch
+            label="Show history"
+            checked={showHistory}
+            onChange={setShowHistory}
+          />
+          {!showHistory && hidden > 0 && (
+            <p className={styles.note}>
+              {plural(hidden, "earlier version")} hidden
+            </p>
+          )}
+        </div>
       )}
       {unreachable && (
         <p role="alert" className={styles.problem}>
@@ -281,6 +407,7 @@ export function MemoryView() {
             <NodeCard
               node={chosen}
               graph={graph}
+              history={full ?? graph}
               withAgent={withAgent}
               onSelect={setSelected}
             />
