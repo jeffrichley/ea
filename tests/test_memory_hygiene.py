@@ -1,5 +1,8 @@
 """The weekly hygiene: what `ea hygiene run` does to a seeded Store, the routine that runs
-it, and the review items a worker session files for the judgement calls."""
+it, and the review items a worker session files for the judgement calls.
+
+Internals, with reason: `ensure_hygiene_routines` is the daemon's own startup step, with
+no verb to drive."""
 
 import json
 from datetime import UTC, datetime, timedelta

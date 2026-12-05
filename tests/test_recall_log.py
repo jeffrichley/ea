@@ -1,5 +1,8 @@
 """The recall log in the daemon store: its migration, its retention, and the links from
-`ea find`s to the recall they followed."""
+`ea find`s to the recall they followed.
+
+Internals, with reason: the log is the daemon's table, its migration and the clock-driven
+retention have no verb; the CLI path is covered in test_memory_recall_hook."""
 
 import sqlalchemy as sa
 from alembic import command

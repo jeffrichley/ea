@@ -1,5 +1,8 @@
 """An agent's Store through `ea add`, `ea write` and `ea show`: what the verbs make, what
-the DB refuses, and the seams later memory tickets build on."""
+the DB refuses, and the seams later memory tickets build on.
+
+Internals, with reason: the schema step list is read directly to pin the migration
+rules."""
 
 import json
 import sqlite3

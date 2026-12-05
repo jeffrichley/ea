@@ -1,4 +1,7 @@
-"""Reading across Stores (`--store`), and `ea forget`, the principal's hard delete."""
+"""Reading across Stores (`--store`), and `ea forget`, the principal's hard delete.
+
+Internals, with reason: another agent's Store is built directly (no verb makes one for a
+non-Assistant agent yet); every behaviour under test is driven through the CLI."""
 
 import json
 import sqlite3

@@ -1,5 +1,7 @@
 """The seams the memory tickets build on: the daemon's way into a Store, and the hook
-catalogue's matcher and home list."""
+catalogue's matcher and home list.
+
+Internals, with reason: the seams are the subject, so these call them directly."""
 
 import json
 import re

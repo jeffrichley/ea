@@ -118,7 +118,8 @@ def test_an_alias_equal_to_another_entitys_name_warns_too(people, memory_db):
 def test_an_alias_nobody_has_gives_no_warning(people):
     result = people("alias", "add", "Dana", "Dr Dana")
 
-    assert "warn" not in result.output.lower()
+    assert result.exit_code == 0
+    assert len(result.output.splitlines()) == 1  # the confirmation, no warning line
 
 
 def test_marking_an_alias_strict_logs_who_when_and_why(people, memory_db):

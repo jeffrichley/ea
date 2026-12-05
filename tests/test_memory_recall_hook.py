@@ -2,7 +2,10 @@
 recall on worker briefs, and the `ea find` that follows a recall.
 
 The hook is a client of the warm daemon (a cold in-hook recall costs over a second, see
-`ea.recall_api`), so these run a real daemon and feed the hook stdin JSON."""
+`ea.recall_api`), so these run a real daemon and feed the hook stdin JSON.
+
+Internals, with reason: `auto_recall` is called directly for the budget and timer cases,
+which need an injected clock and matcher the CLI cannot take."""
 
 import json
 import time
