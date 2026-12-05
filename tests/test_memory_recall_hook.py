@@ -16,7 +16,7 @@ from ea.home import EaHome
 from ea.hooks import CATALOGUE
 from ea.launcher import FakeLauncher, TextDelta
 from ea.ledger import NewTask
-from ea.memory.autorecall import HEADER, auto_recall
+from ea.memory.autorecall import HEADER, Injection, auto_recall
 from ea.memory.hit import Hit
 from ea.memory.language import adopt_language
 from ea.memory.settings import MemorySettings
@@ -214,6 +214,34 @@ def test_a_slow_daemon_costs_the_prompt_nothing(ea, monkeypatch):
 
     assert context == ""
     assert time.perf_counter() - started < 0.3  # the hook gave up, not waited
+
+
+def test_the_hook_waits_for_its_own_agents_timeout_not_the_install_level_one(
+    ea, monkeypatch
+):
+    """A per-agent `timeout_ms` governs the hook's client wait."""
+    EaHome.from_env().settings_file.write_text(
+        json.dumps(
+            {
+                "memory": {
+                    "recall": {"timeout_ms": 5000},
+                    "agents": {"assistant": {"recall": {"timeout_ms": 50}}},
+                }
+            }
+        )
+    )
+
+    def slow(*_args, **_kwargs):
+        time.sleep(0.4)
+        return Injection(ran=True)
+
+    monkeypatch.setattr("ea.recaller.auto_recall", slow)
+    started = time.perf_counter()
+
+    context = injected(ea("hook", "recall", input=prompt("Dana Reyes")))
+
+    assert context == ""
+    assert time.perf_counter() - started < 0.3
 
 
 # --- the log ------------------------------------------------------------------
