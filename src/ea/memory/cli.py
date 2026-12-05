@@ -15,6 +15,7 @@ from ea.memory import cli_links
 from ea.memory.cli_common import STORE_OPTION, open_store, refusing
 from ea.memory.cli_find import register as register_find
 from ea.memory.cli_forget import register as register_forget
+from ea.memory.cli_index import register as register_index
 from ea.memory.cli_kinds import kind_app
 from ea.memory.lifecycle import confirm, end_record
 from ea.memory.show import render, show
@@ -65,6 +66,9 @@ def write(  # noqa: PLR0913, PLR0917 -- the verb's own flags
     new: Annotated[
         bool, typer.Option("--new", help="Write anyway: not like the records listed.")
     ] = False,
+    due: Annotated[
+        str | None, typer.Option(help="A commitment's due date, YYYY-MM-DD.")
+    ] = None,
 ) -> None:
     """Write a record about entities that exist; `ea add` makes a missing one first."""
     with refusing():
@@ -79,6 +83,7 @@ def write(  # noqa: PLR0913, PLR0917 -- the verb's own flags
             body=body,
             supersedes=supersedes,
             new=new,
+            due=due,
         )
     typer.echo(f"r{record_id} {kind}: {title}")
 
@@ -135,3 +140,4 @@ def register(app: typer.Typer) -> None:
     register_find(app)
     app.add_typer(kind_app, name="kind")
     register_forget(app)
+    register_index(app)
