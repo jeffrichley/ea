@@ -121,11 +121,11 @@ The install's one list of tasks, handed between agents and between the principal
 _Avoid_: Queue, inbox, to-do list
 
 **Task**:
-One entry on the **Ledger**: it has a name, a kind, an assignee (an agent or the principal), a requester, blocked-by edges to other tasks, and, once closed, a result **Gist**. A task closes as done or cancelled and never reopens: a redo is a new task. A task for an agent starts that agent's **Worker session** once nothing blocks it.
+One entry on the **Ledger**: it has a name, a kind, an assignee (an agent or the principal), a requester, blocked-by edges to other tasks, and, once closed, a result **Gist**. A task closes as done or cancelled and never reopens: a redo is a new task. A task for an agent starts that agent's **Worker session** once nothing blocks it. The principal closes a task assigned to them with Done, from Home or the Ledger, and may add a note: the requester gets a **Notice** saying it is done, with the note, and the result gist is the note.
 _Avoid_: Job, ticket, to-do
 
 **Notice**:
-What the daemon tells an agent, to reach it at its next turn without waking it (a run failed, a task was blocked). A notice tied to a thread is injected, once, at that thread's holder's next chat turn by the `notices` hook; one tied to no thread is kept for Home. Not an **Event**, which is an item in a thread; a failure produces both.
+What the daemon tells an agent, to reach it at its next turn without waking it (a run failed, a task was blocked, the principal closed a task the agent asked of them). A notice tied to a thread is injected, once, at that thread's holder's next chat turn by the `notices` hook; one tied to no thread is kept for Home. Not an **Event**, which is an item in a thread; a failure produces both.
 _Avoid_: Alert, notification
 
 **Gist**:
@@ -145,11 +145,19 @@ A record that something changed, inside ea or outside it (new mail, a calendar c
 _Avoid_: Event, trigger event, notification
 
 **Check**:
-A cheap test a **Routine** runs before waking any agent, deciding whether there is anything to do; a quiet check ends the fire with nothing shown.
+A cheap test a **Routine** runs before waking any agent, deciding whether there is anything to do; a quiet check ends the fire with nothing shown. A routine with a check may repeat as often as every minute; a run with no check, which wakes a model, at most every 15 minutes.
 _Avoid_: Probe, guard, condition
 
+**Quiet run**:
+A **Routine** run that had nothing to report: its worker closed the task with `ea task done --quiet`, or its **Command job** printed nothing. Nothing is posted and no thread is opened. Not a quiet **Check**, which ends the fire before any run.
+_Avoid_: Empty run, silent run
+
+**Command job**:
+A **Routine**'s job that runs a script from its owner's home with no model and no secrets; it is recorded as a **Run** of its own kind, and what the script prints is delivered to the routine's output (nothing printed is a **Quiet run**). A failure or timeout counts like any run's: a one-shot is retried at 1, 5 and 15 minutes and then raises a card on Home; a recurring one raises a card at its second failure in a row and pauses at its third. It may repeat as often as every minute.
+_Avoid_: Cron job, shell job
+
 **Reminder**:
-A **Routine** that, when it fires, puts a task for the principal on the **Ledger** and notifies them; no agent runs.
+A **Routine** that, when it fires, puts a task for the principal on the **Ledger** and notifies them; no agent runs. It fires once or on a schedule, and may repeat as often as every minute.
 _Avoid_: Alarm, nudge
 
 **Feature**:

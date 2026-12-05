@@ -128,6 +128,14 @@ export function answerHeldAsk(
   return post<ItemOut>(`/tasks/${taskId}/answer`, { ...answer, via: "pwa" });
 }
 
+/** Closes a task assigned to the principal; the note goes to the agent that asked for it. */
+export function closeTask(
+  taskId: string,
+  note: string | null,
+): Promise<TaskOut> {
+  return post<TaskOut>(`/tasks/${taskId}/done`, { note });
+}
+
 export type BriefOut = components["schemas"]["BriefOut"];
 export type FailureOut = components["schemas"]["FailureOut"];
 export type BriefNotice = components["schemas"]["HomeNoticeOut"];

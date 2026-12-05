@@ -20,6 +20,7 @@ from ea.push import Presence
 from ea.sessions import item_data
 from ea.store import Store
 from ea.task_api import TaskOut, task_out
+from ea.wake import WakeSummaries
 from ea.workers import FAILURES
 
 DONE_SHOWN = 20
@@ -46,6 +47,19 @@ class HomeNoticeOut(BaseModel):
     gist: str
     urgent: bool
     created_at: str
+    routine_id: str | None = None
+    count: int = 1
+
+
+class WakeOut(BaseModel):
+    """One wake after sleep: what the routines did about the fires it missed."""
+
+    at: str
+    gist: str
+    ran: int
+    skipped: int
+    failed: int
+    kind: str
 
 
 class BriefOut(BaseModel):
@@ -58,6 +72,7 @@ class BriefOut(BaseModel):
     moving: list[TaskOut]
     done: list[TaskOut]
     handled: int
+    wakes: list[WakeOut]
 
 
 class Seen(BaseModel):
@@ -70,6 +85,8 @@ def _failures(ledger: Ledger) -> list[FailureOut]:
     """Blocked tasks whose last run failed or hit a cap, naming what happened."""
     failed = []
     for task in ledger.tasks(status=BLOCKED):
+        if task.routine_id is not None:
+            continue  # a routine's failures reach Home as its routine's one card
         runs = [r for r in ledger.list_runs(task.id) if r.ended_at is not None]
         last = runs[-1] if runs else None
         if last is None or last.outcome not in FAILURES:
@@ -127,7 +144,12 @@ def brief_router(
             failures=failures,
             notices=[
                 HomeNoticeOut(
-                    id=n.id, gist=n.gist, urgent=n.urgent, created_at=n.created_at
+                    id=n.id,
+                    gist=n.gist,
+                    urgent=n.urgent,
+                    created_at=n.created_at,
+                    routine_id=n.routine_id,
+                    count=n.count,
                 )
                 for n in ledger.home_notices()
                 if n.task_id not in failed
@@ -135,6 +157,17 @@ def brief_router(
             moving=[task_out(t) for t in agents if t.status in (RUNNING, OPEN)],
             done=[task_out(t) for t in done[:DONE_SHOWN]],
             handled=sum(1 for t in done if t.updated_at >= since),
+            wakes=[
+                WakeOut(
+                    at=w.at,
+                    gist=w.gist,
+                    ran=w.ran,
+                    skipped=w.skipped,
+                    failed=w.failed,
+                    kind=w.kind,
+                )
+                for w in WakeSummaries(store).recent(store.now() - HANDLED_WINDOW)
+            ],
         )
 
     @router.post("/notices/{notice_id}/seen", response_model=Seen)

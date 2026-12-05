@@ -307,6 +307,13 @@
             },
             "title": "Notices",
             "type": "array"
+          },
+          "wakes": {
+            "items": {
+              "$ref": "#/components/schemas/WakeOut"
+            },
+            "title": "Wakes",
+            "type": "array"
           }
         },
         "required": [
@@ -316,9 +323,45 @@
           "notices",
           "moving",
           "done",
-          "handled"
+          "handled",
+          "wakes"
         ],
         "title": "BriefOut",
+        "type": "object"
+      },
+      "CheckRun": {
+        "description": "How a routine's check last ended, and how many checks in a row ended in error.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "errors": {
+            "default": 0,
+            "title": "Errors",
+            "type": "integer"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "outcome"
+        ],
+        "title": "CheckRun",
         "type": "object"
       },
       "ChoiceBody": {
@@ -375,6 +418,11 @@
           "gist": {
             "title": "Gist",
             "type": "string"
+          },
+          "quiet": {
+            "default": false,
+            "title": "Quiet",
+            "type": "boolean"
           },
           "refs": {
             "items": {
@@ -467,6 +515,11 @@
       "HomeNoticeOut": {
         "description": "A notice tied to no thread.",
         "properties": {
+          "count": {
+            "default": 1,
+            "title": "Count",
+            "type": "integer"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -478,6 +531,17 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "routine_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Routine Id"
           },
           "urgent": {
             "title": "Urgent",
@@ -628,6 +692,252 @@
         "title": "NewMessage",
         "type": "object"
       },
+      "NewRoutineBody": {
+        "description": "What `ea routine add` sends: one of `at`, `every`, `cron`, `silence` or `on`, and what to do.",
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "catchup": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catchup"
+          },
+          "check": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check"
+          },
+          "check_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check At"
+          },
+          "command": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command"
+          },
+          "cron": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cron"
+          },
+          "every": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Every"
+          },
+          "filter": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Filter",
+            "type": "array"
+          },
+          "hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hours"
+          },
+          "max_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Seconds"
+          },
+          "max_turns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Turns"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output"
+          },
+          "playbook": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playbook"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          },
+          "remind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remind"
+          },
+          "silence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silence"
+          },
+          "silence_for": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silence For"
+          },
+          "stale_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale After"
+          },
+          "timeout": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeout"
+          },
+          "tz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tz"
+          }
+        },
+        "title": "NewRoutineBody",
+        "type": "object"
+      },
       "NewSubscription": {
         "description": "A browser's `PushSubscription`, as its `toJSON` gives it.",
         "properties": {
@@ -747,17 +1057,6 @@
             ],
             "title": "Parent"
           },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
-          },
           "thread_id": {
             "anyOf": [
               {
@@ -840,6 +1139,24 @@
         "title": "OptionBody",
         "type": "object"
       },
+      "PrincipalDoneBody": {
+        "description": "The optional note the principal closes their own task with.",
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "title": "PrincipalDoneBody",
+        "type": "object"
+      },
       "PushKey": {
         "description": "The daemon's VAPID public key, for `pushManager.subscribe`.",
         "properties": {
@@ -852,6 +1169,426 @@
           "public_key"
         ],
         "title": "PushKey",
+        "type": "object"
+      },
+      "QuietHours": {
+        "description": "When pushes are held: `start` to `end` each day (may cross midnight), in `tz`.\n\n`tz` is an IANA name; None is the machine's own timezone.",
+        "properties": {
+          "end": {
+            "format": "time",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "format": "time",
+            "title": "Start",
+            "type": "string"
+          },
+          "tz": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tz"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "QuietHours",
+        "type": "object"
+      },
+      "RoutineDetail": {
+        "description": "A routine with its runs, oldest first.",
+        "properties": {
+          "active_hours": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Hours"
+          },
+          "catchup": {
+            "additionalProperties": true,
+            "title": "Catchup",
+            "type": "object"
+          },
+          "check_script": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Script"
+          },
+          "consecutive_failures": {
+            "title": "Consecutive Failures",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "job": {
+            "additionalProperties": true,
+            "title": "Job",
+            "type": "object"
+          },
+          "last_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_fired_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Fired At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next_fire_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Fire At"
+          },
+          "output": {
+            "additionalProperties": true,
+            "title": "Output",
+            "type": "object"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "pause_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pause Reason"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/RoutineRunOut"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "skips": {
+            "items": {
+              "$ref": "#/components/schemas/Skip"
+            },
+            "title": "Skips",
+            "type": "array"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "thread_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thread Id"
+          },
+          "trigger": {
+            "additionalProperties": true,
+            "title": "Trigger",
+            "type": "object"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "owner",
+          "thread_id",
+          "trigger",
+          "job",
+          "output",
+          "active_hours",
+          "state",
+          "pause_reason",
+          "consecutive_failures",
+          "next_fire_at",
+          "last_fired_at",
+          "created_at",
+          "updated_at",
+          "skips",
+          "catchup",
+          "check_script",
+          "last_check",
+          "runs"
+        ],
+        "title": "RoutineDetail",
+        "type": "object"
+      },
+      "RoutineOut": {
+        "description": "A routine.",
+        "properties": {
+          "active_hours": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Hours"
+          },
+          "catchup": {
+            "additionalProperties": true,
+            "title": "Catchup",
+            "type": "object"
+          },
+          "check_script": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Script"
+          },
+          "consecutive_failures": {
+            "title": "Consecutive Failures",
+            "type": "integer"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "job": {
+            "additionalProperties": true,
+            "title": "Job",
+            "type": "object"
+          },
+          "last_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_fired_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Fired At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next_fire_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Fire At"
+          },
+          "output": {
+            "additionalProperties": true,
+            "title": "Output",
+            "type": "object"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "pause_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pause Reason"
+          },
+          "skips": {
+            "items": {
+              "$ref": "#/components/schemas/Skip"
+            },
+            "title": "Skips",
+            "type": "array"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "thread_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thread Id"
+          },
+          "trigger": {
+            "additionalProperties": true,
+            "title": "Trigger",
+            "type": "object"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "owner",
+          "thread_id",
+          "trigger",
+          "job",
+          "output",
+          "active_hours",
+          "state",
+          "pause_reason",
+          "consecutive_failures",
+          "next_fire_at",
+          "last_fired_at",
+          "created_at",
+          "updated_at",
+          "skips",
+          "catchup",
+          "check_script",
+          "last_check"
+        ],
+        "title": "RoutineOut",
+        "type": "object"
+      },
+      "RoutineRunOut": {
+        "description": "One run of a routine: how it ended and whether its result was delivered.",
+        "properties": {
+          "delivery": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery"
+          },
+          "delivery_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Error"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "started_at",
+          "ended_at",
+          "outcome",
+          "delivery",
+          "delivery_error"
+        ],
+        "title": "RoutineRunOut",
         "type": "object"
       },
       "RunOut": {
@@ -1006,6 +1743,25 @@
         "title": "Seen",
         "type": "object"
       },
+      "Skip": {
+        "description": "A fire that was skipped, and why.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "reason"
+        ],
+        "title": "Skip",
+        "type": "object"
+      },
       "Stopped": {
         "description": "Whether a turn was running to stop.",
         "properties": {
@@ -1070,6 +1826,17 @@
             "title": "Brief",
             "type": "string"
           },
+          "cause_routine_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause Routine Id"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -1130,28 +1897,6 @@
             "title": "Name",
             "type": "string"
           },
-          "not_before": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Not Before"
-          },
-          "not_before_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Not Before Reason"
-          },
           "parent_id": {
             "anyOf": [
               {
@@ -1162,6 +1907,10 @@
               }
             ],
             "title": "Parent Id"
+          },
+          "quiet": {
+            "title": "Quiet",
+            "type": "boolean"
           },
           "requester": {
             "title": "Requester",
@@ -1185,12 +1934,27 @@
             "title": "Result Refs",
             "type": "array"
           },
+          "routine_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Routine Id"
+          },
           "runs": {
             "items": {
               "$ref": "#/components/schemas/RunOut"
             },
             "title": "Runs",
             "type": "array"
+          },
+          "signal_depth": {
+            "title": "Signal Depth",
+            "type": "integer"
           },
           "status": {
             "title": "Status",
@@ -1221,8 +1985,6 @@
           "status",
           "brief",
           "due",
-          "not_before",
-          "not_before_reason",
           "thread_id",
           "parent_id",
           "result_gist",
@@ -1231,6 +1993,10 @@
           "max_turns",
           "max_seconds",
           "model",
+          "routine_id",
+          "cause_routine_id",
+          "signal_depth",
+          "quiet",
           "created_at",
           "updated_at",
           "blocked_by",
@@ -1269,6 +2035,17 @@
             "title": "Brief",
             "type": "string"
           },
+          "cause_routine_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause Routine Id"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -1329,28 +2106,6 @@
             "title": "Name",
             "type": "string"
           },
-          "not_before": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Not Before"
-          },
-          "not_before_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Not Before Reason"
-          },
           "parent_id": {
             "anyOf": [
               {
@@ -1361,6 +2116,10 @@
               }
             ],
             "title": "Parent Id"
+          },
+          "quiet": {
+            "title": "Quiet",
+            "type": "boolean"
           },
           "requester": {
             "title": "Requester",
@@ -1383,6 +2142,21 @@
             },
             "title": "Result Refs",
             "type": "array"
+          },
+          "routine_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Routine Id"
+          },
+          "signal_depth": {
+            "title": "Signal Depth",
+            "type": "integer"
           },
           "status": {
             "title": "Status",
@@ -1413,8 +2187,6 @@
           "status",
           "brief",
           "due",
-          "not_before",
-          "not_before_reason",
           "thread_id",
           "parent_id",
           "result_gist",
@@ -1423,6 +2195,10 @@
           "max_turns",
           "max_seconds",
           "model",
+          "routine_id",
+          "cause_routine_id",
+          "signal_depth",
+          "quiet",
           "created_at",
           "updated_at",
           "blocked_by"
@@ -1513,6 +2289,45 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WakeOut": {
+        "description": "One wake after sleep: what the routines did about the fires it missed.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "gist": {
+            "title": "Gist",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "ran": {
+            "title": "Ran",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "gist",
+          "ran",
+          "skipped",
+          "failed",
+          "kind"
+        ],
+        "title": "WakeOut",
         "type": "object"
       },
       "WhoAmI": {
@@ -1874,6 +2689,399 @@
           }
         },
         "summary": "Take Notices"
+      }
+    },
+    "/agent/routines": {
+      "get": {
+        "operationId": "list_routines_agent_routines_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RoutineOut"
+                  },
+                  "title": "Response List Routines Agent Routines Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Routines"
+      },
+      "post": {
+        "operationId": "add_agent_routines_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRoutineBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add"
+      }
+    },
+    "/agent/routines/{ref}": {
+      "delete": {
+        "operationId": "remove_agent_routines__ref__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove"
+      },
+      "get": {
+        "operationId": "show_agent_routines__ref__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Show"
+      }
+    },
+    "/agent/routines/{ref}/pause": {
+      "post": {
+        "operationId": "pause_agent_routines__ref__pause_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pause"
+      }
+    },
+    "/agent/routines/{ref}/resume": {
+      "post": {
+        "operationId": "resume_agent_routines__ref__resume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resume"
+      }
+    },
+    "/agent/routines/{ref}/run": {
+      "post": {
+        "operationId": "run_agent_routines__ref__run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run"
       }
     },
     "/agent/tasks": {
@@ -2771,6 +3979,77 @@
         "summary": "Key"
       }
     },
+    "/push/quiet-hours": {
+      "delete": {
+        "operationId": "clear_quiet_hours_push_quiet_hours_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Clear Quiet Hours"
+      },
+      "get": {
+        "operationId": "quiet_hours_push_quiet_hours_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/QuietHours"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Quiet Hours Push Quiet Hours Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Quiet Hours"
+      },
+      "put": {
+        "operationId": "set_quiet_hours_push_quiet_hours_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuietHours"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuietHours"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Quiet Hours"
+      }
+    },
     "/push/subscriptions": {
       "post": {
         "operationId": "subscribe_push_subscriptions_post",
@@ -3016,6 +4295,55 @@
           }
         },
         "summary": "Answer Held"
+      }
+    },
+    "/tasks/{task_id}/done": {
+      "post": {
+        "operationId": "done_tasks__task_id__done_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrincipalDoneBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Done"
       }
     },
     "/threads": {

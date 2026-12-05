@@ -46,8 +46,6 @@ export function task(overrides: Partial<TaskOut> = {}): TaskOut {
     status: "done",
     brief: "",
     due: null,
-    not_before: null,
-    not_before_reason: null,
     thread_id: null,
     parent_id: null,
     result_gist: null,
@@ -56,6 +54,10 @@ export function task(overrides: Partial<TaskOut> = {}): TaskOut {
     max_turns: null,
     max_seconds: null,
     model: null,
+    routine_id: null,
+    cause_routine_id: null,
+    signal_depth: 0,
+    quiet: false,
     created_at: "2026-01-01T09:00:00+00:00",
     updated_at: "2026-01-01T09:30:00+00:00",
     blocked_by: [],
@@ -159,6 +161,7 @@ export function brief(parts: Partial<BriefOut> = {}): BriefOut {
     moving: [],
     done: [],
     handled: 0,
+    wakes: [],
     ...parts,
   };
 }

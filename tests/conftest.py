@@ -20,6 +20,10 @@ from ea.launcher import FakeLauncher
 from ea.ledger import Ledger
 from ea.limits import UsageLimits
 from ea.push import FakePushSender, PushMessage
+from ea.routine_failures import RoutineFailures
+from ea.routine_loop import RoutineLoop
+from ea.routine_output import Delivery
+from ea.routines import Routines
 from ea.sessions import SessionManager
 from ea.setup import create_homes
 from ea.store import Store, migrate
@@ -136,9 +140,14 @@ class RunningDaemon:
         self.app.state.push.drain()
         return [message for _, message in self.sender.sent]
 
-    def workers_idle(self, settle=0.4):
-        """Give the worker manager time to start whatever it is going to start."""
-        time.sleep(settle)
+    def settled(self):
+        """Return once the daemon has taken the steps already asked of it.
+
+        Workers started, routine passes run. `/health` is answered on the daemon's event loop, behind the dispatches that
+        loop was already asked to run, so two round trips mean they have all run.
+        """
+        for _ in range(2):
+            self.client.get("/health")
 
 
 @pytest.fixture
@@ -303,7 +312,10 @@ def make_manager(tmp_path):
 
 @dataclass
 class Bench:
-    """The ledger and its worker manager on a temp store, with a clock the test moves."""
+    """The ledger, its worker manager and the routine loop on a temp store.
+
+    The clock is one the test moves; `loop.fire_due()` fires what it has made due.
+    """
 
     store: Store
     ledger: Ledger
@@ -313,6 +325,8 @@ class Bench:
     tokens: TokenRegistry
     thread_events: list
     limits: UsageLimits
+    routines: Routines
+    loop: RoutineLoop
 
 
 @pytest.fixture
@@ -336,10 +350,40 @@ def make_bench(tmp_path):
             return store.add_item(thread_id, type_, gist, body, author)
 
         limits = UsageLimits(store)
+        routines = Routines(store, tmp_path / "agents")
+        delivery = Delivery(store, routines, ledger, append)
+        failures = RoutineFailures(routines, ledger)
         workers = WorkerManager(
-            ledger, launcher, tokens, tmp_path / "agents", append, limits
+            ledger,
+            launcher,
+            tokens,
+            tmp_path / "agents",
+            append,
+            limits,
+            delivery=delivery,
+            failures=failures,
         )
-        return Bench(store, ledger, workers, launcher, clock, tokens, events, limits)
+        routines = Routines(store, tmp_path / "agents")
+        loop = RoutineLoop(
+            routines,
+            ledger,
+            workers.kick,
+            tokens=tokens,
+            failures=failures,
+            delivery=delivery,
+        )
+        return Bench(
+            store,
+            ledger,
+            workers,
+            launcher,
+            clock,
+            tokens,
+            events,
+            limits,
+            routines,
+            loop,
+        )
 
     yield make
     for store in stores:

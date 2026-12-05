@@ -69,3 +69,7 @@
   color: var(--color-danger-soft);
   font-size: var(--text-sm);
 }
+
+.close {
+  padding: var(--space-2) var(--space-3);
+}

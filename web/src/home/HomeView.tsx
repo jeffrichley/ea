@@ -20,6 +20,7 @@ import { SectionHeader } from "../components/SectionHeader/SectionHeader";
 import { Toast } from "../components/Toast/Toast";
 import { useAgent } from "../items/agents";
 import { CardActions, CardNote, ItemCard } from "../items/ItemCard/ItemCard";
+import { DoneControl } from "../ledger/DoneControl";
 import { clockTime, dayTime } from "../items/time";
 import { ThreadItem } from "../items/ThreadItem/ThreadItem";
 import type { Route } from "../shell/route";
@@ -129,7 +130,15 @@ function Failure({
   );
 }
 
-function Held({ task, go }: { task: TaskOut; go: (route: Route) => void }) {
+function Held({
+  task,
+  go,
+  onClosed,
+}: {
+  task: TaskOut;
+  go: (route: Route) => void;
+  onClosed: () => void;
+}) {
   return (
     <ItemCard
       agentId={task.requester}
@@ -144,6 +153,7 @@ function Held({ task, go }: { task: TaskOut; go: (route: Route) => void }) {
       {task.brief !== "" && <CardNote>{task.brief}</CardNote>}
       {task.due !== null && <CardNote>Due {dayTime(task.due)}</CardNote>}
       <CardActions>
+        <DoneControl task={task} onClosed={onClosed} />
         <Button
           variant="ghost"
           size="sm"
@@ -188,7 +198,6 @@ function Notice({
 function statusLine(task: TaskOut): ReactNode {
   if (task.status === "running") return "Working on it";
   if (task.blocked_by.length > 0) return "Waits for another task";
-  if (task.not_before !== null) return `Starts ${dayTime(task.not_before)}`;
   return "Starting";
 }
 
@@ -311,7 +320,7 @@ export function HomeView({ go }: { go: (route: Route) => void }) {
                 />
               ))}
               {brief.held.map((task) => (
-                <Held key={task.id} task={task} go={go} />
+                <Held key={task.id} task={task} go={go} onClosed={refresh} />
               ))}
               {brief.notices.map((notice) => (
                 <Notice
@@ -357,6 +366,22 @@ export function HomeView({ go }: { go: (route: Route) => void }) {
 
           <section aria-label="Done for you" className={styles.section}>
             <SectionHeader title="Done for you" count={brief.done.length} />
+            {brief.wakes.length > 0 && (
+              <Card>
+                <ul className={styles.done} aria-label="Wake summaries">
+                  {brief.wakes.map((wake) => (
+                    <li key={wake.at}>
+                      <ListRow
+                        title={wake.gist}
+                        trailing={
+                          <time dateTime={wake.at}>{clockTime(wake.at)}</time>
+                        }
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
             {brief.done.length === 0 ? (
               <p className={styles.quiet}>Nothing finished yet.</p>
             ) : (
