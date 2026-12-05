@@ -433,6 +433,35 @@
         "title": "ChoiceBody",
         "type": "object"
       },
+      "CloseBody": {
+        "description": "The record whose item to cancel.",
+        "properties": {
+          "ref": {
+            "minLength": 1,
+            "title": "Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "title": "CloseBody",
+        "type": "object"
+      },
+      "Closed": {
+        "description": "Whether there was a live item to cancel.",
+        "properties": {
+          "closed": {
+            "title": "Closed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "closed"
+        ],
+        "title": "Closed",
+        "type": "object"
+      },
       "DependBody": {
         "description": "The task another task waits for.",
         "properties": {
@@ -708,6 +737,20 @@
           "created_at"
         ],
         "title": "HomeNoticeOut",
+        "type": "object"
+      },
+      "Item": {
+        "description": "The ledger task that is the commitment's item.",
+        "properties": {
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id"
+        ],
+        "title": "Item",
         "type": "object"
       },
       "ItemOut": {
@@ -1370,6 +1413,44 @@
           "public_key"
         ],
         "title": "PushKey",
+        "type": "object"
+      },
+      "PutBody": {
+        "description": "A commitment the principal owes: its record, title, due date and what it replaces.",
+        "properties": {
+          "due": {
+            "minLength": 1,
+            "title": "Due",
+            "type": "string"
+          },
+          "ref": {
+            "minLength": 1,
+            "title": "Ref",
+            "type": "string"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces"
+          },
+          "title": {
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "title",
+          "due"
+        ],
+        "title": "PutBody",
         "type": "object"
       },
       "QuietHours": {
@@ -2820,6 +2901,118 @@
           }
         },
         "summary": "Withdraw"
+      }
+    },
+    "/agent/commitments": {
+      "put": {
+        "operationId": "put_agent_commitments_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put"
+      }
+    },
+    "/agent/commitments/close": {
+      "post": {
+        "operationId": "close_agent_commitments_close_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Closed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Close"
       }
     },
     "/agent/items": {
@@ -4359,6 +4552,55 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/memory/commitments/{agent}/close": {
+      "post": {
+        "operationId": "principal_close_memory_commitments__agent__close_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent",
+            "required": true,
+            "schema": {
+              "title": "Agent",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Closed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Principal Close"
       }
     },
     "/memory/graph": {

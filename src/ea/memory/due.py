@@ -17,9 +17,30 @@ def due_sql(alias: str = "r") -> str:
     return f"substr(json_extract({alias}.fields, '$.due'), 1, 10)"
 
 
-def due_fields(due: str | None) -> str | None:
-    """The `fields` JSON for a record with this due date; None for no fields."""
-    return None if due is None else json.dumps({"due": due})
+PRINCIPAL = "principal"
+
+
+def due_fields(due: str | None, owed_by: str | None = None) -> str | None:
+    """The `fields` JSON for a record with this due date and debtor; None for no fields."""
+    fields = {
+        key: value for key, value in (("due", due), ("owed_by", owed_by)) if value
+    }
+    return json.dumps(fields) if fields else None
+
+
+def principal_item(store: MemoryStore, record_id: int) -> tuple[str, str] | None:
+    """(title, due date) of a commitment the principal owes by a date, else None.
+
+    Such a commitment has an item on the ledger (`ea.commitment_tasks`).
+    """
+    row = store.db.execute(
+        "SELECT title, json_extract(fields, '$.owed_by'), "
+        f"{due_sql('records')} FROM records WHERE id = ? AND kind = 'commitment'",
+        (record_id,),
+    ).fetchone()
+    if row is None or row[1] != PRINCIPAL or row[2] is None:
+        return None
+    return row[0], row[2]
 
 
 @dataclass(frozen=True)

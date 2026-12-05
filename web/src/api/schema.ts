@@ -55,6 +55,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/commitments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put */
+        put: operations["put_agent_commitments_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/commitments/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close */
+        post: operations["close_agent_commitments_close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/items": {
         parameters: {
             query?: never;
@@ -508,6 +542,23 @@ export interface paths {
         get: operations["health_health_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/memory/commitments/{agent}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Principal Close */
+        post: operations["principal_close_memory_commitments__agent__close_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -990,6 +1041,22 @@ export interface components {
             recommended: number;
         };
         /**
+         * CloseBody
+         * @description The record whose item to cancel.
+         */
+        CloseBody: {
+            /** Ref */
+            ref: string;
+        };
+        /**
+         * Closed
+         * @description Whether there was a live item to cancel.
+         */
+        Closed: {
+            /** Closed */
+            closed: boolean;
+        };
+        /**
          * DependBody
          * @description The task another task waits for.
          */
@@ -1122,6 +1189,14 @@ export interface components {
             routine_id?: string | null;
             /** Urgent */
             urgent: boolean;
+        };
+        /**
+         * Item
+         * @description The ledger task that is the commitment's item.
+         */
+        Item: {
+            /** Task Id */
+            task_id: string;
         };
         /**
          * ItemOut
@@ -1357,6 +1432,20 @@ export interface components {
         PushKey: {
             /** Public Key */
             public_key: string;
+        };
+        /**
+         * PutBody
+         * @description A commitment the principal owes: its record, title, due date and what it replaces.
+         */
+        PutBody: {
+            /** Due */
+            due: string;
+            /** Ref */
+            ref: string;
+            /** Replaces */
+            replaces?: string | null;
+            /** Title */
+            title: string;
         };
         /**
          * QuietHours
@@ -1890,6 +1979,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_agent_commitments_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_agent_commitments_close_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Closed"];
                 };
             };
             /** @description Validation Error */
@@ -2839,6 +2998,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    principal_close_memory_commitments__agent__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Closed"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

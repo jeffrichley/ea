@@ -8,7 +8,7 @@ still cannot leave an orphan or a sourceless row.
 import re
 from datetime import date
 
-from ea.memory.due import due_fields
+from ea.memory.due import PRINCIPAL, due_fields
 from ea.memory.errors import NeedsDecision, UnknownThing, Unusable
 from ea.memory.models import (
     GIST_MAX,
@@ -192,6 +192,17 @@ def _due_date(kind: str, due: str | None) -> str | None:
         raise Unusable(f"'{due}' is not a date: use YYYY-MM-DD") from None
 
 
+def _owed_by(kind: str, owed_by: str | None) -> str | None:
+    """`principal` (the only debtor kept) for a commitment; None if not given."""
+    if owed_by is None:
+        return None
+    if kind != "commitment":
+        raise Unusable("--owed-by is for a commitment: drop it, or write a commitment")
+    if owed_by != PRINCIPAL:
+        raise Unusable(f"--owed-by takes `{PRINCIPAL}`: leave it out for anyone else")
+    return owed_by
+
+
 def write_record(  # noqa: PLR0913 -- the verb's own flags
     store: MemoryStore,
     *,
@@ -204,6 +215,7 @@ def write_record(  # noqa: PLR0913 -- the verb's own flags
     supersedes: str | None = None,
     new: bool = False,
     due: str | None = None,
+    owed_by: str | None = None,
 ) -> int:
     """Make a record about existing entities; returns its id.
 
@@ -225,6 +237,7 @@ def write_record(  # noqa: PLR0913 -- the verb's own flags
         )
     _require_kind(store, kind, "record")
     due = _due_date(kind, due)
+    owed_by = _owed_by(kind, owed_by)
     entities = [require_entity(store, ref) for ref in about]
     if supersedes and new:
         raise Unusable("--supersedes and --new contradict: it replaces a record or not")
@@ -256,7 +269,7 @@ def write_record(  # noqa: PLR0913 -- the verb's own flags
                 index_text(f"{title} {body}", store.language),
                 now,
                 now,
-                due_fields(due),
+                due_fields(due, owed_by),
             ),
         )
         record_id = int(cursor.lastrowid or 0)

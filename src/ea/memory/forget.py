@@ -6,12 +6,15 @@ about nothing else; one also about another entity is re-pointed to it and stays.
 `forget` row stays in the change log, saying who forgot which id and when.
 """
 
+from ea.memory.due import principal_item
 from ea.memory.models import Action
 from ea.memory.store import MemoryStore
 from ea.memory.write import REF, require_entity, require_record
 
 
-def _drop_record(store: MemoryStore, record_id: int) -> None:
+def _drop_record(store: MemoryStore, record_id: int, items: list[int] | None) -> None:
+    if items is not None and principal_item(store, record_id):
+        items.append(record_id)
     _drop_edges(store, "record", record_id)
     store.db.execute("DELETE FROM records WHERE id = ?", (record_id,))
 
@@ -32,8 +35,14 @@ def _drop_edges(store: MemoryStore, kind: str, item_id: int) -> None:
     )
 
 
-def forget(store: MemoryStore, ref: str, actor: str) -> str:
-    """Hard-delete the record or entity `ref` names; returns its id."""
+def forget(
+    store: MemoryStore, ref: str, actor: str, items: list[int] | None = None
+) -> str:
+    """Hard-delete the record or entity `ref` names; returns its id.
+
+    `items` collects the ids of deleted commitments the principal owed by a date, whose
+    ledger items the caller cancels.
+    """
     found = REF.match(ref)
     with store.txn():
         if found and found[1] == "r":
@@ -42,7 +51,7 @@ def forget(store: MemoryStore, ref: str, actor: str) -> str:
             store.db.execute(
                 "INSERT OR REPLACE INTO meta(key, value) VALUES ('forgetting', '1')"
             )
-            _drop_record(store, record_id)
+            _drop_record(store, record_id, items)
         else:
             entity = require_entity(store, ref)
             subject, subject_id = "entity", entity.id
@@ -59,7 +68,7 @@ def forget(store: MemoryStore, ref: str, actor: str) -> str:
                     (record_id, entity.id),
                 ).fetchone()
                 if other is None:
-                    _drop_record(store, record_id)
+                    _drop_record(store, record_id, items)
                 else:  # still about something else: it stays, about that
                     store.db.execute(
                         "UPDATE records SET about_entity_id = ? WHERE id = ?",

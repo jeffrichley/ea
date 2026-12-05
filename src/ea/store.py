@@ -100,6 +100,16 @@ task_edges_table = sa.Table(
     sa.Column("blocker_id", sa.ForeignKey("tasks.id"), primary_key=True),
 )
 
+# The ledger item for a commitment in an agent's Store (see ea.commitment_tasks).
+commitment_tasks_table = sa.Table(
+    "commitment_tasks",
+    metadata,
+    sa.Column("task_id", sa.ForeignKey("tasks.id"), primary_key=True),
+    sa.Column("agent", sa.String, nullable=False),
+    sa.Column("record_ref", sa.String, nullable=False),
+    sa.UniqueConstraint("agent", "record_ref"),
+)
+
 runs_table = sa.Table(
     "runs",
     metadata,

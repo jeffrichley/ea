@@ -12,6 +12,7 @@ from typing import Annotated
 import typer
 
 from ea.memory import cli_links
+from ea.memory.cli_commitments import close_item, file_item
 from ea.memory.cli_common import STORE_OPTION, open_store, refusing
 from ea.memory.cli_eval import register as register_eval
 from ea.memory.cli_find import register as register_find
@@ -19,9 +20,10 @@ from ea.memory.cli_forget import register as register_forget
 from ea.memory.cli_hygiene import register as register_hygiene
 from ea.memory.cli_index import register as register_index
 from ea.memory.cli_kinds import kind_app
+from ea.memory.due import principal_item
 from ea.memory.lifecycle import confirm, end_record
 from ea.memory.show import render, show
-from ea.memory.write import add_entity, write_record
+from ea.memory.write import add_entity, record_id, write_record
 
 
 def add(
@@ -71,11 +73,18 @@ def write(  # noqa: PLR0913, PLR0917 -- the verb's own flags
     due: Annotated[
         str | None, typer.Option(help="A commitment's due date, YYYY-MM-DD.")
     ] = None,
+    owed_by: Annotated[
+        str | None,
+        typer.Option(
+            help="`principal`: the principal owes this commitment; with --due it"
+            " goes on their list and ends when they finish it."
+        ),
+    ] = None,
 ) -> None:
     """Write a record about entities that exist; `ea add` makes a missing one first."""
     with refusing():
         store, actor = open_store(write=True)
-        record_id = write_record(
+        new_id = write_record(
             store,
             kind=kind,
             title=title,
@@ -86,8 +95,16 @@ def write(  # noqa: PLR0913, PLR0917 -- the verb's own flags
             supersedes=supersedes,
             new=new,
             due=due,
+            owed_by=owed_by,
         )
-    typer.echo(f"r{record_id} {kind}: {title}")
+        item = principal_item(store, new_id)
+        old_id = record_id(store, supersedes) if supersedes else None
+        replaced = old_id if old_id and principal_item(store, old_id) else None
+    typer.echo(f"r{new_id} {kind}: {title}")
+    if item:
+        file_item(f"r{new_id}", item[0], item[1], f"r{replaced}" if replaced else None)
+    elif replaced:
+        close_item(f"r{replaced}")
 
 
 def confirm_command(
@@ -115,8 +132,11 @@ def end_command(
     """End a record: it leaves current views but stays in history."""
     with refusing():
         store, actor = open_store(write=True)
+        item = principal_item(store, record_id(store, ref))
         end_record(store, ref, reason=reason, on=on, actor=actor)
     typer.echo(f"{ref} ended")
+    if item:
+        close_item(ref)
 
 
 def show_command(

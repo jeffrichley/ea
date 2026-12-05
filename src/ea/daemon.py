@@ -35,6 +35,8 @@ from ea.attachments_api import (
     staging_router,
 )
 from ea.brief_api import brief_router
+from ea.commitment_api import commitment_router
+from ea.commitment_tasks import CommitmentTasks
 from ea.demo import demo_script
 from ea.graph_api import graph_router
 from ea.home import DaemonState, EaHome
@@ -361,7 +363,14 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     recall_log = RecallLog(store, lambda agent: memory.settings(agent).recall.log_days)
     recall_log.prune()
     recaller = Recaller(memory, recall_log)
-    ledger = Ledger(store, _on_task_change(sessions), signals)
+    progress = _on_task_change(sessions)
+
+    def task_changed(task: Task) -> None:
+        progress(task)
+        commitments.settle(task)  # a closed commitment task ends its record
+
+    ledger = Ledger(store, task_changed, signals)
+    commitments = CommitmentTasks(store, ledger, memory)
     routines = Routines(store, agents_root)
     delivery = Delivery(store, routines, ledger, sessions.append)
     failures = RoutineFailures(routines, ledger, push=push)
@@ -436,6 +445,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         staging_router(files),
         task_router(ledger, workers, session_dependency(tokens)),
         principal_router(ledger, workers),
+        commitment_router(commitments, workers, session_dependency(tokens)),
         ask_router(asks, session_dependency(tokens)),
         answer_router(asks),
         brief_router(store, ledger, presence),
