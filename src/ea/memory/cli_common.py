@@ -21,6 +21,7 @@ from ea.agent_cli import call, refuse_exit
 from ea.home import EaHome
 from ea.ledger import ASSISTANT, PRINCIPAL
 from ea.memory.errors import MemoryRefusal, NotAllowed, UnknownThing, Unusable
+from ea.memory.language import adopt_language
 from ea.memory.store import MemoryStore
 
 STORE_OPTION = typer.Option(
@@ -46,6 +47,19 @@ def _store_file(agent: str) -> Path:
     return EaHome.from_env().store_path(agent)
 
 
+def _opened(agent: str, *, read_only: bool) -> MemoryStore:
+    """`agent`'s Store with its settings.
+
+    A writable one is re-stemmed if the language setting changed; a read-only one is
+    read in the language it holds.
+    """
+    store = MemoryStore.open(_store_file(agent), _clock, read_only=read_only)
+    store.settings = EaHome.from_env().memory_settings(agent)
+    if not read_only:
+        adopt_language(store, store.settings.language)
+    return store
+
+
 def open_store(
     *, write: bool, store: str | None = None, principal_only: bool = False
 ) -> tuple[MemoryStore, str]:
@@ -69,7 +83,7 @@ def open_store(
         raise NotAllowed("only the principal can do this: ask with `ea ask approval`")
     actor = acting_agent()
     if store is None or store == actor:
-        return MemoryStore.open(_store_file(actor), _clock), actor
+        return _opened(actor, read_only=False), actor
     if write:
         raise NotAllowed(
             "a verb that writes acts only on your own Store: drop `--store`"
@@ -79,7 +93,7 @@ def open_store(
             "another agent's Store is not yours to read: ask its agent with "
             f"`ea task create --kind question --assignee {store} <question>`"
         )
-    return MemoryStore.open(_store_file(store), _clock, read_only=True), actor
+    return _opened(store, read_only=True), actor
 
 
 def _open_as_principal(
@@ -94,10 +108,9 @@ def _open_as_principal(
         raise NotAllowed(
             "a verb that writes acts only on your own Store: drop `--store`"
         )
-    path = _store_file(store)
-    if not path.exists():
+    if not _store_file(store).exists():
         raise UnknownThing(f"{store} has no Store")
-    return MemoryStore.open(path, _clock, read_only=not write), PRINCIPAL
+    return _opened(store, read_only=not write), PRINCIPAL
 
 
 @contextmanager

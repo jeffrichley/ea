@@ -154,7 +154,16 @@ def add_entity(  # noqa: PLR0913 -- the verb's own flags
         cursor = store.db.execute(
             "INSERT INTO entities(kind, name, gist, source, path, stems, created_at,"
             " last_confirmed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (kind, name, gist, source, path, index_text(f"{name} {gist}"), now, now),
+            (
+                kind,
+                name,
+                gist,
+                source,
+                path,
+                index_text(f"{name} {gist}", store.language),
+                now,
+                now,
+            ),
         )
         entity_id = int(cursor.lastrowid or 0)
         store.db.execute(
@@ -239,7 +248,7 @@ def write_record(  # noqa: PLR0913 -- the verb's own flags
                 body,
                 source,
                 entities[0].id,
-                index_text(f"{title} {body}"),
+                index_text(f"{title} {body}", store.language),
                 now,
                 now,
                 due,

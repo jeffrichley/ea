@@ -7,13 +7,17 @@ dependencies = [
     "alembic>=1.20.1",
     "claude-agent-sdk>=0.2.189",
     "cronsim>=2.9",
+    "dateparser>=1.5.1",
     "fastapi>=0.165.0",
     "httpx>=0.29.0",
     "pywebpush>=2.5.0",
     "rich>=13.0",
+    "snowballstemmer>=3.2.1",
     "sqlalchemy>=2.1.9",
+    "stopwordsiso>=0.7.1",
     "typer>=0.12",
     "uvicorn>=0.55.0",
+    "wordfreq>=3.1.1",
 ]
 
 [project.scripts]
@@ -32,6 +36,7 @@ dev = [
     "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.6",
     "ruff>=0.16.3",
+    "types-dateparser>=1.4.3.20261122",
     "vulture>=2.14",
 ]
 
@@ -108,8 +113,8 @@ warn_unused_ignores = true
 files = ["src/ea"]
 
 [[tool.mypy.overrides]]
-# pywebpush and py_vapid ship no type stubs or py.typed marker.
-module = ["py_vapid", "pywebpush"]
+# These ship no type stubs or py.typed marker.
+module = ["py_vapid", "pywebpush", "snowballstemmer", "stopwordsiso", "wordfreq"]
 ignore_missing_imports = true
 
 [tool.vulture]

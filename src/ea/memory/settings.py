@@ -27,10 +27,32 @@ class IndexSettings:
 
 
 @dataclass(frozen=True)
+class RecallSettings:
+    """How recall matches and how much it may inject.
+
+    `chars`, `cards` and `timeout_ms` are the auto-recall budgets; `typo_threshold` is
+    the least similarity (0 to 1) at which an unknown word counts as a misspelt name;
+    `common_zipf` is the word frequency (Zipf scale, English "will" is about 6.4) from
+    which a one-word name or alias counts as a common word; `common_words` adds words
+    to that set; `log_days` is how long the recall log is kept.
+    """
+
+    chars: int = 1500
+    cards: int = 5
+    timeout_ms: int = 200
+    typo_threshold: float = 0.8
+    common_zipf: float = 5.0
+    common_words: tuple[str, ...] = ()
+    log_days: int = 90
+
+
+@dataclass(frozen=True)
 class MemorySettings:
     """Everything the memory verbs read from settings, with its defaults."""
 
     index: IndexSettings = field(default_factory=IndexSettings)
+    language: str = "en"  # the install's language: stemming and stopwords
+    recall: RecallSettings = field(default_factory=RecallSettings)
 
     @classmethod
     def from_raw(cls, raw: dict[str, Any], agent: str) -> "MemorySettings":
@@ -40,7 +62,11 @@ class MemorySettings:
             {k: v for k, v in memory.items() if k != "agents"},
             memory.get("agents", {}).get(agent, {}),
         )
-        return cls(index=_section(IndexSettings, _flat_index(merged.get("index", {}))))
+        return cls(
+            index=_section(IndexSettings, _flat_index(merged.get("index", {}))),
+            language=str(merged.get("language", cls.language)),
+            recall=_section(RecallSettings, merged.get("recall", {})),
+        )
 
 
 def _flat_index(raw: dict[str, Any]) -> dict[str, Any]:

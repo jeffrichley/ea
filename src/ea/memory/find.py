@@ -1,79 +1,34 @@
 """`ea find` and `ea timeline`, level 3: search a Store, or read it by date.
 
-`ea find` is a plain keyword search over names, gists, titles and bodies, ranked with
-`bm25()`. `match` is the one seam for how a query meets the index: the recall-matching
-ticket (aliases, stems, typos, dates) replaces its body and nothing else here changes.
-Both verbs name `ea show` as the next level.
+`ea find` matches the way people ask (`ea.memory.recall`: names and aliases, stems,
+typos on names, dates, ambiguity). `match` is the one seam for how a query meets the
+index. Both verbs name `ea show` as the next level.
 """
 
-from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
 from ea.memory.errors import Unusable
+from ea.memory.hit import HIT_MAX, Hit
+from ea.memory.recall import Context, recall
 from ea.memory.store import MemoryStore, current_record_sql
-from ea.memory.text import index_text
 from ea.memory.write import resolve_entity
 
-HIT_MAX = 10
-HIT_CHARS = 150
 TIMELINE_DEFAULT = 50
 
 _CURRENT = current_record_sql("r")  # the Store's one definition of current
 
 
-@dataclass(frozen=True)
-class Hit:
-    """One search result: what it is and the words around the match."""
-
-    ref: str
-    type: str
-    kind: str
-    name: str
-    snippet: str
-    score: float
-
-    @property
-    def text(self) -> str:
-        """The hit as one line of at most `HIT_CHARS` characters."""
-        line = f"{self.ref} {self.kind}: {self.name}"
-        if self.snippet:
-            line += f" - {self.snippet}"
-        line = " ".join(line.split())
-        return line if len(line) <= HIT_CHARS else line[: HIT_CHARS - 1] + "…"
-
-
-def _fts_query(query: str) -> str:
-    """The words of `query` as an FTS5 query: each quoted, all required."""
-    words = index_text(query).split()
-    if not words:
-        raise Unusable("missing query: `ea find <words>`")
-    return " ".join(f'"{w}"' for w in words)
-
-
-def match(store: MemoryStore, query: str, *, history: bool) -> list[Hit]:
-    """Every hit for `query`, best first. THE seam #118 replaces (aliases, stems, ...)."""
-    fts = _fts_query(query)
-    now = store.now()
-    entities = store.db.execute(
-        "SELECT 'e' || e.id, e.kind, e.name,"
-        " snippet(entities_fts, 1, '[', ']', '...', 12), bm25(entities_fts)"
-        " FROM entities_fts JOIN entities e ON e.id = entities_fts.rowid"
-        " WHERE entities_fts MATCH ? ORDER BY 5 LIMIT ?",
-        (fts, HIT_MAX),
-    ).fetchall()
-    records = store.db.execute(
-        "SELECT 'r' || r.id, r.kind, r.title,"
-        " snippet(records_fts, 1, '[', ']', '...', 12), bm25(records_fts)"
-        " FROM records_fts JOIN records r ON r.id = records_fts.rowid"
-        f" WHERE records_fts MATCH :fts {'' if history else 'AND ' + _CURRENT}"
-        " ORDER BY 5 LIMIT :limit",
-        {"fts": fts, "now": now, "limit": HIT_MAX},
-    ).fetchall()
-    hits = [Hit(r[0], "entity", r[1], r[2], r[3], r[4]) for r in entities] + [
-        Hit(r[0], "record", r[1], r[2], r[3], r[4]) for r in records
-    ]
-    return sorted(hits, key=lambda h: h.score)
+def match(
+    store: MemoryStore,
+    query: str,
+    *,
+    history: bool,
+    context: Context = Context(),  # noqa: B008 -- frozen, so shared safely
+    limit: int = HIT_MAX,
+) -> list[Hit]:
+    """Every hit for `query`, best first: the recall matcher (`ea.memory.recall`)."""
+    return recall(store, query, history=history, context=context, limit=limit)
 
 
 def find(
