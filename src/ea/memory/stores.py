@@ -9,6 +9,7 @@ from pathlib import Path
 
 from ea.home import EaHome
 from ea.memory.recall import warm
+from ea.memory.settings import MemorySettings
 from ea.memory.store import Clock, MemoryStore
 
 
@@ -30,6 +31,10 @@ class MemoryStores:
             return []
         return sorted(path.stem for path in self.root.glob("*.db"))
 
+    def settings(self, agent: str) -> MemorySettings:
+        """`agent`'s memory settings, from `settings.json` beside the Stores."""
+        return EaHome(self.root.parent).memory_settings(agent)
+
     def open(self, agent: str, *, read_only: bool = True) -> MemoryStore:
         """`agent`'s Store with its settings; read-only by default, as the daemon reads.
 
@@ -38,5 +43,5 @@ class MemoryStores:
         store = MemoryStore.open(
             self.root / f"{agent}.db", self._clock, read_only=read_only
         )
-        store.settings = EaHome(self.root.parent).memory_settings(agent)
+        store.settings = self.settings(agent)
         return store

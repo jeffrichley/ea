@@ -5,10 +5,12 @@ injected. A turn is the stretch between two messages of one session, and every m
 is logged (even one that injected nothing), so the latest entry of a session is always
 the current turn's. An `ea find` that follows signals that the injection missed what
 the agent needed; the eval set (#123) reads those. Entries older than the agent's
-`log_days` are removed whenever it logs a new one.
+`log_days` are removed whenever any agent logs a new one, and when the daemon starts,
+so an idle agent's rows go too.
 """
 
 import re
+from collections.abc import Callable
 from datetime import timedelta
 
 import sqlalchemy as sa
@@ -22,9 +24,33 @@ _RECENT = 50  # how many of a session's latest recalls say what it has touched
 class RecallLog:
     """Reads and writes the recall log of the daemon store."""
 
-    def __init__(self, store: Store) -> None:
-        """Log into `store`, stamping with its clock."""
+    def __init__(
+        self, store: Store, retention: Callable[[str], int] = lambda _agent: 90
+    ) -> None:
+        """Log into `store`, stamping with its clock.
+
+        `retention(agent)` is how many days `agent`'s entries are kept.
+        """
         self._store = store
+        self._retention = retention
+
+    def prune(self) -> None:
+        """Remove every agent's entries older than that agent's retention."""
+        now = self._store.now()
+        with self._store.engine.begin() as conn:
+            self._prune(conn, now, {})
+
+    def _prune(self, conn, now, known: dict[str, int]) -> None:  # noqa: ANN001 -- a SQLAlchemy connection
+        agents = conn.execute(sa.select(recall_log_table.c.agent).distinct()).scalars()
+        for agent in list(agents):
+            days = known.get(agent) or self._retention(agent)
+            cutoff = (now - timedelta(days=days)).isoformat()
+            conn.execute(
+                sa.delete(recall_log_table).where(
+                    recall_log_table.c.agent == agent,
+                    recall_log_table.c.at < cutoff,
+                )
+            )
 
     def record(  # noqa: PLR0913 -- one row's columns
         self,
@@ -36,16 +62,10 @@ class RecallLog:
         elapsed_ms: int,
         keep_days: int,
     ) -> None:
-        """Log one recall, and drop `agent`'s entries older than `keep_days`."""
+        """Log one recall (`agent` keeps `keep_days`), and prune every agent's entries."""
         now = self._store.now()
-        cutoff = (now - timedelta(days=keep_days)).isoformat()
         with self._store.engine.begin() as conn:
-            conn.execute(
-                sa.delete(recall_log_table).where(
-                    recall_log_table.c.agent == agent,
-                    recall_log_table.c.at < cutoff,
-                )
-            )
+            self._prune(conn, now, {agent: keep_days})
             conn.execute(
                 sa.insert(recall_log_table).values(
                     agent=agent,

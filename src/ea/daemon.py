@@ -355,7 +355,9 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         _observing(push, signals),
     )
     memory = MemoryStores(stores_root or EaHome.from_env().stores, now)
-    recaller = Recaller(memory, RecallLog(store))
+    recall_log = RecallLog(store, lambda agent: memory.settings(agent).recall.log_days)
+    recall_log.prune()
+    recaller = Recaller(memory, recall_log)
     ledger = Ledger(store, _on_task_change(sessions), signals)
     routines = Routines(store, agents_root)
     delivery = Delivery(store, routines, ledger, sessions.append)

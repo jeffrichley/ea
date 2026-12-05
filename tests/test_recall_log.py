@@ -106,10 +106,10 @@ def test_removing_an_entry_removes_its_follow_ups(tmp_path):
         )
 
 
-def test_one_agents_recall_does_not_remove_anothers_entries(tmp_path):
+def test_one_agents_recall_removes_an_idle_agents_expired_entries(tmp_path):
     store, clock, _db = make(tmp_path)
     log = RecallLog(store)
-    entry(log, "old")
+    entry(log, "idle agent's old")
     clock.advance(91 * 86400)
 
     log.record(
@@ -121,7 +121,28 @@ def test_one_agents_recall_does_not_remove_anothers_entries(tmp_path):
         keep_days=90,
     )
 
-    assert messages(store) == ["old", "theirs"]
+    assert messages(store) == ["theirs"]
+
+
+def test_pruning_at_start_removes_every_agents_expired_entries_by_its_retention(
+    tmp_path,
+):
+    store, clock, _db = make(tmp_path)
+    log = RecallLog(store, lambda agent: 7 if agent == "assistant" else 90)
+    entry(log, "assistant old")
+    log.record(
+        agent="researcher",
+        session="s2",
+        message="researcher old",
+        injected=[],
+        elapsed_ms=1,
+        keep_days=90,
+    )
+    clock.advance(8 * 86400)
+
+    log.prune()
+
+    assert messages(store) == ["researcher old"]
 
 
 def test_a_follow_up_with_no_recall_in_its_session_is_not_linked(tmp_path):
