@@ -26,11 +26,17 @@ CATALOGUE: dict[str, HookSpec] = {
         command="ea hook notices",
         test="test_notices.py",
     ),
+    "guard": HookSpec(
+        event="PreToolUse",
+        command="ea hook guard",
+        test="test_home_guards.py",
+        matcher="Write|Edit|MultiEdit|NotebookEdit",
+    ),
 }
 
 # What the Assistant's home names, in order. A ticket that ships a hook appends its
 # catalogue key here and nowhere else; `ea setup` merges them into existing homes.
-HOME_HOOKS = ["notices"]
+HOME_HOOKS = ["notices", "guard"]
 
 
 def settings_hooks(names: list[str]) -> dict[str, list[dict[str, object]]]:
