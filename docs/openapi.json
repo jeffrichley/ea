@@ -57,7 +57,8 @@
               {
                 "enum": [
                   "approved",
-                  "declined"
+                  "declined",
+                  "connected"
                 ],
                 "type": "string"
               },

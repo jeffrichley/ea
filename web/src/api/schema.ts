@@ -1144,7 +1144,7 @@ export interface components {
          */
         AnswerBody: {
             /** Decision */
-            decision?: ("approved" | "declined") | null;
+            decision?: ("approved" | "declined" | "connected") | null;
             /** Edited Payload */
             edited_payload?: string | null;
             /** Option Id */

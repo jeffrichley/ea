@@ -76,6 +76,14 @@ def token_secret(account: str, access: Access) -> str:
     return f"google-{account}-{access}"
 
 
+def parse_token_name(name: str) -> tuple[str, Access] | None:
+    """The account and access a token secret's vault name stands for, else None."""
+    match = _TOKEN_NAME.fullmatch(name)
+    if match is None:
+        return None
+    return match["account"], "read" if match["access"] == "read" else "act"
+
+
 def access_token_of(credential: str) -> str:
     """The bearer token inside a token secret's value, for one provider call."""
     token: str = json.loads(credential)["access_token"]
