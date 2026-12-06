@@ -84,8 +84,13 @@ class EaHome:
 
     @property
     def vault(self) -> Path:
-        """The encrypted vault file; its key is in the OS keyring, not here."""
+        """The encrypted vault file; its key is in the OS keyring or `vault_key_file`."""
         return self.root / "vault.enc"
+
+    @property
+    def vault_key_file(self) -> Path:
+        """The vault's key where there is no OS keyring; mode 0600."""
+        return self.root / "vault.key"
 
     @property
     def agents(self) -> Path:

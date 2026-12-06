@@ -191,3 +191,18 @@ export function removePushSubscription(
     endpoint,
   });
 }
+
+export type FeatureOut = components["schemas"]["FeatureOut"];
+
+/** Every feature with where it stands: off, pending (with `missing`) or on. */
+export function listFeatures(signal?: AbortSignal): Promise<FeatureOut[]> {
+  return request<FeatureOut[]>("/features", signal ? { signal } : undefined);
+}
+
+/** Turns a feature on (or, if its connection isn't verified, leaves it pending), or off. */
+export function setFeature(name: string, on: boolean): Promise<FeatureOut> {
+  return post<FeatureOut>(
+    `/features/${encodeURIComponent(name)}/${on ? "on" : "off"}`,
+    {},
+  );
+}

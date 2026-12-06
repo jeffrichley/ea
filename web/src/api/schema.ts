@@ -123,6 +123,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/mail/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read */
+        get: operations["read_agent_mail_read_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/mail/search": {
         parameters: {
             query?: never;
@@ -582,6 +599,159 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/connect/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Connections */
+        get: operations["connections_connect_google_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/connect/google/begin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Begin */
+        post: operations["begin_connect_google_begin_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/connect/google/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check */
+        post: operations["check_connect_google_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/connect/google/client": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Client */
+        put: operations["set_client_connect_google_client_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/connect/google/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish */
+        post: operations["finish_connect_google_finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Features */
+        get: operations["list_features_features_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/features/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Log */
+        get: operations["log_features_log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/features/{name}/off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn Off */
+        post: operations["turn_off_features__name__off_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/features/{name}/on": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn On */
+        post: operations["turn_on_features__name__on_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -715,6 +885,23 @@ export interface paths {
         put?: never;
         /** Set Secret */
         post: operations["set_secret_secrets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/secrets/recover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recover */
+        post: operations["recover_secrets_recover_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -940,6 +1127,18 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AccountOut
+         * @description An account's connection.
+         */
+        AccountOut: {
+            /** Account */
+            account: string;
+            act: components["schemas"]["StandingOut"] | null;
+            /** Email */
+            email: string | null;
+            read: components["schemas"]["StandingOut"] | null;
+        };
+        /**
          * AnswerBody
          * @description The principal's answer: a decision, an option, something else, or a secret.
          */
@@ -1020,6 +1219,36 @@ export interface components {
             size_bytes: number;
         };
         /**
+         * BeginIn
+         * @description One consent to start: for whom, how far, and where Google sends the code.
+         */
+        BeginIn: {
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "read" | "act";
+            /** Account */
+            account: string;
+            /**
+             * Agents
+             * @default []
+             */
+            agents: string[];
+            /** Redirect Uri */
+            redirect_uri: string;
+        };
+        /**
+         * BeginOut
+         * @description Where to send the principal, and the state that comes back with the code.
+         */
+        BeginOut: {
+            /** State */
+            state: string;
+            /** Url */
+            url: string;
+        };
+        /**
          * BlockBody
          * @description Why a task stops, and optionally the task it waits for.
          */
@@ -1078,6 +1307,14 @@ export interface components {
             valid_to?: string | null;
         };
         /**
+         * CheckIn
+         * @description Check one account, or every one when `account` is None.
+         */
+        CheckIn: {
+            /** Account */
+            account?: string | null;
+        };
+        /**
          * CheckRun
          * @description How a routine's check last ended, and how many checks in a row ended in error.
          */
@@ -1112,6 +1349,19 @@ export interface components {
             recommended: number;
         };
         /**
+         * ClientIn
+         * @description The principal's OAuth client.
+         */
+        ClientIn: {
+            /** Client Id */
+            client_id: string;
+            /**
+             * Client Secret
+             * Format: password
+             */
+            client_secret: string;
+        };
+        /**
          * CloseBody
          * @description The record whose item to cancel.
          */
@@ -1126,6 +1376,16 @@ export interface components {
         Closed: {
             /** Closed */
             closed: boolean;
+        };
+        /**
+         * ConnectionsOut
+         * @description Whether the OAuth client is set, and each connected account.
+         */
+        ConnectionsOut: {
+            /** Accounts */
+            accounts: components["schemas"]["AccountOut"][];
+            /** Client */
+            client: boolean;
         };
         /**
          * DependBody
@@ -1184,6 +1444,44 @@ export interface components {
             task: components["schemas"]["TaskOut"];
             /** What */
             what: string;
+        };
+        /**
+         * FeatureOut
+         * @description A feature's standing; `missing` is the next step while pending.
+         */
+        FeatureOut: {
+            /** Missing */
+            missing?: string | null;
+            /** Name */
+            name: string;
+            /** State */
+            state: string;
+        };
+        /**
+         * FinishIn
+         * @description The consent's code, with the state `begin` gave.
+         */
+        FinishIn: {
+            /** Code */
+            code: string;
+            /** State */
+            state: string;
+        };
+        /**
+         * FlipOut
+         * @description One logged flip.
+         */
+        FlipOut: {
+            /** At */
+            at: string;
+            /** By */
+            by: string;
+            /** Feature */
+            feature: string;
+            /** Missing */
+            missing: string | null;
+            /** State */
+            state: string;
         };
         /**
          * FollowUpIn
@@ -1306,6 +1604,25 @@ export interface components {
             p256dh: string;
         };
         /**
+         * MailAttachmentOut
+         * @description A file that came with a message: untrusted, from `source`.
+         */
+        MailAttachmentOut: {
+            /** Name */
+            name: string;
+            /** Path */
+            path?: string | null;
+            /** Size */
+            size: number;
+            /** Source */
+            source: string;
+            /**
+             * Untrusted
+             * @default true
+             */
+            untrusted: boolean;
+        };
+        /**
          * MailMetaOut
          * @description A message's metadata.
          */
@@ -1320,6 +1637,19 @@ export interface components {
             size: number;
             /** Subject */
             subject: string;
+        };
+        /**
+         * MailReadOut
+         * @description A message read: metadata always, the wrapped body only when asked for.
+         */
+        MailReadOut: {
+            /** Attachments */
+            attachments: components["schemas"]["MailAttachmentOut"][];
+            /** Body */
+            body?: string | null;
+            meta: components["schemas"]["MailMetaOut"];
+            /** Next Offset */
+            next_offset?: number | null;
         };
         /**
          * NewAgentItem
@@ -1573,6 +1903,17 @@ export interface components {
             refs: string[];
         };
         /**
+         * Recover
+         * @description The recovery key to open a copied vault with.
+         */
+        Recover: {
+            /**
+             * Recovery Key
+             * Format: password
+             */
+            recovery_key: string;
+        };
+        /**
          * RoutineDetail
          * @description A routine with its runs, oldest first.
          */
@@ -1774,6 +2115,14 @@ export interface components {
             id: string;
         };
         /**
+         * SetResult
+         * @description What setting a secret returns: a recovery key, only when it made the vault.
+         */
+        SetResult: {
+            /** Recovery Key */
+            recovery_key: string | null;
+        };
+        /**
          * SetSecret
          * @description A secret to store, and the agents it is granted to (none by default).
          */
@@ -1797,6 +2146,20 @@ export interface components {
             at: string;
             /** Reason */
             reason: string;
+        };
+        /**
+         * StandingOut
+         * @description A token's standing; never its value.
+         */
+        StandingOut: {
+            /** Access */
+            access: string;
+            /** At */
+            at: string;
+            /** Detail */
+            detail: string | null;
+            /** State */
+            state: string;
         };
         /**
          * Stopped
@@ -2250,6 +2613,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_agent_mail_read_get: {
+        parameters: {
+            query: {
+                account: string;
+                message_id: string;
+                body?: boolean;
+                offset?: number;
+                save_attachments?: boolean;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailReadOut"];
                 };
             };
             /** @description Validation Error */
@@ -3214,6 +3614,281 @@ export interface operations {
             };
         };
     };
+    connections_connect_google_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    begin_connect_google_begin_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BeginIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BeginOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_connect_google_check_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_client_connect_google_client_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_connect_google_finish_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinishIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_features_features_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeatureOut"][];
+                };
+            };
+        };
+    };
+    log_features_log_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlipOut"][];
+                };
+            };
+        };
+    };
+    turn_off_features__name__off_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeatureOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    turn_on_features__name__on_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeatureOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     health_health_get: {
         parameters: {
             query?: never;
@@ -3489,6 +4164,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SetSecret"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recover_secrets_recover_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Recover"];
             };
         };
         responses: {

@@ -16,6 +16,7 @@ Every refusal is raised through `refuse`, one line naming the next command.
 """
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -171,6 +172,8 @@ class Routines:
         self._store = store
         self.agents_root = agents_root
         self._engine = store.engine
+        # Set by `ea.features`: why a new routine must start held (a feature it needs is off).
+        self.hold_reason: Callable[[Routine], str | None] = lambda _routine: None
 
     @property
     def store(self) -> Store:
@@ -239,7 +242,9 @@ class Routines:
                     updated_at=stamp,
                 )
             )
-        return self.require(routine_id)
+        created = self.require(routine_id)
+        reason = self.hold_reason(created)
+        return self.hold(created, reason) if reason else created
 
     @staticmethod
     def _check_signal_trigger(trigger: Trigger) -> None:
@@ -547,6 +552,25 @@ class Routines:
             refusal=f"{routine.name} is {routine.state}: only an active routine pauses",
         )
         return self.require(routine.id)
+
+    def hold(self, routine: Routine, reason: str) -> Routine:
+        """Hold an active routine for `reason` (the daemon's, like a missing feature)."""
+        self._set_state(
+            routine,
+            frm=ACTIVE,
+            values={"state": PAUSED, "pause_reason": reason},
+            refusal=f"{routine.name} is {routine.state}: only an active routine pauses",
+        )
+        return self.require(routine.id)
+
+    def rehold(self, routine: Routine, reason: str) -> None:
+        """Change the reason a paused routine is held for; it stays paused."""
+        self._set_state(
+            routine,
+            frm=PAUSED,
+            values={"pause_reason": reason},
+            refusal=f"{routine.name} is {routine.state}: only a paused routine changes reason",
+        )
 
     def resume(self, routine: Routine) -> Routine:
         """Let a paused routine fire again.

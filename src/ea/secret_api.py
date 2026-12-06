@@ -32,6 +32,18 @@ class SetSecret(BaseModel):
     agents: list[str]
 
 
+class SetResult(BaseModel):
+    """What setting a secret returns: a recovery key, only when it made the vault."""
+
+    recovery_key: str | None
+
+
+class Recover(BaseModel):
+    """The recovery key to open a copied vault with."""
+
+    recovery_key: SecretStr
+
+
 class SecretOut(BaseModel):
     """A secret's name and the agents it is granted to; never its value."""
 
@@ -39,7 +51,7 @@ class SecretOut(BaseModel):
     agents: list[str]
 
 
-def secret_router(
+def secret_router(  # noqa: C901 -- wiring: one route per endpoint
     credentials: Credentials,
     tokens: TokenRegistry,
     session_dependency: Callable[..., AgentSession],
@@ -65,26 +77,36 @@ def secret_router(
     def list_secrets() -> list[SecretOut]:
         return listed()
 
-    @router.post("/secrets", status_code=204)
-    def set_secret(
-        body: SetSecret, authorization: Annotated[str | None, Header()] = None
-    ) -> None:
+    def principal_only(authorization: str | None, ask: str) -> None:
         token = (authorization or "").removeprefix("Bearer ").strip()
         if token and tokens.lookup(token) is not None:
-            raise refuse(
-                403,
-                "only the principal adds secrets: ask them to run "
-                "`ea secret set <name> --for <agent>`",
-            )
+            raise refuse(403, f"only the principal does this: ask them to run `{ask}`")
+
+    @router.post("/secrets", response_model=SetResult)
+    def set_secret(
+        body: SetSecret, authorization: Annotated[str | None, Header()] = None
+    ) -> SetResult:
+        principal_only(authorization, "ea secret set <name> --for <agent>")
         unknown = [a for a in body.agents if not (agents_root / a).is_dir()]
         if unknown:
             raise refuse(422, f"no agent {unknown[0]}: `--for` names an agent's home")
         try:
-            credentials.set_secret(
+            recovery_key = credentials.set_secret(
                 body.name, body.value.get_secret_value(), body.agents
             )
         except VaultError as error:
             raise refuse(503, str(error)) from error
+        return SetResult(recovery_key=recovery_key)
+
+    @router.post("/secrets/recover", status_code=204)
+    def recover(
+        body: Recover, authorization: Annotated[str | None, Header()] = None
+    ) -> None:
+        principal_only(authorization, "ea secret recover")
+        try:
+            credentials.recover(body.recovery_key.get_secret_value())
+        except VaultError as error:
+            raise refuse(403, str(error)) from error
 
     @router.get("/agent/secrets", response_model=list[SecretOut])
     def agent_secrets(

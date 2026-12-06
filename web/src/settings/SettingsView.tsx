@@ -3,6 +3,7 @@ import { Card } from "../components/Card/Card";
 import { SectionHeader } from "../components/SectionHeader/SectionHeader";
 import { Switch } from "../components/Switch/Switch";
 import { Toast } from "../components/Toast/Toast";
+import { FeaturesSection } from "./features/FeaturesSection";
 import { disablePush, enablePush, pushState, type PushState } from "./push";
 import styles from "./SettingsView.module.css";
 
@@ -55,6 +56,7 @@ export function SettingsView() {
         />
         {notes[state] ? <p className={styles.note}>{notes[state]}</p> : null}
       </Card>
+      <FeaturesSection />
       {failed ? <Toast>Couldn't change push. Try again.</Toast> : null}
     </div>
   );

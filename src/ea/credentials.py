@@ -57,9 +57,12 @@ class Credentials:
         self._vault = vault
         self._store = store
 
-    def set_secret(self, name: str, value: str, agents: list[str]) -> None:
-        """Store `name`, and grant it to `agents` (grants already made stay)."""
-        self._vault.set(name, value)
+    def set_secret(self, name: str, value: str, agents: list[str]) -> str | None:
+        """Store `name`, and grant it to `agents` (grants already made stay).
+
+        Returns the vault's recovery key when this made the vault, to show once.
+        """
+        recovery_key = self._vault.set(name, value)
         with self._store.engine.begin() as conn:
             for agent in agents:
                 conn.execute(
@@ -67,6 +70,11 @@ class Credentials:
                     .prefix_with("OR IGNORE")
                     .values(secret=name, agent=agent)
                 )
+        return recovery_key
+
+    def recover(self, recovery_key: str) -> None:
+        """Open a copied vault with its recovery key; VaultError if it is wrong."""
+        self._vault.recover(recovery_key)
 
     def names(self) -> list[str]:
         """The names of every stored secret."""
@@ -115,6 +123,16 @@ class Credentials:
             raise
         self._log(agent, secret, verb, tag, "ok")
         return result
+
+    def with_value[T](self, secret: str, call: Callable[[str], T]) -> T:
+        """Run `call(value)` for the daemon's own upkeep (refreshing a token): no grant, no log.
+
+        Never for an agent's verb: that is `use`. The value goes only to `call`.
+        """
+        value = self._vault.value(secret)
+        if value is None:
+            raise SecretRefusedError("missing", f"no secret {secret}")
+        return call(value)
 
     def uses(self) -> list[dict[str, str]]:
         """The usage log, oldest first."""
