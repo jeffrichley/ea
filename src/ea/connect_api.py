@@ -11,7 +11,7 @@ from fastapi import APIRouter, Header
 from pydantic import BaseModel, SecretStr
 
 from ea.api_common import refuse
-from ea.google import AccountStatus, Google, GoogleError, TokenStanding
+from ea.google import CLIENT_STEPS, AccountStatus, Google, GoogleError, TokenStanding
 from ea.secret_api import SetResult
 from ea.tokens import TokenRegistry
 from ea.vault import VaultError
@@ -71,10 +71,18 @@ class AccountOut(BaseModel):
     act: StandingOut | None
 
 
+class ClientStepOut(BaseModel):
+    """One step of making the OAuth client: a title and the lines to follow."""
+
+    title: str
+    lines: list[str]
+
+
 class ConnectionsOut(BaseModel):
-    """Whether the OAuth client is set, and each connected account."""
+    """Whether the OAuth client is set, how to make one, and each connected account."""
 
     client: bool
+    client_steps: list[ClientStepOut]
     accounts: list[AccountOut]
 
 
@@ -114,6 +122,9 @@ def connect_router(  # noqa: C901 -- one route per endpoint
         try:
             return ConnectionsOut(
                 client=google.has_client(),
+                client_steps=[
+                    ClientStepOut(title=t, lines=lines) for t, lines in CLIENT_STEPS
+                ],
                 accounts=[_account(a) for a in google.status()],
             )
         except VaultError as error:

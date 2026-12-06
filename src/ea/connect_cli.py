@@ -19,6 +19,7 @@ import typer
 
 from ea import exitcodes, github
 from ea.agent_cli import call, refuse_exit
+from ea.google import CLIENT_STEPS
 from ea.secret_cli import show_recovery_key
 
 connect_app = typer.Typer(
@@ -28,48 +29,6 @@ connect_app = typer.Typer(
 
 JSON = typer.Option(False, "--json", help="Print JSON.")
 CONSENT_WAIT_SECONDS = 300
-
-CLIENT_STEPS = [
-    (
-        "Make a Google Cloud project",
-        [
-            "Open https://console.cloud.google.com/projectcreate",
-            "Sign in with the Google account you will use for ea.",
-            "Project name: ea. Leave Organization as it is. Click Create.",
-            "Wait for the bell icon (top right) to say the project is created, then "
-            "pick it in the project picker at the top left.",
-        ],
-    ),
-    (
-        "Turn on the three Google services",
-        [
-            "Open each address and click the blue Enable button:",
-            "  Gmail:    https://console.cloud.google.com/apis/library/gmail.googleapis.com",
-            "  Calendar: https://console.cloud.google.com/apis/library/calendar-json.googleapis.com",
-            "  Drive:    https://console.cloud.google.com/apis/library/drive.googleapis.com",
-        ],
-    ),
-    (
-        "Set up the consent screen as Personal",
-        [
-            "Open https://console.cloud.google.com/auth/overview and click Get started.",
-            "App name: ea. User support email: your own address. Click Next.",
-            "Audience: choose Personal (only your own account; no review by Google,",
-            "  and the login does not expire after 7 days). Click Next.",
-            "Contact email: your own address. Tick the agreement box, then Continue, "
-            "then Create.",
-        ],
-    ),
-    (
-        "Make the OAuth client",
-        [
-            "Open https://console.cloud.google.com/auth/clients and click Create client.",
-            "Application type: Desktop app. Name: ea. Click Create.",
-            "A box shows a Client ID and a Client secret. Keep that box open: you will "
-            "paste both next.",
-        ],
-    ),
-]
 
 
 def _principal_only(verb: str) -> None:

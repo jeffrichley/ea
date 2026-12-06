@@ -18,7 +18,9 @@ import { useAgent } from "../items/agents";
 import { Markdown } from "../items/Markdown/Markdown";
 import { ThreadItem } from "../items/ThreadItem/ThreadItem";
 import { onDesktop } from "../shell/screen";
+import { useSecretChoices } from "../items/SecretRequest/useSecretChoices";
 import { useAttachments } from "./useAttachments";
+import { requestFor, useGoogleConnect } from "../connect/ConnectSheet";
 import { useThread } from "./useThread";
 import styles from "./ThreadPane.module.css";
 
@@ -48,6 +50,9 @@ export function ThreadPane({
   const end = useRef<HTMLDivElement>(null);
 
   const waiting = running && writing === "";
+  const choices = useSecretChoices(
+    items.some((i) => i.type === "secret_request" && i.body.state === "open"),
+  );
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
@@ -79,6 +84,8 @@ export function ThreadPane({
     );
   };
 
+  const { connect, sheet } = useGoogleConnect();
+
   const stop = () => {
     void stopThread(threadId).then(onActivity, () => {
       setFailed(true);
@@ -108,8 +115,19 @@ export function ThreadPane({
               answer(itemId, toApprovalAnswer(decision));
             }}
             onChoiceAnswer={answer}
-            onSecretSupply={(itemId, value) => {
-              answer(itemId, { value });
+            secretChoices={choices}
+            onSecretSupply={(itemId, value, alsoGrant) => {
+              answer(itemId, { value, also_grant: alsoGrant });
+            }}
+            onSecretLink={(itemId, secret, alsoGrant) => {
+              answer(itemId, { link: secret, also_grant: alsoGrant });
+            }}
+            onSecretConnect={(secret) => {
+              const request = requestFor(secret, {
+                thread_id: threadId,
+                item_id: secret.id,
+              });
+              if (request !== null) connect(request);
             }}
             onSecretDecline={(itemId) => {
               answer(itemId, { decision: "declined" });
@@ -127,6 +145,7 @@ export function ThreadPane({
       <p className={a11y.hidden} role="status">
         {running ? `${holder.name} is writing` : ""}
       </p>
+      {sheet}
       {refused && <Toast>That answer didn’t go through. Try again.</Toast>}
       {failed && <Toast>Your message didn’t send. Try again.</Toast>}
       <div className={styles.composer}>

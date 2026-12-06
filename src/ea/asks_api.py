@@ -7,6 +7,7 @@ filed with no thread, `POST /tasks/{task_id}/answer`.
 """
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header
@@ -60,14 +61,19 @@ class SecretBody(BaseModel):
     act: bool = False
 
 
+AgentName = Annotated[str, Field(min_length=1, max_length=64)]
+
+
 class AnswerBody(BaseModel):
     """The principal's answer: a decision, an option, something else, or a secret."""
 
-    decision: Literal["approved", "declined"] | None = None
+    decision: Literal["approved", "declined", "connected"] | None = None
     edited_payload: str | None = None
     option_id: str | None = None
     something_else: Text | None = None
     value: SecretStr | None = Field(default=None, min_length=1)
+    link: SecretName | None = None  # an existing vault secret to give the asker
+    also_grant: list[AgentName] = Field(default_factory=list, max_length=50)
     via: str = "pwa"
 
 
@@ -149,33 +155,49 @@ def ask_router(
 
 
 def _checked(
-    body: "AnswerBody", tokens: TokenRegistry, authorization: str | None
+    body: "AnswerBody",
+    tokens: TokenRegistry,
+    agents_root: Path,
+    authorization: str | None,
 ) -> Answer:
     token = (authorization or "").removeprefix("Bearer ").strip()
-    if body.value is not None and token and tokens.lookup(token) is not None:
+    gives = body.value is not None or body.link is not None or body.also_grant
+    if gives and token and tokens.lookup(token) is not None:
         raise refuse(
-            403, "only the principal supplies a secret: ask them to answer the card"
+            403, "only the principal gives a secret: ask them to answer the card"
+        )
+    if body.decision == "connected" and token and tokens.lookup(token) is not None:
+        raise refuse(
+            403, "only the principal connects Google: ask them to answer the card"
         )
     if (
         body.decision is None
         and body.option_id is None
         and body.something_else is None
         and body.value is None
+        and body.link is None
     ):
         raise refuse(
-            422, "an answer is a decision, an option_id, something_else or a value"
+            422,
+            "an answer is a decision, an option_id, something_else, a value or a link",
         )
+    unknown = [a for a in body.also_grant if not (agents_root / a).is_dir()]
+    if unknown:
+        raise refuse(422, f"no agent {unknown[0]}: grant it to an agent's name")
     value = body.value.get_secret_value().strip() if body.value else None
     if body.value is not None and not value:
         raise refuse(422, "a secret's value can't be blank")
     return Answer(
-        **body.model_dump(exclude={"value"}),
+        **body.model_dump(exclude={"value", "also_grant"}),
         value=value,
+        also_grant=tuple(dict.fromkeys(body.also_grant)),
     )
 
 
-def answer_router(asks: AskService, tokens: TokenRegistry) -> APIRouter:
-    """The principal's routes to answer an approval request or choice."""
+def answer_router(
+    asks: AskService, tokens: TokenRegistry, agents_root: Path
+) -> APIRouter:
+    """The principal's routes to answer an approval request, choice or secret request."""
     router = APIRouter()
 
     @router.post("/threads/{thread_id}/items/{item_id}/answer", response_model=ItemOut)
@@ -185,7 +207,9 @@ def answer_router(asks: AskService, tokens: TokenRegistry) -> APIRouter:
         body: AnswerBody,
         authorization: Annotated[str | None, Header()] = None,
     ) -> ItemOut:
-        saved = asks.answer(thread_id, item_id, _checked(body, tokens, authorization))
+        saved = asks.answer(
+            thread_id, item_id, _checked(body, tokens, agents_root, authorization)
+        )
         return ItemOut(**item_data(saved))
 
     @router.post("/tasks/{task_id}/answer", response_model=ItemOut)
@@ -195,7 +219,9 @@ def answer_router(asks: AskService, tokens: TokenRegistry) -> APIRouter:
         authorization: Annotated[str | None, Header()] = None,
     ) -> ItemOut:
         """Answer an ask that was filed with no thread, by its task."""
-        saved = asks.answer_held(task_id, _checked(body, tokens, authorization))
+        saved = asks.answer_held(
+            task_id, _checked(body, tokens, agents_root, authorization)
+        )
         return ItemOut(**item_data(saved))
 
     return router

@@ -64,6 +64,50 @@ REFRESH_WITHIN = timedelta(minutes=10)  # an access token lasts an hour
 PENDING_FOR = timedelta(minutes=15)  # how long a consent may take
 FEATURES = ("mail", "calendar", "drive")  # the features Google connects
 
+
+# The walk-through for making the OAuth client, one step each (the CLI and the PWA show it).
+CLIENT_STEPS = [
+    (
+        "Make a Google Cloud project",
+        [
+            "Open https://console.cloud.google.com/projectcreate",
+            "Sign in with the Google account you will use for ea.",
+            "Project name: ea. Leave Organization as it is. Click Create.",
+            "Wait for the bell icon (top right) to say the project is created, then "
+            "pick it in the project picker at the top left.",
+        ],
+    ),
+    (
+        "Turn on the three Google services",
+        [
+            "Open each address and click the blue Enable button:",
+            "  Gmail:    https://console.cloud.google.com/apis/library/gmail.googleapis.com",
+            "  Calendar: https://console.cloud.google.com/apis/library/calendar-json.googleapis.com",
+            "  Drive:    https://console.cloud.google.com/apis/library/drive.googleapis.com",
+        ],
+    ),
+    (
+        "Set up the consent screen as Personal",
+        [
+            "Open https://console.cloud.google.com/auth/overview and click Get started.",
+            "App name: ea. User support email: your own address. Click Next.",
+            "Audience: choose Personal (only your own account; no review by Google,",
+            "  and the login does not expire after 7 days). Click Next.",
+            "Contact email: your own address. Tick the agreement box, then Continue, "
+            "then Create.",
+        ],
+    ),
+    (
+        "Make the OAuth client",
+        [
+            "Open https://console.cloud.google.com/auth/clients and click Create client.",
+            "Application type: Desktop app. Name: ea. Click Create.",
+            "A box shows a Client ID and a Client secret. Keep that box open: you will "
+            "paste both next.",
+        ],
+    ),
+]
+
 State = Literal["ok", "reconnect", "unreachable"]
 
 
@@ -74,6 +118,14 @@ class GoogleError(Exception):
 def token_secret(account: str, access: Access) -> str:
     """The vault name of an account's read or act token."""
     return f"google-{account}-{access}"
+
+
+def parse_token_name(name: str) -> tuple[str, Access] | None:
+    """The account and access a token secret's vault name stands for, else None."""
+    match = _TOKEN_NAME.fullmatch(name)
+    if match is None:
+        return None
+    return match["account"], "read" if match["access"] == "read" else "act"
 
 
 def access_token_of(credential: str) -> str:
