@@ -6,6 +6,7 @@ import re
 import pytest
 
 from ea import signals
+from ea.mail import FakeMailProvider
 from ea.routine_jobs import RunJob
 from ea.routine_triggers import OnSignal
 from ea.routines import NewRoutine
@@ -24,7 +25,7 @@ def mail_signal(monkeypatch):
 @pytest.fixture
 def box(make_daemon, agent_cli, tmp_path):
     (tmp_path / "agents" / "assistant").mkdir(parents=True)
-    daemon = make_daemon(keys=FakeKeyStore())
+    daemon = make_daemon(keys=FakeKeyStore(), mail=FakeMailProvider())
 
     class Box:
         def __init__(self):

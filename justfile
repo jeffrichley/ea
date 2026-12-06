@@ -91,10 +91,18 @@ install-hooks:
 frontier *args:
     @sh tools/frontier.sh {{args}}
 
-# Record launcher sessions against real Claude (cheap model) into tests/cassettes for
-# review: `just record reply tool_use error`. Spends the subscription; never run in CI.
+# Refresh recordings by hand; never run in CI. `just record agentmail [scenario...]`
+# re-records the AgentMail API into tests/recordings/agentmail (needs AGENTMAIL_API_KEY,
+# see tools/record_http.py). Anything else is a launcher scenario recorded against real
+# Claude (cheap model) into tests/cassettes: `just record reply tool_use error`, which
+# spends the subscription. Read what changed before committing it.
 record +names:
-    uv run python tools/record_launcher.py {{names}}
+    #!/usr/bin/env sh
+    set -eu
+    case "{{names}}" in
+        agentmail*) exec uv run python tools/record_http.py {{names}} ;;
+        *) exec uv run python tools/record_launcher.py {{names}} ;;
+    esac
 
 # Recall@5 per query type against labelled queries (docs/recall-eval.md). Not the gate.
 # No arguments: the synthetic store and its label set. Or `just recall-eval STORE LABELS`
