@@ -181,6 +181,35 @@
         "title": "AssignBody",
         "type": "object"
       },
+      "AttachmentOut": {
+        "description": "An uploaded attachment, to be named in a message.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "media_type": {
+            "title": "Media Type",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "media_type",
+          "size_bytes"
+        ],
+        "title": "AttachmentOut",
+        "type": "object"
+      },
       "BlockBody": {
         "description": "Why a task stops, and optionally the task it waits for.",
         "properties": {
@@ -798,6 +827,46 @@
         "title": "Keys",
         "type": "object"
       },
+      "MailAttachmentOut": {
+        "description": "A file that came with a message: untrusted, from `source`.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "untrusted": {
+            "default": true,
+            "title": "Untrusted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "size",
+          "source"
+        ],
+        "title": "MailAttachmentOut",
+        "type": "object"
+      },
       "MailMetaOut": {
         "description": "A message's metadata.",
         "properties": {
@@ -837,7 +906,7 @@
         "properties": {
           "attachments": {
             "items": {
-              "$ref": "#/components/schemas/ea__mail_api__AttachmentOut"
+              "$ref": "#/components/schemas/MailAttachmentOut"
             },
             "title": "Attachments",
             "type": "array"
@@ -2809,35 +2878,6 @@
         "title": "NewThread",
         "type": "object"
       },
-      "ea__attachments_api__AttachmentOut": {
-        "description": "An uploaded attachment, to be named in a message.",
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "media_type": {
-            "title": "Media Type",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "size_bytes": {
-            "title": "Size Bytes",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "media_type",
-          "size_bytes"
-        ],
-        "title": "AttachmentOut",
-        "type": "object"
-      },
       "ea__daemon__NewThread": {
         "description": "The first message of a new thread: words, files staged for it (by id), or both.",
         "properties": {
@@ -2856,46 +2896,6 @@
           }
         },
         "title": "NewThread",
-        "type": "object"
-      },
-      "ea__mail_api__AttachmentOut": {
-        "description": "A file that came with a message: untrusted, from `source`.",
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Path"
-          },
-          "size": {
-            "title": "Size",
-            "type": "integer"
-          },
-          "source": {
-            "title": "Source",
-            "type": "string"
-          },
-          "untrusted": {
-            "default": true,
-            "title": "Untrusted",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "name",
-          "size",
-          "source"
-        ],
-        "title": "AttachmentOut",
         "type": "object"
       }
     }
@@ -4800,7 +4800,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ea__attachments_api__AttachmentOut"
+                  "$ref": "#/components/schemas/AttachmentOut"
                 }
               }
             },
@@ -5594,7 +5594,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ea__attachments_api__AttachmentOut"
+                  "$ref": "#/components/schemas/AttachmentOut"
                 }
               }
             },

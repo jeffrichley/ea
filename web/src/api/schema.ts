@@ -1004,6 +1004,20 @@ export interface components {
             due?: string | null;
         };
         /**
+         * AttachmentOut
+         * @description An uploaded attachment, to be named in a message.
+         */
+        AttachmentOut: {
+            /** Id */
+            id: string;
+            /** Media Type */
+            media_type: string;
+            /** Name */
+            name: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /**
          * BlockBody
          * @description Why a task stops, and optionally the task it waits for.
          */
@@ -1290,6 +1304,25 @@ export interface components {
             p256dh: string;
         };
         /**
+         * MailAttachmentOut
+         * @description A file that came with a message: untrusted, from `source`.
+         */
+        MailAttachmentOut: {
+            /** Name */
+            name: string;
+            /** Path */
+            path?: string | null;
+            /** Size */
+            size: number;
+            /** Source */
+            source: string;
+            /**
+             * Untrusted
+             * @default true
+             */
+            untrusted: boolean;
+        };
+        /**
          * MailMetaOut
          * @description A message's metadata.
          */
@@ -1311,7 +1344,7 @@ export interface components {
          */
         MailReadOut: {
             /** Attachments */
-            attachments: components["schemas"]["ea__mail_api__AttachmentOut"][];
+            attachments: components["schemas"]["MailAttachmentOut"][];
             /** Body */
             body?: string | null;
             meta: components["schemas"]["MailMetaOut"];
@@ -1974,20 +2007,6 @@ export interface components {
             title?: string | null;
         };
         /**
-         * AttachmentOut
-         * @description An uploaded attachment, to be named in a message.
-         */
-        ea__attachments_api__AttachmentOut: {
-            /** Id */
-            id: string;
-            /** Media Type */
-            media_type: string;
-            /** Name */
-            name: string;
-            /** Size Bytes */
-            size_bytes: number;
-        };
-        /**
          * NewThread
          * @description The first message of a new thread: words, files staged for it (by id), or both.
          */
@@ -2002,25 +2021,6 @@ export interface components {
              * @default
              */
             text: string;
-        };
-        /**
-         * AttachmentOut
-         * @description A file that came with a message: untrusted, from `source`.
-         */
-        ea__mail_api__AttachmentOut: {
-            /** Name */
-            name: string;
-            /** Path */
-            path?: string | null;
-            /** Size */
-            size: number;
-            /** Source */
-            source: string;
-            /**
-             * Untrusted
-             * @default true
-             */
-            untrusted: boolean;
         };
     };
     responses: never;
@@ -3113,7 +3113,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ea__attachments_api__AttachmentOut"];
+                    "application/json": components["schemas"]["AttachmentOut"];
                 };
             };
             /** @description Validation Error */
@@ -3733,7 +3733,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ea__attachments_api__AttachmentOut"];
+                    "application/json": components["schemas"]["AttachmentOut"];
                 };
             };
             /** @description Validation Error */

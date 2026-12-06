@@ -33,7 +33,7 @@ class MailMetaOut(BaseModel):
     size: int
 
 
-class AttachmentOut(BaseModel):
+class MailAttachmentOut(BaseModel):
     """A file that came with a message: untrusted, from `source`."""
 
     name: str
@@ -47,7 +47,7 @@ class MailReadOut(BaseModel):
     """A message read: metadata always, the wrapped body only when asked for."""
 
     meta: MailMetaOut
-    attachments: list[AttachmentOut]
+    attachments: list[MailAttachmentOut]
     body: str | None = None
     next_offset: int | None = None
 
@@ -153,7 +153,7 @@ def mail_router(
                 size=message.meta.size,
             ),
             attachments=[
-                AttachmentOut(
+                MailAttachmentOut(
                     name=_safe_name(a.name),
                     size=len(a.data),
                     source=f"{source} attachment",
