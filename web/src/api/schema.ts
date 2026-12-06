@@ -1362,6 +1362,16 @@ export interface components {
             client_secret: string;
         };
         /**
+         * ClientStepOut
+         * @description One step of making the OAuth client: a title and the lines to follow.
+         */
+        ClientStepOut: {
+            /** Lines */
+            lines: string[];
+            /** Title */
+            title: string;
+        };
+        /**
          * CloseBody
          * @description The record whose item to cancel.
          */
@@ -1379,13 +1389,15 @@ export interface components {
         };
         /**
          * ConnectionsOut
-         * @description Whether the OAuth client is set, and each connected account.
+         * @description Whether the OAuth client is set, how to make one, and each connected account.
          */
         ConnectionsOut: {
             /** Accounts */
             accounts: components["schemas"]["AccountOut"][];
             /** Client */
             client: boolean;
+            /** Client Steps */
+            client_steps: components["schemas"]["ClientStepOut"][];
         };
         /**
          * DependBody

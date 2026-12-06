@@ -18,6 +18,7 @@ import { EmptyState } from "../components/EmptyState/EmptyState";
 import { ListRow } from "../components/ListRow/ListRow";
 import { SectionHeader } from "../components/SectionHeader/SectionHeader";
 import { Toast } from "../components/Toast/Toast";
+import { requestFor, useGoogleConnect } from "../connect/ConnectSheet";
 import { useAgent } from "../items/agents";
 import { CardActions, CardNote, ItemCard } from "../items/ItemCard/ItemCard";
 import { DoneControl } from "../ledger/DoneControl";
@@ -239,6 +240,7 @@ function Moving({ task }: { task: TaskOut }) {
 export function HomeView({ go }: { go: (route: Route) => void }) {
   const { brief, unreachable, refresh } = useBrief();
   const [refused, setRefused] = useState(false);
+  const { connect, sheet } = useGoogleConnect();
 
   const answer = (
     threadId: string,
@@ -306,6 +308,13 @@ export function HomeView({ go }: { go: (route: Route) => void }) {
                   }}
                   onSecretSupply={(itemId, value) => {
                     answer(ask.thread_id, itemId, { value });
+                  }}
+                  onSecretConnect={(secret) => {
+                    const request = requestFor(secret, {
+                      thread_id: ask.thread_id,
+                      item_id: secret.id,
+                    });
+                    if (request !== null) connect(request);
                   }}
                   onSecretDecline={(itemId) => {
                     answer(ask.thread_id, itemId, { decision: "declined" });
@@ -420,6 +429,7 @@ export function HomeView({ go }: { go: (route: Route) => void }) {
           </section>
         </>
       )}
+      {sheet}
       {refused && <Toast>That answer didn’t go through. Try again.</Toast>}
     </div>
   );

@@ -63,6 +63,9 @@ beforeEach(() => {
   removed = [];
   server.use(
     http.get("*/features", () => HttpResponse.json([])),
+    http.get("*/connect/google", () =>
+      HttpResponse.json({ client: true, client_steps: [], accounts: [] }),
+    ),
     http.get("*/push/key", () => HttpResponse.json({ public_key: "BAUD" })),
     http.post("*/push/subscriptions", async ({ request }) => {
       saved.push(await request.json());
