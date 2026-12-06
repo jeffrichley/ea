@@ -1364,10 +1364,14 @@ export interface components {
          * @description The principal's answer: a decision, an option, something else, or a secret.
          */
         AnswerBody: {
+            /** Also Grant */
+            also_grant?: string[];
             /** Decision */
             decision?: ("approved" | "declined" | "connected") | null;
             /** Edited Payload */
             edited_payload?: string | null;
+            /** Link */
+            link?: string | null;
             /** Option Id */
             option_id?: string | null;
             /** Something Else */

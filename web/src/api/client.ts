@@ -123,7 +123,8 @@ export type AskAnswer =
   | { decision: "declined" }
   | { option_id: string }
   | { something_else: string }
-  | { value: string }
+  | { value: string; also_grant?: string[] }
+  | { link: string; also_grant?: string[] }
   | { decision: "connected" };
 
 /** Answers an ask once; the daemon refuses (409) one already answered or withdrawn. */

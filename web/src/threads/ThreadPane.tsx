@@ -18,6 +18,7 @@ import { useAgent } from "../items/agents";
 import { Markdown } from "../items/Markdown/Markdown";
 import { ThreadItem } from "../items/ThreadItem/ThreadItem";
 import { onDesktop } from "../shell/screen";
+import { useSecretChoices } from "../items/SecretRequest/useSecretChoices";
 import { useAttachments } from "./useAttachments";
 import { requestFor, useGoogleConnect } from "../connect/ConnectSheet";
 import { useThread } from "./useThread";
@@ -49,6 +50,9 @@ export function ThreadPane({
   const end = useRef<HTMLDivElement>(null);
 
   const waiting = running && writing === "";
+  const choices = useSecretChoices(
+    items.some((i) => i.type === "secret_request" && i.body.state === "open"),
+  );
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
@@ -111,8 +115,12 @@ export function ThreadPane({
               answer(itemId, toApprovalAnswer(decision));
             }}
             onChoiceAnswer={answer}
-            onSecretSupply={(itemId, value) => {
-              answer(itemId, { value });
+            secretChoices={choices}
+            onSecretSupply={(itemId, value, alsoGrant) => {
+              answer(itemId, { value, also_grant: alsoGrant });
+            }}
+            onSecretLink={(itemId, secret, alsoGrant) => {
+              answer(itemId, { link: secret, also_grant: alsoGrant });
             }}
             onSecretConnect={(secret) => {
               const request = requestFor(secret, {

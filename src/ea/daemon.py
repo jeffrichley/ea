@@ -57,6 +57,7 @@ from ea.ledger import ASSISTANT, BLOCKED, CANCELLED, DONE, PRINCIPAL, Ledger, Ta
 from ea.limits import UsageLimits
 from ea.mail import MailProvider
 from ea.mail_api import mail_router
+from ea.mail_poll import MailPoller, SearchSource
 from ea.memory.stores import MemoryStores
 from ea.push import FakePushSender, Presence, PushSender, PushService, WebPushSender
 from ea.push_api import push_router
@@ -483,6 +484,9 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         refreshing = asyncio.get_running_loop().create_task(
             app_.state.google.run_forever(GOOGLE_REFRESH_SECONDS)
         )
+        polling = asyncio.get_running_loop().create_task(
+            app_.state.mail_poller.run_forever()
+        )
         try:
             async with dispatching(app_):
                 yield
@@ -490,8 +494,9 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
             housekeeping.cancel()
             firing.cancel()
             refreshing.cancel()
+            polling.cancel()
             await asyncio.gather(
-                housekeeping, firing, refreshing, return_exceptions=True
+                housekeeping, firing, refreshing, polling, return_exceptions=True
             )
 
     files = AttachmentStore(agents_root.parent / "attachments")
@@ -522,6 +527,11 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     app.state.google = google
     features = Features(store, signals, routines, _verifiers(credentials, google))
     app.state.features = features
+    app.state.signals = signals
+    mail_poller = MailPoller(
+        store, signals, features, SearchSource(mail_provider, credentials)
+    )
+    app.state.mail_poller = mail_poller
 
     def google_connected() -> None:
         for feature in GOOGLE_FEATURES:
@@ -551,7 +561,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         principal_router(ledger, workers),
         commitment_router(commitments, workers, session_dependency(tokens)),
         ask_router(asks, session_dependency(tokens)),
-        answer_router(asks, tokens),
+        answer_router(asks, tokens, agents_root),
         brief_router(store, ledger, presence),
         push_router(store, push),
         routine_router(routines, routine_loop, ledger, session_dependency(tokens)),
