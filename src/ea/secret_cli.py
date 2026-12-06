@@ -7,12 +7,17 @@ value: there is no `ea secret get`, and the daemon returns none.
 
 import json
 import os
+import re
+import shutil
+import tempfile
+from pathlib import Path
 from typing import Any
 
 import typer
 
 from ea import exitcodes
 from ea.agent_cli import call, refuse_exit
+from ea.keepass import Entry, KeepassError, read_entries
 
 secret_app = typer.Typer(
     help="Secrets: the principal stores them; agents never see a value.",
@@ -20,6 +25,9 @@ secret_app = typer.Typer(
 )
 
 JSON = typer.Option(False, "--json", help="Print JSON.")
+KEEPASS_FILE = typer.Argument(
+    ..., exists=True, dir_okay=False, readable=True, help="The .kdbx file."
+)
 FOR = typer.Option(
     ..., "--for", help="An agent to grant it to; repeat for more. No default."
 )
@@ -45,6 +53,83 @@ def set_secret(
         principal=True,
     )
     typer.echo(f"stored {name}, granted to {', '.join(agents)}")
+
+
+def _ticked(answer: str, count: int) -> list[int]:
+    """Entry numbers (1-based) from "all", or "1,3,5-7"; empty means none."""
+    answer = answer.strip().lower()
+    if answer == "all":
+        return list(range(1, count + 1))
+    picked: list[int] = []
+    for part in filter(None, (p.strip() for p in answer.split(","))):
+        low, _, high = part.partition("-")
+        if not (low.isdigit() and (not high or high.isdigit())):
+            raise typer.BadParameter(f"{part!r} is not a number or a range")
+        picked += range(int(low), int(high or low) + 1)
+    if any(n < 1 or n > count for n in picked):
+        raise typer.BadParameter(f"pick numbers from 1 to {count}")
+    return list(dict.fromkeys(picked))
+
+
+def _secret_name(title: str, taken: set[str]) -> str:
+    """A vault name from an entry's title: lower-case, `-` for anything else."""
+    base = re.sub(r"[^a-z0-9._-]+", "-", title.lower()).strip("-.") or "entry"
+    name, n = base[:60], 2
+    while name in taken:
+        name, n = f"{base[:56]}-{n}", n + 1
+    taken.add(name)
+    return name
+
+
+@secret_app.command("import-keepass")
+def import_keepass(
+    file: Path = KEEPASS_FILE,
+) -> None:
+    """Import entries from a KeePass file: pick by title, name who may use each.
+
+    Works on a temporary copy, so the original is never written. Only titles are shown;
+    each ticked entry's password goes to the vault and is never printed.
+    """
+    if os.environ.get("EA_TOKEN"):
+        refuse_exit(
+            "only the principal imports secrets: ask them to run "
+            "`ea secret import-keepass <file>`",
+            exitcodes.NOT_ALLOWED,
+        )
+    password = typer.prompt("KeePass password", hide_input=True)
+    with tempfile.TemporaryDirectory() as scratch:
+        copy = Path(scratch) / "copy.kdbx"
+        shutil.copyfile(file, copy)
+        try:
+            entries = read_entries(copy.read_bytes(), password)
+        except KeepassError as error:
+            refuse_exit(str(error), 1)
+    if not entries:
+        typer.echo("no entries with a password")
+        return
+    for number, entry in enumerate(entries, 1):
+        typer.echo(f"{number:3}  {entry.title}")
+    chosen = _ticked(
+        typer.prompt("Import which? (numbers like 1,3-5, or all; empty for none)", ""),
+        len(entries),
+    )
+    grants: list[tuple[Entry, list[str]]] = []
+    for number in chosen:
+        entry = entries[number - 1]
+        who = typer.prompt(
+            f"Grant {entry.title!r} to which agents (comma-separated)", ""
+        )
+        grants.append((entry, [a.strip() for a in who.split(",") if a.strip()]))
+    taken = {s["name"] for s in _secrets()}
+    for entry, agents in grants:
+        name = _secret_name(entry.title, taken)
+        call(
+            "POST",
+            "/secrets",
+            body={"name": name, "value": entry.password, "agents": agents},
+            principal=True,
+        )
+        typer.echo(f"stored {name}, granted to {', '.join(agents) or 'no one'}")
 
 
 def _secrets() -> list[dict[str, Any]]:
