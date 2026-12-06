@@ -131,7 +131,7 @@ def _matches(have: Any, want: str) -> bool:  # noqa: ANN401 -- a subject value: 
     """Whether a subject field has the filter's value: equal, or one of a list (labels)."""
     if isinstance(have, list):
         return want in have
-    return have == want
+    return bool(have == want)
 
 
 @dataclass(frozen=True)
