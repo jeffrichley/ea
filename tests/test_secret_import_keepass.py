@@ -130,3 +130,20 @@ def test_an_agent_session_cannot_import(box, keepass, agent_cli):
 def test_a_file_that_is_not_keepass_is_refused(tmp_path):
     with pytest.raises(KeepassError):
         read_entries(b"not a keepass file at all", PASSWORD)
+
+
+def test_the_import_that_makes_the_vault_prints_its_recovery_key_once(box, keepass):
+    _, principal = box
+    first = principal(
+        "secret", "import-keepass", str(keepass), input=f"{PASSWORD}\n1\nassistant\n"
+    )
+    second = principal(
+        "secret", "import-keepass", str(keepass), input=f"{PASSWORD}\n3\nassistant\n"
+    )
+
+    keys_shown = [
+        x for x in first.output.splitlines() if x.startswith("recovery key: ")
+    ]
+    assert len(keys_shown) == 1
+    assert keys_shown[0].removeprefix("recovery key: ").strip()
+    assert "recovery key" not in second.output
