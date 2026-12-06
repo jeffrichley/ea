@@ -116,6 +116,16 @@ class Credentials:
         self._log(agent, secret, verb, tag, "ok")
         return result
 
+    def with_value[T](self, secret: str, call: Callable[[str], T]) -> T:
+        """Run `call(value)` for the daemon's own upkeep (refreshing a token): no grant, no log.
+
+        Never for an agent's verb: that is `use`. The value goes only to `call`.
+        """
+        value = self._vault.value(secret)
+        if value is None:
+            raise SecretRefusedError("missing", f"no secret {secret}")
+        return call(value)
+
     def uses(self) -> list[dict[str, str]]:
         """The usage log, oldest first."""
         with self._store.engine.connect() as conn:

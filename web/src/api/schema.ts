@@ -565,6 +565,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/connect/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Connections */
+        get: operations["connections_connect_google_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/connect/google/begin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Begin */
+        post: operations["begin_connect_google_begin_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/connect/google/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check */
+        post: operations["check_connect_google_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/connect/google/client": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Client */
+        put: operations["set_client_connect_google_client_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/connect/google/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish */
+        post: operations["finish_connect_google_finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/features": {
         parameters: {
             query?: never;
@@ -991,6 +1076,18 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AccountOut
+         * @description An account's connection.
+         */
+        AccountOut: {
+            /** Account */
+            account: string;
+            act: components["schemas"]["StandingOut"] | null;
+            /** Email */
+            email: string | null;
+            read: components["schemas"]["StandingOut"] | null;
+        };
+        /**
          * AnswerBody
          * @description The principal's answer: a decision, an option, or something else.
          */
@@ -1069,6 +1166,36 @@ export interface components {
             size_bytes: number;
         };
         /**
+         * BeginIn
+         * @description One consent to start: for whom, how far, and where Google sends the code.
+         */
+        BeginIn: {
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "read" | "act";
+            /** Account */
+            account: string;
+            /**
+             * Agents
+             * @default []
+             */
+            agents: string[];
+            /** Redirect Uri */
+            redirect_uri: string;
+        };
+        /**
+         * BeginOut
+         * @description Where to send the principal, and the state that comes back with the code.
+         */
+        BeginOut: {
+            /** State */
+            state: string;
+            /** Url */
+            url: string;
+        };
+        /**
          * BlockBody
          * @description Why a task stops, and optionally the task it waits for.
          */
@@ -1127,6 +1254,14 @@ export interface components {
             valid_to?: string | null;
         };
         /**
+         * CheckIn
+         * @description Check one account, or every one when `account` is None.
+         */
+        CheckIn: {
+            /** Account */
+            account?: string | null;
+        };
+        /**
          * CheckRun
          * @description How a routine's check last ended, and how many checks in a row ended in error.
          */
@@ -1161,6 +1296,19 @@ export interface components {
             recommended: number;
         };
         /**
+         * ClientIn
+         * @description The principal's OAuth client.
+         */
+        ClientIn: {
+            /** Client Id */
+            client_id: string;
+            /**
+             * Client Secret
+             * Format: password
+             */
+            client_secret: string;
+        };
+        /**
          * CloseBody
          * @description The record whose item to cancel.
          */
@@ -1175,6 +1323,16 @@ export interface components {
         Closed: {
             /** Closed */
             closed: boolean;
+        };
+        /**
+         * ConnectionsOut
+         * @description Whether the OAuth client is set, and each connected account.
+         */
+        ConnectionsOut: {
+            /** Accounts */
+            accounts: components["schemas"]["AccountOut"][];
+            /** Client */
+            client: boolean;
         };
         /**
          * DependBody
@@ -1243,6 +1401,16 @@ export interface components {
             missing?: string | null;
             /** Name */
             name: string;
+            /** State */
+            state: string;
+        };
+        /**
+         * FinishIn
+         * @description The consent's code, with the state `begin` gave.
+         */
+        FinishIn: {
+            /** Code */
+            code: string;
             /** State */
             state: string;
         };
@@ -1855,6 +2023,20 @@ export interface components {
             at: string;
             /** Reason */
             reason: string;
+        };
+        /**
+         * StandingOut
+         * @description A token's standing; never its value.
+         */
+        StandingOut: {
+            /** Access */
+            access: string;
+            /** At */
+            at: string;
+            /** Detail */
+            detail: string | null;
+            /** State */
+            state: string;
         };
         /**
          * Stopped
@@ -3234,6 +3416,175 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    connections_connect_google_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    begin_connect_google_begin_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BeginIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BeginOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_connect_google_check_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_client_connect_google_client_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_connect_google_finish_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinishIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

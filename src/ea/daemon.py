@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
+import httpx
 import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -37,10 +38,13 @@ from ea.attachments_api import (
 from ea.brief_api import brief_router
 from ea.commitment_api import commitment_router
 from ea.commitment_tasks import CommitmentTasks
+from ea.connect_api import connect_router
 from ea.credentials import Credentials
 from ea.demo import demo_script
 from ea.features import FEATURES, Features, Verifier
 from ea.features_api import features_router
+from ea.google import FEATURES as GOOGLE_FEATURES
+from ea.google import Google
 from ea.graph_api import graph_router
 from ea.home import DaemonState, EaHome
 from ea.hygiene_routine import ensure_hygiene_routines
@@ -72,6 +76,7 @@ from ea.workers import DISPATCH_EVERY_SECONDS, WorkerManager
 
 KEEPALIVE_SECONDS = 15
 SWEEP_SECONDS = 30
+GOOGLE_REFRESH_SECONDS = 300  # tokens last an hour: look for ones expiring every 5 min
 
 
 class NewMessage(BaseModel):
@@ -301,18 +306,20 @@ def _mark_actor(tokens: TokenRegistry) -> Callable[..., Any]:
     return mark
 
 
-def _verifiers(credentials: Credentials) -> dict[str, Verifier]:
+def _verifiers(credentials: Credentials, google: Google) -> dict[str, Verifier]:
     """How each feature's connection is checked; a feature with none stays pending."""
 
     def mail() -> str | None:
         try:
             if any(name.startswith("mail-") for name in credentials.names()):
                 return None
+            if google.verifier() is None:
+                return None
         except VaultError as error:
             return str(error)
         return FEATURES["mail"]
 
-    return {"mail": mail}
+    return {"mail": mail, "calendar": google.verifier, "drive": google.verifier}
 
 
 def _dispatching(workers: WorkerManager, every: float | None) -> Any:  # noqa: ANN401 -- FastAPI's lifespan type
@@ -350,6 +357,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     vault_path: Path | None = None,
     keys: KeyStore | None = None,
     mail: MailProvider | None = None,
+    google_transport: httpx.BaseTransport | None = None,
 ) -> FastAPI:
     """Build the daemon's app over `store`, running sessions through `launcher`.
 
@@ -364,6 +372,8 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     `vault_path` is the encrypted vault file (`vault.enc` in the data dir when None),
     opened with the key `keys` holds (the OS keyring's when None). `mail` is the mail
     provider credentialed verbs call (the fake one until a real provider lands).
+    `google_transport` carries the daemon's calls to Google's OAuth endpoints (the real
+    network when None).
     `hygiene_routines` gives every home its weekly memory-hygiene routine now and on
     each pass of the routine loop, so a home made later gets one too.
     Attachments are kept in `attachments/` beside the agents' homes.
@@ -442,13 +452,19 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
             _keep_house(sessions, asks, files, now)
         )
         firing = asyncio.get_running_loop().create_task(routine_loop.run_forever())
+        refreshing = asyncio.get_running_loop().create_task(
+            app_.state.google.run_forever(GOOGLE_REFRESH_SECONDS)
+        )
         try:
             async with dispatching(app_):
                 yield
         finally:
             housekeeping.cancel()
             firing.cancel()
-            await asyncio.gather(housekeeping, firing, return_exceptions=True)
+            refreshing.cancel()
+            await asyncio.gather(
+                housekeeping, firing, refreshing, return_exceptions=True
+            )
 
     files = AttachmentStore(agents_root.parent / "attachments")
     app = FastAPI(
@@ -476,8 +492,21 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     )
     app.state.credentials = credentials
     mail_provider = mail or FakeMailProvider()
-    features = Features(store, signals, routines, _verifiers(credentials))
+    google = Google(
+        credentials,
+        store,
+        httpx.Client(transport=google_transport, timeout=15),
+        store.now,
+    )
+    app.state.google = google
+    features = Features(store, signals, routines, _verifiers(credentials, google))
     app.state.features = features
+
+    def google_connected() -> None:
+        for feature in GOOGLE_FEATURES:
+            features.connected(feature)
+
+    google.on_connected = google_connected
     for router in (
         agent_router(store, sessions, tokens, ledger, workers),
         attachments_router(store, files),
@@ -495,6 +524,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         secret_router(credentials, tokens, session_dependency(tokens), agents_root),
         features_router(features, tokens),
         mail_router(credentials, mail_provider, session_dependency(tokens), features),
+        connect_router(google, tokens, agents_root),
     ):
         app.include_router(router)
 
