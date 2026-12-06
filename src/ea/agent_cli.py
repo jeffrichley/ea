@@ -57,10 +57,15 @@ def call(
     path: str,
     body: dict[str, object] | None = None,
     params: dict[str, str] | None = None,
+    principal: bool = False,
 ) -> Any:  # noqa: ANN401 -- the daemon's JSON: an object or a list, by route
-    """Call the daemon with this session's token; refuse, with its exit code, on error."""
+    """Call the daemon with this session's token; refuse, with its exit code, on error.
+
+    `principal=True` is for a verb only the principal runs, from their terminal: it
+    sends no token, and the daemon's principal routes refuse a live agent token.
+    """
     token = os.environ.get("EA_TOKEN")
-    if not token:
+    if not token and not principal:
         refuse_exit(
             "no session token: `ea` acts only inside a session, where EA_TOKEN is set",
             exitcodes.NOT_ALLOWED,
@@ -69,7 +74,7 @@ def call(
         response = httpx.request(
             method,
             f"{base_url().rstrip('/')}{path}",
-            headers={"Authorization": f"Bearer {token}"},
+            headers={"Authorization": f"Bearer {token}"} if token else {},
             timeout=TIMEOUT,
             json=body,
             params=params,
@@ -77,7 +82,7 @@ def call(
     except httpx.HTTPError:
         refuse_exit("the daemon did not answer: run `ea status`", exitcodes.FAILED)
     if response.is_success:
-        return response.json()
+        return response.json() if response.content else None
     detail = response.json().get("detail") if response.content else None
     message = detail if isinstance(detail, str) else "the request was not valid"
     refuse_exit(message, STATUS_EXIT.get(response.status_code, exitcodes.FAILED))
@@ -255,3 +260,14 @@ def hook_guard() -> None:
                 }
             )
         )
+
+
+MAY = ["post message", "post progress", "thread read", "thread open", "whoami"]
+
+
+def register(app: typer.Typer) -> None:
+    """Add `whoami`, `post`, `thread` and `hook` to the `ea` app."""
+    app.command()(whoami)
+    app.add_typer(post_app, name="post")
+    app.add_typer(thread_app, name="thread")
+    app.add_typer(hook_app, name="hook")

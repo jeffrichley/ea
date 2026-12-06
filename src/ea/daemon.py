@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
+import httpx
 import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -23,6 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, model_validator
 
 from ea.agent_api import agent_router, session_dependency
+from ea.agentmail import AgentMailProvider
 from ea.api_common import ItemOut, require_thread
 from ea.asks import AskService
 from ea.asks_api import answer_router, ask_router
@@ -35,15 +37,34 @@ from ea.attachments_api import (
     staging_router,
 )
 from ea.brief_api import brief_router
+from ea.calendar_api import calendar_router
+from ea.calendar_poll import CalendarPoller
+from ea.calendars import CalendarProvider
 from ea.commitment_api import commitment_router
 from ea.commitment_tasks import CommitmentTasks
+from ea.connect_api import connect_router
+from ea.credentials import Credentials
 from ea.demo import demo_script
+from ea.drive import DriveProvider
+from ea.drive_api import drive_router
+from ea.features import FEATURES, Features, Verifier
+from ea.features_api import features_router
+from ea.gcal import GoogleCalendarProvider
+from ea.gmail import GmailProvider, HistoryProvider
+from ea.gmail_poll import GmailSource
+from ea.google import FEATURES as GOOGLE_FEATURES
+from ea.google import Google
+from ea.google_drive import GoogleDriveProvider
 from ea.graph_api import graph_router
 from ea.home import DaemonState, EaHome
 from ea.hygiene_routine import ensure_hygiene_routines
 from ea.launcher import FakeLauncher, Launcher
 from ea.ledger import ASSISTANT, BLOCKED, CANCELLED, DONE, PRINCIPAL, Ledger, Task
 from ea.limits import UsageLimits
+from ea.mail import MailProvider
+from ea.mail_api import mail_router
+from ea.mail_poll import CombinedSource, MailPoller, SearchSource
+from ea.mail_routing import MailRouting
 from ea.memory.stores import MemoryStores
 from ea.push import FakePushSender, Presence, PushSender, PushService, WebPushSender
 from ea.push_api import push_router
@@ -56,15 +77,25 @@ from ea.routine_loop import RoutineLoop
 from ea.routine_output import Delivery
 from ea.routines import Routines
 from ea.sdk_launcher import SdkLauncher
+from ea.secret_api import secret_router
 from ea.sessions import SessionManager, SessionSettings, item_data
 from ea.signals import Signals, set_acting
 from ea.store import Item, Store, Thread, make_gist, migrate
 from ea.task_api import principal_router, task_router
 from ea.tokens import TokenRegistry
+from ea.vault import (
+    FallbackKeyStore,
+    FileKeyStore,
+    KeyringKeyStore,
+    KeyStore,
+    Vault,
+    VaultError,
+)
 from ea.workers import DISPATCH_EVERY_SECONDS, WorkerManager
 
 KEEPALIVE_SECONDS = 15
 SWEEP_SECONDS = 30
+GOOGLE_REFRESH_SECONDS = 300  # tokens last an hour: look for ones expiring every 5 min
 
 
 class NewMessage(BaseModel):
@@ -294,6 +325,22 @@ def _mark_actor(tokens: TokenRegistry) -> Callable[..., Any]:
     return mark
 
 
+def _verifiers(credentials: Credentials, google: Google) -> dict[str, Verifier]:
+    """How each feature's connection is checked; a feature with none stays pending."""
+
+    def mail() -> str | None:
+        try:
+            if any(name.startswith("mail-") for name in credentials.names()):
+                return None
+            if google.verifier() is None:
+                return None
+        except VaultError as error:
+            return str(error)
+        return FEATURES["mail"]
+
+    return {"mail": mail, "calendar": google.verifier, "drive": google.verifier}
+
+
 def _dispatching(workers: WorkerManager, every: float | None) -> Any:  # noqa: ANN401 -- FastAPI's lifespan type
     """A lifespan that dispatches worker sessions at start and then on a timer."""
 
@@ -314,6 +361,13 @@ def _dispatching(workers: WorkerManager, every: float | None) -> Any:  # noqa: A
     return lifespan
 
 
+def _default_keys(home: EaHome) -> KeyStore:
+    """The vault's key: the OS keyring's, or a principal-only key file without one."""
+    return FallbackKeyStore(
+        KeyringKeyStore(str(home.root)), FileKeyStore(home.vault_key_file)
+    )
+
+
 def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route per endpoint
     store: Store,
     launcher: Launcher,
@@ -326,6 +380,13 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     push_sender: PushSender | None = None,
     stores_root: Path | None = None,
     hygiene_routines: bool = False,
+    vault_path: Path | None = None,
+    keys: KeyStore | None = None,
+    mail: MailProvider | None = None,
+    drive: DriveProvider | None = None,
+    gmail: HistoryProvider | None = None,
+    calendar: CalendarProvider | None = None,
+    google_transport: httpx.BaseTransport | None = None,
 ) -> FastAPI:
     """Build the daemon's app over `store`, running sessions through `launcher`.
 
@@ -337,6 +398,14 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     that became startable by the clock; None leaves that to the caller. `push_sender`
     delivers web pushes (the real one when None). `stores_root` is the directory of the
     agents' Stores (`EaHome.stores` when None), reached on `app.state.memory`.
+    `vault_path` is the encrypted vault file (`vault.enc` in the data dir when None),
+    opened with the key `keys` holds (the OS keyring's when None). `mail` is the mail
+    provider for `mail-<account>` secrets (AgentMail when None); `gmail` is the one for
+    Google accounts (Gmail when None); an account's secrets say which it is. `calendar`
+    is the provider the calendar verbs call (Google Calendar when None); `drive` the
+    drive provider (Google Drive when None).
+    `google_transport` carries the daemon's calls to Google's OAuth endpoints (the real
+    network when None).
     `hygiene_routines` gives every home its weekly memory-hygiene routine now and on
     each pass of the routine loop, so a home made later gets one too.
     Attachments are kept in `attachments/` beside the agents' homes.
@@ -386,7 +455,15 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         failures,
         recaller,
     )
-    asks = AskService(store, ledger, sessions, workers, push)
+    install = EaHome.from_env()
+    credentials = Credentials(
+        Vault(
+            vault_path or install.vault,
+            keys or _default_keys(install),
+        ),
+        store,
+    )
+    asks = AskService(store, ledger, sessions, workers, push, credentials)
     routines = Routines(store, agents_root)
 
     def ensure_hygiene() -> None:
@@ -415,13 +492,32 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
             _keep_house(sessions, asks, files, now)
         )
         firing = asyncio.get_running_loop().create_task(routine_loop.run_forever())
+        refreshing = asyncio.get_running_loop().create_task(
+            app_.state.google.run_forever(GOOGLE_REFRESH_SECONDS)
+        )
+        polling = asyncio.get_running_loop().create_task(
+            app_.state.mail_poller.run_forever()
+        )
+        polling_calendars = asyncio.get_running_loop().create_task(
+            app_.state.calendar_poller.run_forever()
+        )
         try:
             async with dispatching(app_):
                 yield
         finally:
             housekeeping.cancel()
             firing.cancel()
-            await asyncio.gather(housekeeping, firing, return_exceptions=True)
+            refreshing.cancel()
+            polling.cancel()
+            polling_calendars.cancel()
+            await asyncio.gather(
+                housekeeping,
+                firing,
+                refreshing,
+                polling,
+                polling_calendars,
+                return_exceptions=True,
+            )
 
     files = AttachmentStore(agents_root.parent / "attachments")
     app = FastAPI(
@@ -439,6 +535,58 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     app.state.sessions = sessions
     app.state.routines = routines
     app.state.routine_loop = routine_loop
+    app.state.credentials = credentials
+    gmail_provider = gmail or GmailProvider(httpx.Client(timeout=15))
+    mail_routing = MailRouting(
+        mail or AgentMailProvider(httpx.Client(timeout=15)),
+        gmail_provider,
+        credentials.names,
+    )
+    calendar_provider = calendar or GoogleCalendarProvider(httpx.Client(timeout=15))
+    drive_provider = drive or GoogleDriveProvider(httpx.Client(timeout=15))
+    google = Google(
+        credentials,
+        store,
+        httpx.Client(transport=google_transport, timeout=15),
+        store.now,
+    )
+    app.state.google = google
+    features = Features(store, signals, routines, _verifiers(credentials, google))
+    app.state.features = features
+    app.state.signals = signals
+    mail_poller = MailPoller(
+        store,
+        signals,
+        features,
+        CombinedSource(
+            SearchSource(mail_routing.default, credentials),
+            GmailSource(gmail_provider, credentials),
+        ),
+    )
+    app.state.mail_poller = mail_poller
+    app.state.calendar_poller = CalendarPoller(
+        store, signals, features, credentials, calendar_provider, routines
+    )
+
+    def google_connected() -> None:
+        for feature in GOOGLE_FEATURES:
+            features.connected(feature)
+
+    google.on_connected = google_connected
+
+    def google_reconnect(account: str, needed: bool) -> None:
+        card = f"google:{account}"
+        if needed:
+            ledger.raise_keyed_card(
+                ASSISTANT,
+                card,
+                make_gist(f"Reconnect Google: account {account} was disconnected"),
+                kind="reconnect",
+            )
+        else:
+            ledger.dismiss_keyed_cards(card)
+
+    google.on_reconnect = google_reconnect
     for router in (
         agent_router(store, sessions, tokens, ledger, workers),
         attachments_router(store, files),
@@ -447,12 +595,36 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         principal_router(ledger, workers),
         commitment_router(commitments, workers, session_dependency(tokens)),
         ask_router(asks, session_dependency(tokens)),
-        answer_router(asks),
+        answer_router(asks, tokens, agents_root),
         brief_router(store, ledger, presence),
         push_router(store, push),
         routine_router(routines, routine_loop, ledger, session_dependency(tokens)),
         graph_router(),
         recall_router(recaller, session_dependency(tokens)),
+        secret_router(credentials, tokens, session_dependency(tokens), agents_root),
+        features_router(features, tokens),
+        mail_router(
+            credentials,
+            mail_routing,
+            session_dependency(tokens),
+            agents_root,
+            features,
+        ),
+        drive_router(
+            credentials,
+            drive_provider,
+            session_dependency(tokens),
+            agents_root,
+            features,
+        ),
+        calendar_router(
+            credentials,
+            calendar_provider,
+            session_dependency(tokens),
+            features,
+            store.now,
+        ),
+        connect_router(google, tokens, agents_root),
     ):
         app.include_router(router)
 
@@ -573,6 +745,8 @@ def serve(
         push_sender=_make_push_sender(launcher_name),
         stores_root=home.stores,
         hygiene_routines=True,
+        vault_path=home.vault,
+        keys=_default_keys(home),
     )
     home.write_state(DaemonState(pid=os.getpid(), host=host, port=port))
     try:

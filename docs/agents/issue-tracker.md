@@ -32,6 +32,7 @@ A ticket cut from a spec follows these conventions beyond the issue template:
 - **Test criteria** name the edge, never wording: "Tests assert behaviour at the verb and daemon edge (what comes back, what's refused with which exit code, what's logged), never wording".
 - **Refusals and exit codes** are cited as "exit codes per the umbrella spec" and "refusals name the next command"; the codes are in `src/ea/exitcodes.py`.
 - **A schema change** carries "New migration: `alembic check` clean, upgrade from the seeded fixture DB".
+- **Parallel tickets and shared files**: a new verb goes in its own command module, which declares `register(app)` and `MAY` (see `src/ea/commands.py`); no shared list is edited. After any merge that touches the API, regenerate `docs/openapi.json` and `web/src/api/schema.ts` with `just openapi`, never hand-merge them. Merger and implementer briefs say so.
 - **Amendments** agreed after a spec was written sit in its comments: read them, and give each its own ticket.
 
 ## Pull requests as a triage surface

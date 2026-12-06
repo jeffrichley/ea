@@ -58,6 +58,9 @@ def timeline_command(  # noqa: PLR0913, PLR0917 -- the filters are the verb's fl
     typer.echo(json.dumps(rows) if as_json else render_timeline(rows))
 
 
+MAY = ["find|timeline"]
+
+
 def register(app: typer.Typer) -> None:
     """Add `find` and `timeline` to the `ea` app."""
     app.command("find")(find_command)

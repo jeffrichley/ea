@@ -1,0 +1,36 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.feature {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.status {
+  display: flex;
+  padding-inline: var(--space-1);
+}
+
+.step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding-inline: var(--space-1);
+}
+
+.hint,
+.note {
+  margin: 0;
+  color: var(--color-text-mute);
+  font-size: var(--text-sm);
+}
+
+.note {
+  flex: 1 1 14rem;
+  overflow-wrap: anywhere;
+}

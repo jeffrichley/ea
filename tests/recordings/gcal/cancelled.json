@@ -1,0 +1,50 @@
+{
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/calendar/v3/calendars/primary/events/evt_deleted"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "json": {
+          "kind": "calendar#event",
+          "etag": "\"etag-del\"",
+          "id": "evt_deleted",
+          "status": "cancelled"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/calendar/v3/calendars/primary/events/evt_moved"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "json": {
+          "kind": "calendar#event",
+          "etag": "\"etag-mv\"",
+          "id": "evt_moved",
+          "status": "confirmed",
+          "updated": "2026-12-05T10:00:00.000Z",
+          "summary": "Planning",
+          "start": {
+            "dateTime": "2027-02-01T09:00:00-05:00",
+            "timeZone": "America/New_York"
+          },
+          "end": {
+            "dateTime": "2027-02-01T10:00:00-05:00",
+            "timeZone": "America/New_York"
+          }
+        }
+      }
+    }
+  ]
+}

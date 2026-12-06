@@ -123,6 +123,9 @@ def fire_nth(ea, clock, seconds, runs):
     clock.advance(seconds)
     ea.daemon.app.state.routine_loop.wake()
     wait_for(lambda: len(ea.daemon.ledger.list_runs()) == runs)
+    # A reminder's fire is claimed after its run is written, from the clock's time then:
+    # wait for the claim, or the next advance lands inside this pass.
+    wait_for(lambda: not ea.daemon.app.state.routines.due())
 
 
 @pytest.mark.parametrize(

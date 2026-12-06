@@ -38,7 +38,11 @@ log = logging.getLogger(__name__)
 PRIVATE_KEY = "vapid_private_pem"
 FAILURE_KINDS = ("run_failed", "cap_hit")
 GONE = (404, 410)
-ASK_TITLES = {"approval_request": "Approval needed", "choice": "A choice"}
+ASK_TITLES = {
+    "approval_request": "Approval needed",
+    "choice": "A choice",
+    "secret_request": "A secret is needed",
+}
 QUIET_HOURS = "quiet_hours"
 HELD = "held_pushes"
 FEW_HELD = 3

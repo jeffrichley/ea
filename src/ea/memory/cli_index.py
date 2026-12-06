@@ -85,6 +85,9 @@ def hook_index() -> None:
     )
 
 
+MAY = ["index|about"]
+
+
 def register(app: typer.Typer) -> None:
     """Add `index` and `about` to the `ea` app."""
     app.command("index")(index_command)

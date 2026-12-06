@@ -85,6 +85,9 @@ def pin_command(
     typer.echo(f"{entity} {'unpinned' if off else 'pinned'}")
 
 
+MAY = ["link|unlink|alias add|strict|rm|pin"]
+
+
 def register(app: typer.Typer) -> None:
     """Add these verbs to the `ea` app."""
     app.command("link")(link_command)

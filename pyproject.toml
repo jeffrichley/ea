@@ -5,11 +5,14 @@ description = "Executive assistant: a daemon, a PWA and a CLI around Claude Code
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
+    "argon2-cffi>=25.1.0",
     "claude-agent-sdk>=0.2.189",
     "cronsim>=2.9",
+    "cryptography>=51.0.0",
     "dateparser>=1.5.1",
     "fastapi>=0.165.0",
     "httpx>=0.29.0",
+    "keyring>=25.7.0",
     "pywebpush>=2.5.0",
     "rich>=13.0",
     "snowballstemmer>=3.2.1",

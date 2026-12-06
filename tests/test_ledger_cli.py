@@ -421,12 +421,16 @@ def test_blocking_a_task_settles_its_progress_card_with_the_reason(idle):
     assert (card["state"], card["text"]) == ("blocked", "no access")
 
 
-def test_assigning_a_task_leaves_its_progress_card_running(daemon, assistant):
-    started(assistant, "report")
+def test_assigning_a_task_leaves_its_progress_card_running(idle):
+    # Created for the principal, so no session has it yet; the assignee's session then
+    # hangs. A launcher that returns at once ends the worker unfinished, which settles
+    # the card as blocked, and the test raced that.
+    create(idle, "report", "--assignee", "principal", "--due", "2030-01-01")
+    idle("post", "progress", "under way", "--task", "report")
 
-    assert assistant("task", "assign", "report", "researcher").exit_code == 0
+    assert idle("task", "assign", "report", "researcher").exit_code == 0
 
-    assert progress_card(daemon, assistant.thread)["state"] == "running"
+    assert progress_card(idle.daemon, idle.thread)["state"] == "running"
 
 
 def test_list_shows_only_live_tasks_unless_all(idle):

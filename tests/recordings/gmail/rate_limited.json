@@ -1,0 +1,31 @@
+{
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=20"
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8",
+          "retry-after": "30"
+        },
+        "json": {
+          "error": {
+            "code": 429,
+            "message": "Too many concurrent requests for user.",
+            "errors": [
+              {
+                "message": "Too many concurrent requests for user.",
+                "domain": "global",
+                "reason": "rateLimitExceeded"
+              }
+            ],
+            "status": "RESOURCE_EXHAUSTED"
+          }
+        }
+      }
+    }
+  ]
+}

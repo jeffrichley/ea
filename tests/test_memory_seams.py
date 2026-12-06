@@ -11,11 +11,10 @@ import pytest
 import typer
 import typer.main
 
-from ea.agent_api import MAY
 from ea.cli import app
+from ea.commands import agent_may, command_modules
 from ea.hooks import CATALOGUE, HOME_HOOKS, HookSpec, settings_hooks
 from ea.memory import store as store_module
-from ea.memory.cli import register
 from ea.memory.errors import MemoryRefusal
 from ea.memory.schema import STEPS
 from ea.memory.show import show
@@ -91,11 +90,13 @@ def _command_names(command):
 
 
 def test_what_an_agent_may_do_names_real_verbs_and_every_memory_verb():
-    """`MAY` in the whoami answer is hand-written: it must agree with the CLI."""
-    listed = {token for entry in MAY for token in re.split(r"[ |]", entry)}
+    """What each module declares an agent may do must agree with the CLI."""
+    listed = {token for entry in agent_may() for token in re.split(r"[ |]", entry)}
     real = _command_names(typer.main.get_command(app))
     memory_app = typer.Typer()
-    register(memory_app)
+    for module in command_modules():
+        if module.__name__.startswith("ea.memory.") and hasattr(module, "register"):
+            module.register(memory_app)
     memory_verbs = set(typer.main.get_command(memory_app).commands)
     principal_only = {"forget"}
 

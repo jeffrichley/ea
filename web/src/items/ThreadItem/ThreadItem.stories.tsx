@@ -153,7 +153,7 @@ export const RoutesASecretWithItsItem = meta.story({
     await userEvent.click(
       canvas.getByRole("button", { name: "Save to vault" }),
     );
-    await expect(args.onSecretSupply).toHaveBeenCalledWith("s4", "k1");
+    await expect(args.onSecretSupply).toHaveBeenCalledWith("s4", "k1", []);
     await userEvent.click(canvas.getByRole("button", { name: "Decline" }));
     await expect(args.onSecretDecline).toHaveBeenCalledWith("s4");
   },

@@ -1,9 +1,9 @@
 """The memory verbs, flat on `ea` (`ea add`, `ea write`, `ea show`, ...).
 
-`register` is where they join the CLI: `ea.cli` calls it once. A later ticket adds its
-verbs in its own `cli_<concern>.py` module and one line to `register`; hook commands
-(`ea hook <name>`) are added to `ea.agent_cli.hook_app` from their own module, imported
-here so the decorators run.
+Each `cli*.py` module here declares its own `register` and `MAY` (see `ea.commands`),
+found by name: a later ticket adds its verbs in its own `cli_<concern>.py` module and
+edits no shared list. Hook commands (`ea hook <name>`) are added to
+`ea.agent_cli.hook_app` from their own module.
 """
 
 import json
@@ -11,15 +11,8 @@ from typing import Annotated
 
 import typer
 
-from ea.memory import cli_links
 from ea.memory.cli_commitments import close_item, file_item
 from ea.memory.cli_common import STORE_OPTION, open_store, refusing
-from ea.memory.cli_eval import register as register_eval
-from ea.memory.cli_find import register as register_find
-from ea.memory.cli_forget import register as register_forget
-from ea.memory.cli_hygiene import register as register_hygiene
-from ea.memory.cli_index import register as register_index
-from ea.memory.cli_kinds import kind_app
 from ea.memory.due import principal_item
 from ea.memory.lifecycle import confirm, end_record
 from ea.memory.show import render, show
@@ -151,17 +144,13 @@ def show_command(
     typer.echo(json.dumps(view) if as_json else render(view))
 
 
+MAY = ["add|write|show|confirm|end"]
+
+
 def register(app: typer.Typer) -> None:
-    """Add the memory verbs to the `ea` app."""
+    """Add `add`, `write`, `show`, `confirm` and `end` to the `ea` app."""
     app.command("add")(add)
     app.command("write")(write)
     app.command("show")(show_command)
     app.command("confirm")(confirm_command)
     app.command("end")(end_command)
-    cli_links.register(app)
-    register_find(app)
-    app.add_typer(kind_app, name="kind")
-    register_forget(app)
-    register_index(app)
-    register_hygiene(app)
-    register_eval(app)

@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from ea.launcher import FakeLauncher, TextDelta
+from ea.launcher import FakeLauncher, Hang, TextDelta
 from helpers import make_session, run_ea
 
 
@@ -94,7 +94,10 @@ def test_progress_after_a_task_settled_starts_a_new_item(daemon, agent_cli):
     assert states == ["failed", "running"]
 
 
-def test_progress_on_a_ledger_task_names_it_by_id_and_name(daemon, agent_cli):
+def test_progress_on_a_ledger_task_names_it_by_id_and_name(make_daemon, agent_cli):
+    # Sessions hang: a worker that finished the task would settle its progress item
+    # between the two posts, and the second would start a new one.
+    daemon = make_daemon(FakeLauncher(lambda _r: [Hang()]))
     session, thread = make_session(daemon)
     ea = agent_cli(daemon, session)
     task_id = ea("task", "create", "Draft the plan").output.strip()

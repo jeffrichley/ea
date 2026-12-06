@@ -152,6 +152,8 @@ notices_table = sa.Table(
     sa.Column("routine_id", sa.String),
     sa.Column("count", sa.Integer, nullable=False, server_default="1"),
     sa.Column("kind", sa.String, nullable=False, server_default="failure"),
+    # What else a card is about when it is not a routine's: `google:<account>`.
+    sa.Column("card_key", sa.String),
 )
 
 rate_limits_table = sa.Table(
@@ -295,12 +297,55 @@ recall_followups_table = sa.Table(
     sa.Column("at", sa.String, nullable=False),
 )
 
+# Which agent may use which secret (secret x agent); see `ea.credentials`. The vault
+# holds the values, never this table.
+secret_grants_table = sa.Table(
+    "secret_grants",
+    metadata,
+    sa.Column("secret", sa.String, primary_key=True),
+    sa.Column("agent", sa.String, primary_key=True),
+)
+
+# Every use of a secret, or refusal to use it: who, what, which verb and its tag,
+# when, and how it went. Never a value.
+secret_uses_table = sa.Table(
+    "secret_uses",
+    metadata,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("agent", sa.String, nullable=False, index=True),
+    sa.Column("secret", sa.String, nullable=False, index=True),
+    sa.Column("verb", sa.String, nullable=False),
+    sa.Column("tag", sa.String, nullable=False),
+    sa.Column("at", sa.String, nullable=False),
+    sa.Column("outcome", sa.String, nullable=False),
+)
+
+# When each secret was first stored, so one never used can still age toward the 90-day flag.
+secret_meta_table = sa.Table(
+    "secret_meta",
+    metadata,
+    sa.Column("secret", sa.String, primary_key=True),
+    sa.Column("set_at", sa.String, nullable=False),
+)
+
+# Every flip of a feature (off, pending, on): which, to what, by whom, when.
+feature_flips_table = sa.Table(
+    "feature_flips",
+    metadata,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("feature", sa.String, nullable=False, index=True),
+    sa.Column("state", sa.String, nullable=False),
+    sa.Column("missing", sa.String),
+    sa.Column("by", sa.String, nullable=False),
+    sa.Column("at", sa.String, nullable=False),
+)
+
 Clock = Callable[[], datetime]
 SchemaState = Literal["missing", "outdated", "current"]
 
 ITEM_SCHEMA_VERSION = 1
 GIST_MAX = 200
-ASK_TYPES = ("approval_request", "choice")
+ASK_TYPES = ("approval_request", "choice", "secret_request")
 
 
 @dataclass(frozen=True)

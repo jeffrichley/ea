@@ -62,6 +62,13 @@ beforeEach(() => {
   saved = [];
   removed = [];
   server.use(
+    http.get("*/secrets", () => HttpResponse.json([])),
+    http.get("*/secrets/agents", () => HttpResponse.json([])),
+    http.get("*/secrets/uses", () => HttpResponse.json([])),
+    http.get("*/features", () => HttpResponse.json([])),
+    http.get("*/connect/google", () =>
+      HttpResponse.json({ client: true, client_steps: [], accounts: [] }),
+    ),
     http.get("*/push/key", () => HttpResponse.json({ public_key: "BAUD" })),
     http.post("*/push/subscriptions", async ({ request }) => {
       saved.push(await request.json());

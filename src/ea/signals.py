@@ -47,6 +47,7 @@ from ea.store import (
     tasks_table,
 )
 from ea.timeutil import iso
+from ea.untrusted import mark
 
 if TYPE_CHECKING:
     from ea.ledger import Ledger, Task
@@ -66,6 +67,14 @@ TASK_SIGNALS = (
     "task.blocked",
     "task.overdue",
 )
+FEATURE_SIGNALS = ("feature.changed",)
+FEATURE_FIELDS = ("feature", "state", "by")
+# Signals other modules own (`mail.received`): name -> the subject fields a filter may
+# name. A module adds its own here, once, at import.
+EXTRA_SIGNALS: dict[str, tuple[str, ...]] = {}
+# The subject fields of those signals that hold outside text (a sender, a title): a
+# run's brief shows them marked untrusted. Filters still match the raw value.
+OUTSIDE_FIELDS: dict[str, tuple[str, ...]] = {}
 ITEM_PREFIX = "item."
 
 # The task whose session is making the request being served, if there is one.
@@ -87,11 +96,15 @@ def fields_of(signal: str) -> tuple[str, ...]:
     """The subject fields a filter on this signal may name, or refuse an unknown signal."""
     if signal in TASK_SIGNALS:
         return TASK_FIELDS
+    if signal in FEATURE_SIGNALS:
+        return FEATURE_FIELDS
+    if signal in EXTRA_SIGNALS:
+        return EXTRA_SIGNALS[signal]
     if signal.startswith(ITEM_PREFIX) and len(signal) > len(ITEM_PREFIX):
         return ITEM_FIELDS
     raise refuse(
         422,
-        f"no signal {signal}: one of {', '.join(TASK_SIGNALS)}, or item.<type> "
+        f"no signal {signal}: one of {', '.join(TASK_SIGNALS + FEATURE_SIGNALS + tuple(EXTRA_SIGNALS))}, or item.<type> "
         "like item.message",
     )
 
@@ -118,6 +131,13 @@ def parse_filter(pairs: list[str]) -> dict[str, str]:
     return parsed
 
 
+def _matches(have: Any, want: str) -> bool:  # noqa: ANN401 -- a subject value: text or a list of text
+    """Whether a subject field has the filter's value: equal, or one of a list (labels)."""
+    if isinstance(have, list):
+        return want in have
+    return bool(have == want)
+
+
 @dataclass(frozen=True)
 class Signal:
     """One recorded signal."""
@@ -133,7 +153,12 @@ class Signal:
 
     def line(self) -> str:
         """The signal as a line of a run's brief."""
-        return f"{self.created_at} {self.type}: {self.gist} {self.subject}"
+        outside = OUTSIDE_FIELDS.get(self.type, ())
+        subject = {
+            k: mark(v, f"{self.type} {k}") if k in outside and isinstance(v, str) else v
+            for k, v in self.subject.items()
+        }
+        return f"{self.created_at} {self.type}: {self.gist} {subject}"
 
 
 def _signal(row: sa.Row[Any]) -> Signal:
@@ -271,7 +296,9 @@ class Signals:
             wants = routine.trigger
             if wants.get("on", wants.get("silence")) != type_ or routine.id == cause:
                 continue
-            if any(subject.get(k) != v for k, v in wants.get("filter", {}).items()):
+            if not all(
+                _matches(subject.get(k), v) for k, v in wants.get("filter", {}).items()
+            ):
                 continue
             if wants["type"] == TriggerType.SILENCE:
                 # Heard: the silence starts over. Nothing to gather, nothing to wake.
