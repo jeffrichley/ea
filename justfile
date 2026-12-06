@@ -73,6 +73,7 @@ storybook:
 # the PWA's generated client (web/src/api/schema.ts) from it.
 openapi:
     uv run python tools/export_openapi.py docs/openapi.json
+    cd web && npm ci --no-audit --no-fund
     cd web && npm run api
 
 # The suite five times over, shuffled, to find flakes before a run does.
