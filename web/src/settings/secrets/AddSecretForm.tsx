@@ -3,6 +3,7 @@ import { addSecret } from "../../api/client";
 import { Button } from "../../components/Button/Button";
 import { Checkbox } from "../../components/Checkbox/Checkbox";
 import { TextInput } from "../../components/TextField/TextInput";
+import { RecoveryKey } from "../../connect/RecoveryKey";
 import styles from "./Secrets.module.css";
 
 export interface AddSecretFormProps {
@@ -23,16 +24,18 @@ export function AddSecretForm({
   const [value, setValue] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
 
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
     setBusy(true);
     addSecret({ name: name.trim(), value, agents: chosen }).then(
-      () => {
+      (stored) => {
         setBusy(false);
         setName("");
         setValue("");
         setChosen([]);
+        setRecoveryKey(stored.recovery_key);
         onAdded();
       },
       () => {
@@ -45,6 +48,18 @@ export function AddSecretForm({
   const toggle = (agent: string, on: boolean) => {
     setChosen(on ? [...chosen, agent] : chosen.filter((a) => a !== agent));
   };
+
+  if (recoveryKey !== null) {
+    return (
+      <RecoveryKey
+        recoveryKey={recoveryKey}
+        cause="Storing this secret"
+        onSaved={() => {
+          setRecoveryKey(null);
+        }}
+      />
+    );
+  }
 
   return (
     <form className={styles.form} onSubmit={submit}>

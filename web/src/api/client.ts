@@ -212,17 +212,31 @@ export function listSecretAgents(signal?: AbortSignal): Promise<string[]> {
   return request<string[]>("/secrets/agents", signal ? { signal } : undefined);
 }
 
-/** Stores a secret and grants it to `agents`; the value goes nowhere else. */
-export function addSecret(secret: {
+/** The recovery key in a response, if it carries one: only when the vault was just made. */
+async function recoveryKeyOf(response: Response): Promise<string | null> {
+  const text = await response.text();
+  if (text === "") return null;
+  const body = JSON.parse(text) as { recovery_key?: string | null };
+  return body.recovery_key ?? null;
+}
+
+/**
+ * Stores a secret and grants it to `agents`; the value goes nowhere else. If that made
+ * the vault, the daemon answers with its recovery key, to be shown once.
+ */
+export async function addSecret(secret: {
   name: string;
   value: string;
   agents: string[];
-}): Promise<void> {
-  return send("/secrets", {
+}): Promise<{ recovery_key: string | null }> {
+  const path = "/secrets";
+  const response = await fetch(apiUrl(path), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(secret),
   });
+  if (!response.ok) throw new ApiError(response.status, path);
+  return { recovery_key: await recoveryKeyOf(response) };
 }
 
 /** Grants a stored secret to one more agent. */
@@ -298,10 +312,7 @@ export async function saveGoogleClient(
     body: JSON.stringify({ client_id: clientId, client_secret: clientSecret }),
   });
   if (!response.ok) throw new ApiError(response.status, path);
-  const text = await response.text();
-  if (text === "") return { recovery_key: null };
-  const body = JSON.parse(text) as { recovery_key?: string | null };
-  return { recovery_key: body.recovery_key ?? null };
+  return { recovery_key: await recoveryKeyOf(response) };
 }
 
 /** Starts one consent; Google's address to open, and the state that comes back. */

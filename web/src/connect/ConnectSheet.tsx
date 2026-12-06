@@ -12,6 +12,7 @@ import { TextInput } from "../components/TextField/TextInput";
 import type { SecretRequestItem } from "../items/types";
 import { team } from "../threads/assistant";
 import { ClientSetup } from "./ClientSetup";
+import { RecoveryKey } from "./RecoveryKey";
 import { redirectUri, startConsent, type AskRef } from "./flow";
 import styles from "./Connect.module.css";
 
@@ -176,22 +177,13 @@ function Body({ request }: { request: ConnectRequest }) {
       );
     case "key":
       return (
-        <>
-          <p className={styles.hint}>
-            Saving the client made your vault. This recovery key opens it if the
-            key file is lost. It is shown once: write it down somewhere safe.
-          </p>
-          <p className={styles.key}>{stage.key}</p>
-          <div className={styles.actions}>
-            <Button
-              onClick={() => {
-                setStage({ kind: "ready" });
-              }}
-            >
-              I&rsquo;ve saved it
-            </Button>
-          </div>
-        </>
+        <RecoveryKey
+          recoveryKey={stage.key}
+          cause="Saving the client"
+          onSaved={() => {
+            setStage({ kind: "ready" });
+          }}
+        />
       );
     case "ready":
       return <Consent request={request} />;

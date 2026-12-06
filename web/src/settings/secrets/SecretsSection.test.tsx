@@ -103,6 +103,28 @@ test("the form stores a secret from a masked box for the agents ticked", async (
   expect(screen.queryByText(VALUE)).toBeNull();
 });
 
+test("a recovery key the daemon returns for a stored secret is shown once", async () => {
+  server.use(
+    http.post("*/secrets", () =>
+      HttpResponse.json({ recovery_key: "word-word-word-word" }),
+    ),
+  );
+  render(<SecretsSection />);
+
+  await userEvent.type(
+    await screen.findByLabelText("Secret name"),
+    "mail-work",
+  );
+  await userEvent.type(screen.getByLabelText("Secret value"), VALUE);
+  await userEvent.click(screen.getByRole("button", { name: "Store secret" }));
+
+  expect(await screen.findByText("word-word-word-word")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: /saved it/ }));
+
+  expect(screen.queryByText("word-word-word-word")).toBeNull();
+  expect(screen.getByLabelText("Secret name")).toHaveValue("");
+});
+
 test("a refused store says so and keeps what was typed", async () => {
   server.use(
     http.post("*/secrets", () => new HttpResponse(null, { status: 422 })),
