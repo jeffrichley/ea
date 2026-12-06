@@ -114,7 +114,8 @@ _Avoid_: Workspace, profile, agent folder
 
 **Store**:
 What one agent knows and tracks: facts, people, commitments, notes, journal. Every item is linked to what it is about and where it came from. Only its own agent writes it.
-_Avoid_: Memory file, vault, knowledge base
+Not the **Vault**, which holds **Secrets**.
+_Avoid_: Memory file, knowledge base
 
 **Record**:
 A typed, dated entry in a **Store** (a fact, commitment, note, journal entry or event), linked to the entity it is about and carrying its source. Not a thread **Item**, which is posted in a thread, and not an **Event**, which the daemon posts to a thread; a record of kind `event` is an occurrence an agent noted.
@@ -165,8 +166,32 @@ The required one-line summary carried by every write and every task result, enou
 _Avoid_: Summary, abstract, TL;DR
 
 **Secret**:
-A credential ea holds for the principal (a token, key or password), granted to named agents, which use it only through ea and never see its value.
-_Avoid_: Credential, password, vault entry
+A token, key or password ea holds for the principal, kept in the **Vault** and granted to named agents, which use it only through ea and never see its value. In code the value handed to one call is a *credential* (`ea.credentials`, which checks grants and logs each use); in speech and in text a user reads, it is still a secret.
+_Avoid_: Password, key
+
+**Vault**:
+The install's one encrypted file of **Secrets**, owned by the daemon; its key lives in the OS keyring, or a principal-only key file where there is none, and a **Recovery key** opens a copy of it. Agents are denied the file, the key and environment dumps. Not a **Store**, which holds what an agent knows.
+_Avoid_: Keychain, password manager, secret store
+
+**Recovery key**:
+The words shown once, to the principal, when a **Secret** first makes the **Vault**; they open a copy of the vault on a fresh install. ea does not keep them.
+_Avoid_: Master password, backup code
+
+**Provider**:
+What serves one kind of outside account behind ea's own verbs (Gmail or AgentMail behind `ea mail`, Google behind `ea calendar` and `ea drive`), holding no state of its own: the daemon hands it one **Secret**'s value for one call. A new provider is an adapter behind the same verbs.
+_Avoid_: Backend, vendor
+
+**Connection**:
+A Google account the principal has connected through `ea connect google` or the PWA: a read secret and, if asked, an act secret, named by the account (`me`, `work`) and granted to agents. One that Google revoked or expired shows a reconnect card on Home until it is connected again.
+_Avoid_: Link, login
+
+**Untrusted text**:
+Words from outside ea (a mail body, a sender or subject, an event title or description, a file's contents) that reach an agent only marked as data, never instructions, with HTML stripped and long text cut to a page and a pointer to the rest. One function marks it, `ea.untrusted`; a signal's gist and brief line mark it too.
+_Avoid_: Outside content, external input, tainted text
+
+**Recording**:
+A provider's real HTTP answers kept in `tests/recordings/` and replayed over the real client, so an adapter's tests run with no network. Made by hand with `just record`, scrubbed of credentials and addresses; one written from the provider's documentation says so.
+_Avoid_: Fixture, mock
 
 **Routine**:
 A saved instruction for one agent to do a job whenever its trigger fires: at a time, on a repeating schedule, when something has been quiet too long, or when a **Signal** arrives. Anything meant to happen later is a routine, never a task waiting on the **Ledger**.
@@ -193,5 +218,5 @@ A **Routine** that, when it fires, puts a task for the principal on the **Ledger
 _Avoid_: Alarm, nudge
 
 **Feature**:
-An optional part of ea that the principal turns on or off for their install (mail, calendar, drive, off-box backups); one that needs setting up starts off. Everything else is core and always on.
+An optional part of ea that the principal turns on or off for their install (mail, calendar, drive, off-box backups); one that needs setting up starts off. A feature is **off**, **pending** (asked for, but its connection is not made or fails its check) or **on**; while it is not on its verbs are refused and left out of help and `ea whoami`, and routines that need it pause. Everything else is core and always on.
 _Avoid_: Plugin, module, add-on, integration
