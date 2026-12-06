@@ -1081,6 +1081,46 @@
         "title": "Keys",
         "type": "object"
       },
+      "MailAttachmentOut": {
+        "description": "A file that came with a message: untrusted, from `source`.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "untrusted": {
+            "default": true,
+            "title": "Untrusted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "size",
+          "source"
+        ],
+        "title": "MailAttachmentOut",
+        "type": "object"
+      },
       "MailMetaOut": {
         "description": "A message's metadata.",
         "properties": {
@@ -1113,6 +1153,49 @@
           "size"
         ],
         "title": "MailMetaOut",
+        "type": "object"
+      },
+      "MailReadOut": {
+        "description": "A message read: metadata always, the wrapped body only when asked for.",
+        "properties": {
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/MailAttachmentOut"
+            },
+            "title": "Attachments",
+            "type": "array"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MailMetaOut"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          }
+        },
+        "required": [
+          "meta",
+          "attachments"
+        ],
+        "title": "MailReadOut",
         "type": "object"
       },
       "NewAgentItem": {
@@ -3483,6 +3566,100 @@
           }
         },
         "summary": "Post Item"
+      }
+    },
+    "/agent/mail/read": {
+      "get": {
+        "operationId": "read_agent_mail_read_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "title": "Account",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "title": "Message Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "body",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Body",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "save_attachments",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Save Attachments",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailReadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read"
       }
     },
     "/agent/mail/search": {
