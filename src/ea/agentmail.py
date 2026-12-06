@@ -36,6 +36,7 @@ def _meta(raw: dict[str, Any]) -> MailMeta:
         subject=raw.get("subject") or "",
         date=raw.get("timestamp") or "",
         size=int(raw.get("size") or 0),
+        labels=tuple(raw.get("labels") or ()),
     )
 
 

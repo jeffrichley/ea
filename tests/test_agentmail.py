@@ -156,3 +156,11 @@ def test_a_search_never_looks_back_further_than_its_page_cap():
     provider, transport = adapter(exchanges=[LOOKUP, *pages])
     assert provider.search(KEY, "nothing-matches", 5) == []
     assert len(transport.requests) == 1 + MAX_PAGES
+
+
+def test_a_listed_message_carries_its_labels():
+    provider, _ = adapter()
+
+    found = provider.search(KEY, "", 20)
+
+    assert "received" in found[0].labels
