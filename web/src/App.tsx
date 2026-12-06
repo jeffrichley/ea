@@ -1,6 +1,7 @@
 import type { Tab } from "./components/nav";
 import { SideNav } from "./components/SideNav/SideNav";
 import { TabBar } from "./components/TabBar/TabBar";
+import { ConnectReturn } from "./connect/ConnectReturn";
 import { AgentsProvider } from "./items/agents";
 import { useRoute, type TabId } from "./shell/route";
 import { team } from "./threads/assistant";
@@ -28,6 +29,7 @@ export function App() {
 
   return (
     <AgentsProvider agents={team}>
+      <ConnectReturn />
       <div className={styles.shell}>
         <aside className={styles.side}>
           <p className={styles.brand}>ea</p>

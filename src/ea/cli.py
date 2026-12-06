@@ -16,6 +16,8 @@ import httpx
 import typer
 
 from ea.commands import FeatureGroup, register_all
+from ea.features_cli import offer_features
+from ea.github import check as github_check
 from ea.home import DaemonState, EaHome
 from ea.setup import (
     ASSISTANT,
@@ -143,6 +145,10 @@ def setup(
         if (warning := pdf_reader_warning()) is not None:
             typer.echo(warning, err=True)
         made = create_homes(home.files)
+        if (github := github_check()).ok:
+            typer.echo("ok: gh is logged in")
+        else:
+            typer.echo(f"warning: {github.fix}", err=True)
     except SetupError as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
@@ -151,6 +157,7 @@ def setup(
     _start_daemon(home, host, port, launcher)
     state = home.running()
     if state is not None:
+        offer_features()
         typer.echo(f"open ea at {state.url}")
 
 

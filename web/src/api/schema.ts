@@ -1365,7 +1365,7 @@ export interface components {
          */
         AnswerBody: {
             /** Decision */
-            decision?: ("approved" | "declined") | null;
+            decision?: ("approved" | "declined" | "connected") | null;
             /** Edited Payload */
             edited_payload?: string | null;
             /** Option Id */
@@ -1583,6 +1583,16 @@ export interface components {
             client_secret: string;
         };
         /**
+         * ClientStepOut
+         * @description One step of making the OAuth client: a title and the lines to follow.
+         */
+        ClientStepOut: {
+            /** Lines */
+            lines: string[];
+            /** Title */
+            title: string;
+        };
+        /**
          * CloseBody
          * @description The record whose item to cancel.
          */
@@ -1600,13 +1610,15 @@ export interface components {
         };
         /**
          * ConnectionsOut
-         * @description Whether the OAuth client is set, and each connected account.
+         * @description Whether the OAuth client is set, how to make one, and each connected account.
          */
         ConnectionsOut: {
             /** Accounts */
             accounts: components["schemas"]["AccountOut"][];
             /** Client */
             client: boolean;
+            /** Client Steps */
+            client_steps: components["schemas"]["ClientStepOut"][];
         };
         /**
          * DependBody
@@ -4430,11 +4442,13 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SetResult"];
+                };
             };
             /** @description Validation Error */
             422: {

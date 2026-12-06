@@ -192,3 +192,55 @@ def test_setup_says_nothing_of_poppler_when_pdfs_can_be_read(setup):
 
     assert result.exit_code == 0, result.output
     assert "poppler" not in result.output
+
+
+def test_setup_checks_gh_and_goes_on_when_it_is_logged_in(setup):
+    result = setup()
+
+    assert result.exit_code == 0, result.output
+    assert "warning" not in result.output
+
+
+def test_setup_names_the_next_step_when_gh_is_not_logged_in_and_still_finishes(
+    setup, fake_gh, files
+):
+    fake_gh(logged_in=False)
+
+    result = setup()
+
+    assert result.exit_code == 0, result.output
+    assert "gh auth login" in result.output
+    assert (files / "agents" / "assistant").is_dir()
+
+
+def test_setup_names_the_next_step_when_gh_is_not_installed(setup, fake_gh):
+    fake_gh(installed=False)
+
+    result = setup()
+
+    assert result.exit_code == 0, result.output
+    assert "install" in result.output
+
+
+def test_setup_offers_each_feature_and_a_yes_turns_it_on_a_no_leaves_it_off(setup, cli):
+    result = setup(input="n\nn\nn\ny\n")
+
+    assert result.exit_code == 0, result.output
+    states = {
+        f["name"]: f["state"]
+        for f in json.loads(cli("feature", "list", "--json").output)
+    }
+    assert states == {
+        "mail": "off",
+        "calendar": "off",
+        "drive": "off",
+        "offsite-backup": "pending",
+    }
+
+
+def test_setup_with_no_one_to_answer_leaves_every_feature_off(setup, cli):
+    result = setup()
+
+    assert result.exit_code == 0, result.output
+    states = {f["state"] for f in json.loads(cli("feature", "list", "--json").output)}
+    assert states == {"off"}

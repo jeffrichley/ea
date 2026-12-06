@@ -17,8 +17,10 @@ from urllib.parse import parse_qs, urlparse
 
 import typer
 
-from ea import exitcodes
+from ea import exitcodes, github
 from ea.agent_cli import call, refuse_exit
+from ea.google import CLIENT_STEPS
+from ea.secret_cli import show_recovery_key
 
 connect_app = typer.Typer(
     help="Connect Google (mail, calendar, drive) for the principal.",
@@ -27,48 +29,6 @@ connect_app = typer.Typer(
 
 JSON = typer.Option(False, "--json", help="Print JSON.")
 CONSENT_WAIT_SECONDS = 300
-
-CLIENT_STEPS = [
-    (
-        "Make a Google Cloud project",
-        [
-            "Open https://console.cloud.google.com/projectcreate",
-            "Sign in with the Google account you will use for ea.",
-            "Project name: ea. Leave Organization as it is. Click Create.",
-            "Wait for the bell icon (top right) to say the project is created, then "
-            "pick it in the project picker at the top left.",
-        ],
-    ),
-    (
-        "Turn on the three Google services",
-        [
-            "Open each address and click the blue Enable button:",
-            "  Gmail:    https://console.cloud.google.com/apis/library/gmail.googleapis.com",
-            "  Calendar: https://console.cloud.google.com/apis/library/calendar-json.googleapis.com",
-            "  Drive:    https://console.cloud.google.com/apis/library/drive.googleapis.com",
-        ],
-    ),
-    (
-        "Set up the consent screen as Personal",
-        [
-            "Open https://console.cloud.google.com/auth/overview and click Get started.",
-            "App name: ea. User support email: your own address. Click Next.",
-            "Audience: choose Personal (only your own account; no review by Google,",
-            "  and the login does not expire after 7 days). Click Next.",
-            "Contact email: your own address. Tick the agreement box, then Continue, "
-            "then Create.",
-        ],
-    ),
-    (
-        "Make the OAuth client",
-        [
-            "Open https://console.cloud.google.com/auth/clients and click Create client.",
-            "Application type: Desktop app. Name: ea. Click Create.",
-            "A box shows a Client ID and a Client secret. Keep that box open: you will "
-            "paste both next.",
-        ],
-    ),
-]
 
 
 def _principal_only(verb: str) -> None:
@@ -89,13 +49,14 @@ def _walk_through_client() -> None:
         typer.echo("")
     client_id = typer.prompt("Client ID").strip()
     client_secret = typer.prompt("Client secret", hide_input=True).strip()
-    call(
+    stored = call(
         "PUT",
         "/connect/google/client",
         body={"client_id": client_id, "client_secret": client_secret},
         principal=True,
     )
     typer.echo("Saved in the vault.\n")
+    show_recovery_key(stored)
 
 
 class _Listener(HTTPServer):
@@ -177,6 +138,11 @@ def google(
 ) -> None:
     """Walk through the OAuth client (once), then connect an account, one consent each."""
     _principal_only("google")
+    connect_google(new_client=new_client)
+
+
+def connect_google(*, new_client: bool = False) -> None:
+    """The Google connect flow, also run inline by `ea setup` and `ea feature setup`."""
     state = call("GET", "/connect/google", principal=True)
     if new_client or not state["client"]:
         _walk_through_client()
@@ -244,6 +210,17 @@ def check(
         a[kind] and a[kind]["state"] != "ok" for a in found for kind in ("read", "act")
     ):
         raise typer.Exit(exitcodes.FAILED)
+
+
+@connect_app.command("github")
+def github_check() -> None:
+    """Check `gh auth status`: agents run `gh` with the box's token."""
+    _principal_only("github")
+    found = github.check()
+    if found.ok:
+        typer.echo("gh is logged in")
+        return
+    refuse_exit(found.fix or "gh is not logged in", exitcodes.FAILED)
 
 
 def register(app: typer.Typer) -> None:

@@ -11,7 +11,7 @@ import { MentionAnswerItem } from "../MentionAnswerItem/MentionAnswerItem";
 import { MessageItem } from "../MessageItem/MessageItem";
 import { ProgressItem } from "../ProgressItem/ProgressItem";
 import { SecretRequest } from "../SecretRequest/SecretRequest";
-import type { Item, ItemType, UnknownItem } from "../types";
+import type { Item, ItemType, SecretRequestItem, UnknownItem } from "../types";
 
 /** The newest schema version of each type this PWA draws. */
 const drawn: Record<ItemType, number> = {
@@ -37,7 +37,7 @@ export interface ThreadItemProps {
   onApprovalAnswer?: (itemId: string, decision: ApprovalDecision) => void;
   onChoiceAnswer?: (itemId: string, decision: ChoiceDecision) => void;
   onSecretSupply?: (itemId: string, value: string) => void;
-  onSecretConnect?: (itemId: string) => void;
+  onSecretConnect?: (item: SecretRequestItem) => void;
   onSecretDecline?: (itemId: string) => void;
 }
 
@@ -84,7 +84,7 @@ export function ThreadItem({
         <SecretRequest
           item={item}
           onSupply={(value) => onSecretSupply?.(item.id, value)}
-          onConnect={() => onSecretConnect?.(item.id)}
+          onConnect={() => onSecretConnect?.(item)}
           onDecline={() => onSecretDecline?.(item.id)}
         />
       );
