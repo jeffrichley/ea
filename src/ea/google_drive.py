@@ -1,6 +1,6 @@
 """Google Drive behind the drive provider interface.
 
-The credential is a Google token secret's value (`ea.google`): `GoogleRest` opens the
+The credential is a Google token secret's value (`ea.google`): `GoogleApi` opens the
 bearer and maps every failure to a `ProviderError`. The adapter takes an `httpx.Client`,
 so its tests replay recordings over the real client (`ea.recordings`).
 API: https://developers.google.com/workspace/drive/api/reference/rest/v3 (Drive v3,
@@ -18,7 +18,7 @@ from urllib.parse import quote
 import httpx
 
 from ea.drive import DriveFile, DriveMeta
-from ea.google import GoogleRest
+from ea.google import GoogleApi
 from ea.mail import ProviderError
 
 BASE = "https://www.googleapis.com/drive/v3"
@@ -61,7 +61,7 @@ class GoogleDriveProvider:
 
     def __init__(self, client: httpx.Client) -> None:
         """Make every call through `client` (a test hands one over a replay transport)."""
-        self._rest = GoogleRest(client, "Drive")
+        self._api = GoogleApi(client, "Drive")
 
     def find(self, credential: str, query: str, limit: int) -> list[DriveMeta]:
         """Files whose name or text holds `query`, newest first, at most `limit`."""
@@ -69,7 +69,7 @@ class GoogleDriveProvider:
         if query:
             term = _quoted(query)
             q += f" and (name contains {term} or fullText contains {term})"
-        found = self._rest.request(
+        found = self._api.send(
             credential,
             "GET",
             f"{BASE}/files",
@@ -84,7 +84,7 @@ class GoogleDriveProvider:
 
     def metadata(self, credential: str, file_id: str) -> DriveMeta:
         """One file's metadata."""
-        raw = self._rest.request(
+        raw = self._api.send(
             credential, "GET", _file_url(file_id), params={"fields": FIELDS}
         ).json()
         return _meta(raw)
@@ -94,7 +94,7 @@ class GoogleDriveProvider:
         meta = self.metadata(credential, file_id)
         if meta.mime_type in EXPORTS:
             mime, extension = EXPORTS[meta.mime_type]
-            response = self._rest.request(
+            response = self._api.send(
                 credential,
                 "GET",
                 _file_url(file_id, "export"),
@@ -108,7 +108,7 @@ class GoogleDriveProvider:
             raise ProviderError(f"{meta.name} is {kind}: it has no contents to read")
         if meta.size > DOWNLOAD_CAP:
             raise ProviderError(f"{meta.name} is over 25 MB: too large to download")
-        response = self._rest.request(
+        response = self._api.send(
             credential, "GET", _file_url(file_id), params={"alt": "media"}
         )
         return DriveFile(meta, meta.name, meta.mime_type, response.content)
@@ -135,7 +135,7 @@ class GoogleDriveProvider:
             + data
             + f"\r\n--{boundary}--".encode()
         )
-        made = self._rest.request(
+        made = self._api.send(
             credential,
             "POST",
             UPLOAD,
