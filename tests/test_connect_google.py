@@ -373,3 +373,65 @@ def test_connecting_never_turns_a_working_feature_off(box, google):
     box.principal("connect", "check")
 
     assert box.features.get("mail").state == "on"
+
+
+def test_the_github_check_passes_when_gh_is_logged_in(box, fake_gh):
+    assert box.principal("connect", "github").exit_code == 0
+
+
+def test_the_github_check_fails_with_exit_1_when_gh_is_not_logged_in(box, fake_gh):
+    fake_gh(logged_in=False)
+
+    assert box.principal("connect", "github").exit_code == 1
+
+
+def test_the_github_check_fails_with_exit_1_when_gh_is_missing(box, fake_gh):
+    fake_gh(installed=False)
+
+    assert box.principal("connect", "github").exit_code == 1
+
+
+def test_an_agent_cannot_run_the_github_check(box):
+    assert box.agent()("connect", "github").exit_code == 4
+
+
+def test_feature_setup_connects_google_inline_for_a_yes_and_leaves_a_no_off(box):
+    answers = "y\nn\nn\nn\n" + CLIENT + ACCOUNT
+
+    result = box.principal("feature", "setup", input=answers)
+
+    assert result.exit_code == 0, result.output
+    assert box.features.get("mail").state == "on"
+    assert box.features.get("calendar").state == "off"
+    assert box.features.get("drive").state == "off"
+    assert box.features.get("offsite-backup").state == "off"
+
+
+def test_feature_setup_a_denied_consent_leaves_the_feature_pending_and_exits_1(
+    box, browser
+):
+    browser.answer = "deny"
+
+    result = box.principal("feature", "setup", input="y\nn\nn\nn\n" + CLIENT + ACCOUNT)
+
+    assert result.exit_code == 1
+    assert box.features.get("mail").state == "pending"
+
+
+def test_feature_setup_all_no_asks_nothing_of_google(box):
+    result = box.principal("feature", "setup", input="n\nn\nn\nn\n")
+
+    assert result.exit_code == 0, result.output
+    assert "google-client" not in box.credentials.names()
+
+
+def test_feature_setup_shows_the_recovery_key_once_when_it_makes_the_vault(box):
+    first = box.principal("feature", "setup", input="y\nn\nn\nn\n" + CLIENT + ACCOUNT)
+    second = box.principal("feature", "setup", input="n\nn\nn\n" + "n\n")
+
+    assert "recovery key:" in first.output
+    assert "recovery key:" not in second.output
+
+
+def test_an_agent_cannot_run_feature_setup(box):
+    assert box.agent()("feature", "setup").exit_code == 3
