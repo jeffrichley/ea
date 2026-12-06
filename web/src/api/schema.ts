@@ -106,6 +106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/mail/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search */
+        get: operations["search_agent_mail_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/notices/take": {
         parameters: {
             query?: never;
@@ -260,6 +277,23 @@ export interface paths {
         put?: never;
         /** Run */
         post: operations["run_agent_routines__ref__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agent Secrets */
+        get: operations["agent_secrets_agent_secrets_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -646,6 +680,24 @@ export interface paths {
         put?: never;
         /** Unsubscribe */
         post: operations["unsubscribe_push_subscriptions_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Secrets */
+        get: operations["list_secrets_secrets_get"];
+        put?: never;
+        /** Set Secret */
+        post: operations["set_secret_secrets_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1235,6 +1287,22 @@ export interface components {
             p256dh: string;
         };
         /**
+         * MailMetaOut
+         * @description A message's metadata.
+         */
+        MailMetaOut: {
+            /** Date */
+            date: string;
+            /** Id */
+            id: string;
+            /** Sender */
+            sender: string;
+            /** Size */
+            size: number;
+            /** Subject */
+            subject: string;
+        };
+        /**
          * NewAgentItem
          * @description An item an agent posts through `ea post`.
          */
@@ -1650,12 +1718,37 @@ export interface components {
             turns: number;
         };
         /**
+         * SecretOut
+         * @description A secret's name and the agents it is granted to; never its value.
+         */
+        SecretOut: {
+            /** Agents */
+            agents: string[];
+            /** Name */
+            name: string;
+        };
+        /**
          * Seen
          * @description A notice or a failure marked seen: the id of what was.
          */
         Seen: {
             /** Id */
             id: string;
+        };
+        /**
+         * SetSecret
+         * @description A secret to store, and the agents it is granted to (none by default).
+         */
+        SetSecret: {
+            /** Agents */
+            agents: string[];
+            /** Name */
+            name: string;
+            /**
+             * Value
+             * Format: password
+             */
+            value: string;
         };
         /**
          * Skip
@@ -2097,6 +2190,41 @@ export interface operations {
             };
         };
     };
+    search_agent_mail_search_get: {
+        parameters: {
+            query: {
+                account: string;
+                query?: string;
+                limit?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailMetaOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     take_notices_agent_notices_take_post: {
         parameters: {
             query?: never;
@@ -2449,6 +2577,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoutineOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_secrets_agent_secrets_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretOut"][];
                 };
             };
             /** @description Validation Error */
@@ -3213,6 +3372,59 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Subscribed"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_secrets_secrets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretOut"][];
+                };
+            };
+        };
+    };
+    set_secret_secrets_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSecret"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

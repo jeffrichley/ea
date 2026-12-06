@@ -29,7 +29,7 @@ from ea.setup import create_homes
 from ea.store import Store, migrate
 from ea.tokens import TokenRegistry
 from ea.workers import WorkerManager
-from helpers import ManualClock, fixed_clock, free_port
+from helpers import FakeKeyStore, ManualClock, fixed_clock, free_port
 
 # Output reads the same on a laptop and in CI. Typer forces colour when any of these is
 # set (GITHUB_ACTIONS is, on CI) and reads them once, at import, so they go before any
@@ -180,6 +180,8 @@ def make_daemon(tmp_path):
         sock.bind(("127.0.0.1", 0))
         url = f"http://127.0.0.1:{sock.getsockname()[1]}"
         sender = FakePushSender()
+        app_options.setdefault("keys", FakeKeyStore())  # never the real keyring
+        app_options.setdefault("vault_path", tmp_path / "ea-home" / "vault.enc")
         app = create_app(
             store,
             launcher,

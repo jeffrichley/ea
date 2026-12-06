@@ -827,6 +827,40 @@
         "title": "Keys",
         "type": "object"
       },
+      "MailMetaOut": {
+        "description": "A message's metadata.",
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "sender": {
+            "title": "Sender",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sender",
+          "subject",
+          "date",
+          "size"
+        ],
+        "title": "MailMetaOut",
+        "type": "object"
+      },
       "NewAgentItem": {
         "description": "An item an agent posts through `ea post`.",
         "properties": {
@@ -2048,6 +2082,28 @@
         "title": "RunOut",
         "type": "object"
       },
+      "SecretOut": {
+        "description": "A secret's name and the agents it is granted to; never its value.",
+        "properties": {
+          "agents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Agents",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "agents"
+        ],
+        "title": "SecretOut",
+        "type": "object"
+      },
       "Seen": {
         "description": "A notice or a failure marked seen: the id of what was.",
         "properties": {
@@ -2060,6 +2116,37 @@
           "id"
         ],
         "title": "Seen",
+        "type": "object"
+      },
+      "SetSecret": {
+        "description": "A secret to store, and the agents it is granted to (none by default).",
+        "properties": {
+          "agents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Agents",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 64,
+            "pattern": "[a-z0-9][a-z0-9._-]*",
+            "title": "Name",
+            "type": "string"
+          },
+          "value": {
+            "format": "password",
+            "title": "Value",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "agents"
+        ],
+        "title": "SetSecret",
         "type": "object"
       },
       "Skip": {
@@ -3071,6 +3158,85 @@
         "summary": "Post Item"
       }
     },
+    "/agent/mail/search": {
+      "get": {
+        "operationId": "search_agent_mail_search_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "title": "Account",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Query",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MailMetaOut"
+                  },
+                  "title": "Response Search Agent Mail Search Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search"
+      }
+    },
     "/agent/notices/take": {
       "post": {
         "description": "Hand a chat session its thread's pending notices, once each.\n\nA worker session, or one whose agent does not hold the thread, gets none.",
@@ -3675,6 +3841,56 @@
           }
         },
         "summary": "Run"
+      }
+    },
+    "/agent/secrets": {
+      "get": {
+        "operationId": "agent_secrets_agent_secrets_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SecretOut"
+                  },
+                  "title": "Response Agent Secrets Agent Secrets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Agent Secrets"
       }
     },
     "/agent/tasks": {
@@ -4812,6 +5028,75 @@
           }
         },
         "summary": "Unsubscribe"
+      }
+    },
+    "/secrets": {
+      "get": {
+        "operationId": "list_secrets_secrets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SecretOut"
+                  },
+                  "title": "Response List Secrets Secrets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Secrets"
+      },
+      "post": {
+        "operationId": "set_secret_secrets_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetSecret"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Secret"
       }
     },
     "/tasks": {

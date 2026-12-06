@@ -13,6 +13,8 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from cryptography.fernet import Fernet
+
 from ea.launcher import StartRequest, TextDelta
 
 
@@ -25,6 +27,16 @@ def fixed_clock():
         return datetime(2026, 1, 1, 0, 0, state["n"], tzinfo=UTC)
 
     return clock
+
+
+class FakeKeyStore:
+    """A vault key held in memory: tests never touch the real OS keyring."""
+
+    def __init__(self) -> None:
+        self._key = Fernet.generate_key()
+
+    def key(self) -> bytes:
+        return self._key
 
 
 class ManualClock:

@@ -295,6 +295,29 @@ recall_followups_table = sa.Table(
     sa.Column("at", sa.String, nullable=False),
 )
 
+# Which agent may use which secret (secret x agent); see `ea.credentials`. The vault
+# holds the values, never this table.
+secret_grants_table = sa.Table(
+    "secret_grants",
+    metadata,
+    sa.Column("secret", sa.String, primary_key=True),
+    sa.Column("agent", sa.String, primary_key=True),
+)
+
+# Every use of a secret, or refusal to use it: who, what, which verb and its tag,
+# when, and how it went. Never a value.
+secret_uses_table = sa.Table(
+    "secret_uses",
+    metadata,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("agent", sa.String, nullable=False, index=True),
+    sa.Column("secret", sa.String, nullable=False, index=True),
+    sa.Column("verb", sa.String, nullable=False),
+    sa.Column("tag", sa.String, nullable=False),
+    sa.Column("at", sa.String, nullable=False),
+    sa.Column("outcome", sa.String, nullable=False),
+)
+
 Clock = Callable[[], datetime]
 SchemaState = Literal["missing", "outdated", "current"]
 

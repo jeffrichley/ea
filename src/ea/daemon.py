@@ -37,6 +37,7 @@ from ea.attachments_api import (
 from ea.brief_api import brief_router
 from ea.commitment_api import commitment_router
 from ea.commitment_tasks import CommitmentTasks
+from ea.credentials import Credentials
 from ea.demo import demo_script
 from ea.graph_api import graph_router
 from ea.home import DaemonState, EaHome
@@ -44,6 +45,8 @@ from ea.hygiene_routine import ensure_hygiene_routines
 from ea.launcher import FakeLauncher, Launcher
 from ea.ledger import ASSISTANT, BLOCKED, CANCELLED, DONE, PRINCIPAL, Ledger, Task
 from ea.limits import UsageLimits
+from ea.mail import FakeMailProvider, MailProvider
+from ea.mail_api import mail_router
 from ea.memory.stores import MemoryStores
 from ea.push import FakePushSender, Presence, PushSender, PushService, WebPushSender
 from ea.push_api import push_router
@@ -56,11 +59,13 @@ from ea.routine_loop import RoutineLoop
 from ea.routine_output import Delivery
 from ea.routines import Routines
 from ea.sdk_launcher import SdkLauncher
+from ea.secret_api import secret_router
 from ea.sessions import SessionManager, SessionSettings, item_data
 from ea.signals import Signals, set_acting
 from ea.store import Item, Store, Thread, make_gist, migrate
 from ea.task_api import principal_router, task_router
 from ea.tokens import TokenRegistry
+from ea.vault import KeyringKeyStore, KeyStore, Vault
 from ea.workers import DISPATCH_EVERY_SECONDS, WorkerManager
 
 KEEPALIVE_SECONDS = 15
@@ -326,6 +331,9 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     push_sender: PushSender | None = None,
     stores_root: Path | None = None,
     hygiene_routines: bool = False,
+    vault_path: Path | None = None,
+    keys: KeyStore | None = None,
+    mail: MailProvider | None = None,
 ) -> FastAPI:
     """Build the daemon's app over `store`, running sessions through `launcher`.
 
@@ -337,6 +345,9 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     that became startable by the clock; None leaves that to the caller. `push_sender`
     delivers web pushes (the real one when None). `stores_root` is the directory of the
     agents' Stores (`EaHome.stores` when None), reached on `app.state.memory`.
+    `vault_path` is the encrypted vault file (`vault.enc` in the data dir when None),
+    opened with the key `keys` holds (the OS keyring's when None). `mail` is the mail
+    provider credentialed verbs call (the fake one until a real provider lands).
     `hygiene_routines` gives every home its weekly memory-hygiene routine now and on
     each pass of the routine loop, so a home made later gets one too.
     Attachments are kept in `attachments/` beside the agents' homes.
@@ -439,6 +450,16 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     app.state.sessions = sessions
     app.state.routines = routines
     app.state.routine_loop = routine_loop
+    install = EaHome.from_env()
+    credentials = Credentials(
+        Vault(
+            vault_path or install.vault,
+            keys or KeyringKeyStore(str(install.root)),
+        ),
+        store,
+    )
+    app.state.credentials = credentials
+    mail_provider = mail or FakeMailProvider()
     for router in (
         agent_router(store, sessions, tokens, ledger, workers),
         attachments_router(store, files),
@@ -453,6 +474,8 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         routine_router(routines, routine_loop, ledger, session_dependency(tokens)),
         graph_router(),
         recall_router(recaller, session_dependency(tokens)),
+        secret_router(credentials, tokens, session_dependency(tokens), agents_root),
+        mail_router(credentials, mail_provider, session_dependency(tokens)),
     ):
         app.include_router(router)
 
@@ -573,6 +596,8 @@ def serve(
         push_sender=_make_push_sender(launcher_name),
         stores_root=home.stores,
         hygiene_routines=True,
+        vault_path=home.vault,
+        keys=KeyringKeyStore(str(home.root)),
     )
     home.write_state(DaemonState(pid=os.getpid(), host=host, port=port))
     try:

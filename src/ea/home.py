@@ -83,6 +83,11 @@ class EaHome:
         return self.root / "daemon.log"
 
     @property
+    def vault(self) -> Path:
+        """The encrypted vault file; its key is in the OS keyring, not here."""
+        return self.root / "vault.enc"
+
+    @property
     def agents(self) -> Path:
         """The directory holding each agent's home, in the files dir."""
         return self.files / "agents"

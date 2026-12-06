@@ -93,8 +93,25 @@ def pdf_reader_warning() -> str | None:
     )
 
 
-# Raw sqlite on a store is refused: the Store's verbs are the only way in.
-DENY_RULES = ("Bash(sqlite3:*)", "Bash(*sqlite3 *)", "Read(**/stores/*.db*)")
+# Raw sqlite on a store is refused: the Store's verbs are the only way in. So is
+# anything that reaches a secret (ADR 0005): the vault file, its key (the OS keyring,
+# or a key file), and environment dumps.
+DENY_RULES = (
+    "Bash(sqlite3:*)",
+    "Bash(*sqlite3 *)",
+    "Read(**/stores/*.db*)",
+    "Read(**/vault.enc*)",
+    "Read(**/vault.key*)",
+    "Bash(*vault.enc*)",
+    "Bash(*vault.key*)",
+    "Bash(security:*)",
+    "Bash(secret-tool:*)",
+    "Bash(keyring:*)",
+    "Bash(env:*)",
+    "Bash(printenv:*)",
+    "Bash(*/proc/*/environ*)",
+    "Read(/proc/*/environ)",
+)
 
 
 def assistant_settings() -> dict[str, object]:
