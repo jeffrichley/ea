@@ -82,7 +82,7 @@ class MailSource(Protocol):
         ...
 
 
-def _when(date: str) -> datetime:
+def when(date: str) -> datetime:
     """A message's date as an aware time; one that does not parse sorts first."""
     try:
         parsed = datetime.fromisoformat(date)
@@ -91,8 +91,15 @@ def _when(date: str) -> datetime:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
-def _encode(when: datetime, ids: set[str]) -> str:
-    return json.dumps({"date": when.isoformat(), "ids": sorted(ids)})
+def encode_cursor(at: datetime, ids: set[str], **more: str) -> str:
+    """A cursor: the newest date seen and the ids seen at it, plus a source's own `more`."""
+    return json.dumps({"date": at.isoformat(), "ids": sorted(ids), **more})
+
+
+def decode_cursor(cursor: str) -> tuple[datetime, set[str], dict[str, str]]:
+    """The date, the ids and the whole of a cursor `encode_cursor` made."""
+    kept = json.loads(cursor)
+    return datetime.fromisoformat(kept["date"]), set(kept["ids"]), kept
 
 
 class SearchSource:
@@ -125,30 +132,29 @@ class SearchSource:
             account_secret(mailbox),
             lambda key: self._provider.search(key, "", self._page),
         )
-        ordered = sorted(listed, key=lambda m: (_when(m.date), m.id))
+        ordered = sorted(listed, key=lambda m: (when(m.date), m.id))
         if cursor is None:
-            start = _when(ordered[-1].date) if ordered else _when("")
+            start = when(ordered[-1].date) if ordered else when("")
             return Polled(
-                [], _encode(start, {m.id for m in ordered if _when(m.date) == start})
+                [],
+                encode_cursor(start, {m.id for m in ordered if when(m.date) == start}),
             )
-        kept = json.loads(cursor)
-        when = datetime.fromisoformat(kept["date"])
-        ids: set[str] = set(kept["ids"])
+        newest, ids, _ = decode_cursor(cursor)
         arrivals: list[Arrival] = []
         for meta in ordered:
-            at = _when(meta.date)
-            if at < when or (at == when and meta.id in ids):
+            at = when(meta.date)
+            if at < newest or (at == newest and meta.id in ids):
                 continue
-            if at > when:
-                when, ids = at, set()
+            if at > newest:
+                newest, ids = at, set()
             ids.add(meta.id)
-            arrivals.append(Arrival(meta, _encode(when, ids)))
+            arrivals.append(Arrival(meta, encode_cursor(newest, ids)))
         if len(listed) >= self._page and len(arrivals) >= self._page:
             log.warning(
                 "mail poll of %s: a whole page was new; older mail may be missed",
                 mailbox,
             )
-        return Polled(arrivals, _encode(when, ids))
+        return Polled(arrivals, encode_cursor(newest, ids))
 
 
 class CombinedSource:

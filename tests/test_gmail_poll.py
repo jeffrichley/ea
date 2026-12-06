@@ -148,3 +148,44 @@ def test_an_account_with_an_agentmail_key_is_not_polled_as_gmail(make_box):
     assert "date" in json.loads(
         box.poller.cursor("me")
     )  # AgentMail's cursor, not Gmail's
+
+
+class HistoryFake(FakeMailProvider):
+    """A stand-in with Gmail's history verbs: every message after the start is new."""
+
+    def history_id(self, credential):
+        return str(len(self.messages))
+
+    def added_since(self, credential, start):
+        added = [(str(i + 1), m.meta.id) for i, m in enumerate(self.messages)]
+        return added[int(start) :], str(len(self.messages))
+
+    def meta(self, credential, message_id):
+        return next(m.meta for m in self.messages if m.meta.id == message_id)
+
+
+def test_a_stand_in_with_history_verbs_is_polled_like_gmail(make_daemon, tmp_path):
+    (tmp_path / "agents" / "assistant").mkdir(parents=True)
+    fake = HistoryFake()
+    daemon = make_daemon(
+        mail=FakeMailProvider(),
+        gmail=fake,
+        keys=FakeKeyStore(),
+        clock=ManualClock(),
+    )
+    features = daemon.app.state.features
+    features.verifiers["mail"] = lambda: None
+    features.turn_on("mail")
+    daemon.app.state.credentials.set_secret("google-me-read", TOKEN, [])
+    poller = daemon.app.state.mail_poller
+    poller.poll()  # the first poll only finds where to start
+
+    fake.messages.append(
+        MailBody(
+            MailMeta("h1", "ada@example.com", "Hi", "2026-01-01T09:00:00Z", 2), "x"
+        )
+    )
+
+    assert poller.poll() == 1
+    [signal] = daemon.app.state.signals.list_all(SIGNAL)
+    assert signal.subject["message"] == "h1"

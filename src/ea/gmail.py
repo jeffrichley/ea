@@ -13,13 +13,13 @@ API: https://developers.google.com/gmail/api/reference/rest (base
 import base64
 from datetime import UTC, datetime
 from email.message import EmailMessage
-from typing import Any
+from typing import Any, Protocol
 from urllib.parse import quote
 
 import httpx
 
 from ea.google import GoogleApi
-from ea.mail import MailAttachment, MailBody, MailMeta, ProviderError
+from ea.mail import MailAttachment, MailBody, MailMeta, MailProvider, ProviderError
 
 BASE = "https://gmail.googleapis.com/gmail/v1/users/me"
 PAGE = 100  # Gmail's default page; a larger limit follows `nextPageToken`
@@ -96,6 +96,28 @@ def _message(to: str, subject: str, text: str) -> EmailMessage:
 
 def _raw(message: EmailMessage) -> str:
     return base64.urlsafe_b64encode(message.as_bytes()).decode()
+
+
+class HistoryProvider(MailProvider, Protocol):
+    """A mail provider that can say what arrived since a history id (Gmail's way).
+
+    What `GmailSource` polls through; a stand-in that implements these is wired the same
+    as `GmailProvider`.
+    """
+
+    def history_id(self, credential: str) -> str:
+        """The mailbox's current history id: where a poll's cursor starts."""
+        ...
+
+    def added_since(
+        self, credential: str, start: str
+    ) -> tuple[list[tuple[str, str]], str]:
+        """(history record id, message id) pairs added after `start`, and the id to go on from."""
+        ...
+
+    def meta(self, credential: str, message_id: str) -> MailMeta | None:
+        """One message's metadata; None when it is gone."""
+        ...
 
 
 class GmailProvider:
