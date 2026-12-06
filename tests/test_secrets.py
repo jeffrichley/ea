@@ -13,7 +13,7 @@ from ea.mail import FakeMailProvider, MailBody, MailMeta, MailProvider
 from ea.setup import assistant_settings
 from ea.store import alembic_config, migrate
 from ea.vault import Vault, VaultError
-from helpers import FakeKeyStore
+from helpers import FakeKeyStore, unmarked
 
 VALUE = "s3cr3t-token-VALUE-9f2c"
 INBOX = [
@@ -164,16 +164,10 @@ def test_a_granted_agent_searches_mail_and_gets_metadata_only(box, mail):
     )
 
     assert result.exit_code == 0, result.output
-    found = json.loads(result.output)
-    assert found == [
-        {
-            "id": "m2",
-            "sender": "bob@example.com",
-            "subject": "Invoice",
-            "date": "2026-01-02",
-            "size": 340,
-        }
-    ]
+    [found] = json.loads(result.output)
+    assert set(found) == {"id", "sender", "subject", "date", "size"}  # no body
+    assert unmarked(found["sender"]) == "bob@example.com"
+    assert unmarked(found["subject"]) == "Invoice"
     assert mail.seen == [VALUE]  # the provider got the value, the agent did not
     assert VALUE not in result.output
 

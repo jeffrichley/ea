@@ -34,13 +34,15 @@ from ea.credentials import Credentials, SecretRefusedError
 from ea.features import ON, Features
 from ea.mail import MailMeta, MailProvider, ProviderError, account_secret
 from ea.signals import Signals
-from ea.store import Store, make_gist
+from ea.store import Store
+from ea.untrusted import mark
 from ea.vault import VaultError
 
 log = logging.getLogger(__name__)
 
 SIGNAL = "mail.received"
 signals.EXTRA_SIGNALS[SIGNAL] = ("mailbox", "from", "label", "subject")
+signals.OUTSIDE_FIELDS[SIGNAL] = ("from", "subject")
 
 POLL_EVERY = timedelta(minutes=3)  # a mailbox is polled this often
 TICK_SECONDS = 30.0  # how often the daemon asks whether a poll is due
@@ -258,6 +260,7 @@ class MailPoller:
             "subject": mail.subject,
             "message": mail.id,
         }
-        self._signals.record(
-            SIGNAL, subject, make_gist(f"New mail from {sender}: {mail.subject}")
-        )
+        source = f"mail {mailbox} {mail.id}"
+        # `mark` folds each part to one capped line, so the gist stays one line
+        gist = f"New mail from {mark(sender, source, cap=60)}: {mark(mail.subject, source)}"
+        self._signals.record(SIGNAL, subject, gist)

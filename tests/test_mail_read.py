@@ -6,7 +6,7 @@ import pytest
 
 from ea.mail import FakeMailProvider, MailAttachment, MailBody, MailMeta
 from ea.untrusted import CAP
-from helpers import FakeKeyStore
+from helpers import FakeKeyStore, unmarked
 
 VALUE = "s3cr3t-token-VALUE-9f2c"
 LONG = (
@@ -80,9 +80,30 @@ def box(make_daemon, agent_cli, tmp_path, mail):
 def test_read_returns_metadata_and_no_body_by_default(box, mail):
     got = box.read("short")
 
-    assert got["meta"]["sender"] == "eve@example.com"
+    assert unmarked(got["meta"]["sender"]) == "eve@example.com"
     assert got["body"] is None
     assert mail.seen == [VALUE]
+
+
+def test_sender_and_subject_are_outside_text_marked_untrusted_in_read_and_search(
+    box, mail
+):
+    mail.messages.append(
+        MailBody(
+            MailMeta("hostile", "Eve <eve@example.com>", TRAP, "2026-01-02", 5), "x"
+        )
+    )
+
+    read = box.read("hostile")["meta"]
+    found = json.loads(
+        box.agent()("mail", "search", "--account", "pepper", "--json").output
+    )
+    listed = next(m for m in found if m["id"] == "hostile")
+
+    for meta in (read, listed):
+        assert unmarked(meta["sender"]) == "Eve <eve@example.com>"
+        assert meta["subject"].count("</untrusted>") == 1  # the trap can't close it
+        assert "\n" not in meta["subject"]
 
 
 def test_body_is_html_stripped_and_wrapped_untrusted_with_its_source(box):

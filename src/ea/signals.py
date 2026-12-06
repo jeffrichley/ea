@@ -47,6 +47,7 @@ from ea.store import (
     tasks_table,
 )
 from ea.timeutil import iso
+from ea.untrusted import mark
 
 if TYPE_CHECKING:
     from ea.ledger import Ledger, Task
@@ -71,6 +72,9 @@ FEATURE_FIELDS = ("feature", "state", "by")
 # Signals other modules own (`mail.received`): name -> the subject fields a filter may
 # name. A module adds its own here, once, at import.
 EXTRA_SIGNALS: dict[str, tuple[str, ...]] = {}
+# The subject fields of those signals that hold outside text (a sender, a title): a
+# run's brief shows them marked untrusted. Filters still match the raw value.
+OUTSIDE_FIELDS: dict[str, tuple[str, ...]] = {}
 ITEM_PREFIX = "item."
 
 # The task whose session is making the request being served, if there is one.
@@ -149,7 +153,12 @@ class Signal:
 
     def line(self) -> str:
         """The signal as a line of a run's brief."""
-        return f"{self.created_at} {self.type}: {self.gist} {self.subject}"
+        outside = OUTSIDE_FIELDS.get(self.type, ())
+        subject = {
+            k: mark(v, f"{self.type} {k}") if k in outside and isinstance(v, str) else v
+            for k, v in self.subject.items()
+        }
+        return f"{self.created_at} {self.type}: {self.gist} {subject}"
 
 
 def _signal(row: sa.Row[Any]) -> Signal:

@@ -69,6 +69,20 @@ def strip_html(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
+def mark(text: str, source: str, *, cap: int = 100) -> str:
+    """One-line outside text (a sender, a subject, a title) marked inline as untrusted.
+
+    The short form of `wrap_untrusted` for a field that sits in a line of output: kept
+    as it is (`Ada <ada@x.org>` is an address, not markup), whitespace folded to one line,
+    cut to `cap` characters, and a marker inside can't close the wrapper. `source` is written by ea, never taken from the text.
+    """
+    line = " ".join(text.split())
+    if len(line) > cap:
+        line = line[: cap - 1] + "…"
+    body = _MARKER.sub(lambda m: f"&lt;{m.group(1)}{TAG}", line)
+    return f'<{TAG} source="{escape(source, quote=True)}">{body}</{TAG}>'
+
+
 def wrap_untrusted(
     text: str,
     source: str,

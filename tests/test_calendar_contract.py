@@ -17,6 +17,7 @@ from helpers import (
     CALENDAR_WINDOW,
     fake_calendar,
     gcal_calendar,
+    unmarked,
 )
 
 BACKENDS = {"fake": fake_calendar, "gcal": gcal_calendar}
@@ -56,7 +57,7 @@ def events(box, *args, window=CALENDAR_WINDOW):
 
 
 def id_of(box, title):
-    (found,) = [e for e in events(box) if e["title"] == title]
+    (found,) = [e for e in events(box) if unmarked(e["title"]) == title]
     return found["id"]
 
 
@@ -68,7 +69,7 @@ def show(box, title, *flags):
 
 def test_list_gives_the_window_earliest_first_and_no_description(calendar):
     found = events(calendar())
-    assert [e["title"] for e in found] == ["Standup", "Planning", "Offsite"]
+    assert [unmarked(e["title"]) for e in found] == ["Standup", "Planning", "Offsite"]
     for e in found:
         assert {"id", "title", "start", "end", "attendees", "response"} <= set(e)
         assert e["description"] is None
@@ -82,7 +83,9 @@ def test_list_shows_the_accounts_own_answer_to_an_invitation(calendar):
 
 def test_list_honours_the_window_and_the_limit(calendar):
     box = calendar()
-    assert [e["title"] for e in events(box, window=CALENDAR_NARROW)] == ["Standup"]
+    assert [unmarked(e["title"]) for e in events(box, window=CALENDAR_NARROW)] == [
+        "Standup"
+    ]
     assert len(events(box, "--limit", "2")) == 2
 
 

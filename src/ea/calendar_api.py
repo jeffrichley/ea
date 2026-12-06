@@ -19,7 +19,7 @@ from ea.features import Features
 from ea.google import Access, token_secret
 from ea.provider_api import REFUSALS, refusal
 from ea.tokens import AgentSession
-from ea.untrusted import wrap_untrusted
+from ea.untrusted import mark, wrap_untrusted
 
 WEEK = timedelta(days=7)  # a list with no window looks this far ahead
 _DATE_LENGTH = len("2026-12-07")
@@ -100,14 +100,14 @@ def _out(
     more: Callable[[int], str] | None,
     offset: int = 0,
 ) -> EventOut:
-    """`event` as the API shows it; with `more`, its description wrapped from `offset`."""
+    """`event` as the API shows it: title and location marked, and with `more`, its description wrapped from `offset`."""
     out = EventOut(
         id=event.id,
-        title=event.title,
+        title=mark(event.title, source),
         start=event.start,
         end=event.end,
         attendees=list(event.attendees),
-        location=event.location,
+        location=mark(event.location, source) if event.location else "",
         response=event.response,
         updated=event.updated,
     )

@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import re
 import socket
 import sqlite3
 import stat
@@ -513,3 +514,10 @@ def gcal_calendar(scenario: str):
 
     transport = ReplayTransport(load(RECORDINGS / "gcal" / f"{scenario}.json"))
     return GoogleCalendarProvider(httpx.Client(transport=transport))
+
+
+def unmarked(field: str) -> str:
+    """An outside-text field without its inline untrusted marker."""
+    found = re.fullmatch(r'<untrusted source="[^"]*">(.*)</untrusted>', field)
+    assert found, f"not marked untrusted: {field}"
+    return found.group(1)

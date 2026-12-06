@@ -37,7 +37,8 @@ from ea.mail import ProviderError
 from ea.routine_triggers import OnSignal
 from ea.routines import Routines
 from ea.signals import Signals
-from ea.store import ACTIVE, Store, make_gist
+from ea.store import ACTIVE, Store
+from ea.untrusted import mark as mark_untrusted
 from ea.vault import VaultError
 
 log = logging.getLogger(__name__)
@@ -51,6 +52,8 @@ signals.EXTRA_SIGNALS[ADDED] = FIELDS
 signals.EXTRA_SIGNALS[CHANGED] = FIELDS
 signals.EXTRA_SIGNALS[CANCELLED] = FIELDS
 signals.EXTRA_SIGNALS[STARTING] = (*FIELDS, "minutes")
+for _type in (ADDED, CHANGED, CANCELLED, STARTING):
+    signals.OUTSIDE_FIELDS[_type] = ("title",)
 
 POLL_EVERY = timedelta(minutes=3)  # an account is polled this often
 TICK_SECONDS = 30.0  # how often the daemon asks whether a poll or a start is due
@@ -189,9 +192,8 @@ class CalendarPoller:
 
     def _record(self, type_: str, account: str, event: CalendarEvent, what: str) -> int:
         subject = {"account": account, "event": event.id, "title": event.title}
-        self._signals.record(
-            type_, subject, make_gist(f"{what}: {event.title} at {event.start}")
-        )
+        title = mark_untrusted(event.title, f"calendar {account} {event.id}")
+        self._signals.record(type_, subject, f"{what}: {title} at {event.start}")
         return 1
 
     def _asked_minutes(self) -> set[int]:
@@ -250,7 +252,8 @@ class CalendarPoller:
                     self._signals.record(
                         STARTING,
                         subject,
-                        make_gist(f"{title} starts in {minutes} minutes"),
+                        f"{mark_untrusted(title, f'calendar {account} {event_id}')}"
+                        f" starts in {minutes} minutes",
                     )
                     count += 1
             kept = {m for m in told if m.split("|")[0] in seen}

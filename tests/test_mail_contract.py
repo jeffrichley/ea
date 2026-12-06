@@ -12,7 +12,7 @@ import pytest
 
 from ea import exitcodes
 from ea.untrusted import CAP
-from helpers import agentmail_mailbox, fake_mailbox, gmail_mailbox
+from helpers import agentmail_mailbox, fake_mailbox, gmail_mailbox, unmarked
 
 BACKENDS = {
     "fake": fake_mailbox,
@@ -49,7 +49,11 @@ def read(box, subject, *flags):
 
 def test_search_lists_metadata_newest_first_and_never_a_body(mailbox):
     found = messages(mailbox())
-    assert [m["subject"] for m in found] == ["Hello", "Long news", "Invoice 42 due"]
+    assert [unmarked(m["subject"]) for m in found] == [
+        "Hello",
+        "Long news",
+        "Invoice 42 due",
+    ]
     for m in found:
         assert {"id", "sender", "subject", "date", "size"} <= set(m)
         assert "body" not in m
@@ -57,14 +61,18 @@ def test_search_lists_metadata_newest_first_and_never_a_body(mailbox):
 
 def test_search_matches_sender_or_subject_and_honours_the_limit(mailbox):
     box = mailbox()
-    assert [m["subject"] for m in messages(box, "invoice")] == ["Invoice 42 due"]
-    assert [m["subject"] for m in messages(box, "news@example.com")] == ["Long news"]
+    assert [unmarked(m["subject"]) for m in messages(box, "invoice")] == [
+        "Invoice 42 due"
+    ]
+    assert [unmarked(m["subject"]) for m in messages(box, "news@example.com")] == [
+        "Long news"
+    ]
     assert len(messages(box, "--limit", "2")) == 2
 
 
 def test_read_gives_metadata_without_a_body_unless_asked(mailbox):
     message = read(mailbox(), "Invoice 42")
-    assert message["meta"]["subject"] == "Invoice 42 due"
+    assert unmarked(message["meta"]["subject"]) == "Invoice 42 due"
     assert message["body"] is None
 
 

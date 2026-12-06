@@ -14,11 +14,11 @@ from pydantic import BaseModel
 
 from ea.credentials import Credentials
 from ea.features import Features
-from ea.mail import MailProvider
+from ea.mail import MailMeta, MailProvider
 from ea.mail_routing import MailRouting
 from ea.provider_api import REFUSALS, refusal, safe_name, save_file, task_folder
 from ea.tokens import AgentSession
-from ea.untrusted import wrap_untrusted
+from ea.untrusted import mark, wrap_untrusted
 
 
 class MailMetaOut(BaseModel):
@@ -29,6 +29,18 @@ class MailMetaOut(BaseModel):
     subject: str
     date: str
     size: int
+
+
+def _meta_out(m: MailMeta, account: str) -> MailMetaOut:
+    """`m` as the API shows it: the sender and subject are outside text, marked."""
+    source = f"mail {account} {m.id}"
+    return MailMetaOut(
+        id=m.id,
+        sender=mark(m.sender, source),
+        subject=mark(m.subject, source),
+        date=m.date,
+        size=m.size,
+    )
 
 
 class MailAttachmentOut(BaseModel):
@@ -173,12 +185,7 @@ def mail_router(
             "mail search",
             lambda provider, credential: provider.search(credential, query, limit),
         )
-        return [
-            MailMetaOut(
-                id=m.id, sender=m.sender, subject=m.subject, date=m.date, size=m.size
-            )
-            for m in found
-        ]
+        return [_meta_out(m, account) for m in found]
 
     @router.get("/read", response_model=MailReadOut)
     def read(  # noqa: PLR0913, PLR0917 -- query parameters of one route
@@ -204,13 +211,7 @@ def mail_router(
                 for i, a in enumerate(message.attachments)
             }
         out = MailReadOut(
-            meta=MailMetaOut(
-                id=message.meta.id,
-                sender=message.meta.sender,
-                subject=message.meta.subject,
-                date=message.meta.date,
-                size=message.meta.size,
-            ),
+            meta=_meta_out(message.meta, account),
             attachments=[
                 MailAttachmentOut(
                     name=safe_name(a.name),

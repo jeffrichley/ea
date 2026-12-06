@@ -10,7 +10,7 @@ import pytest
 
 from ea import exitcodes
 from ea.mail import FakeMailProvider
-from helpers import FakeKeyStore, gmail_mailbox
+from helpers import FakeKeyStore, gmail_mailbox, unmarked
 
 TOKEN = json.dumps({"access_token": "ya29.token-VALUE"})
 
@@ -67,7 +67,7 @@ def test_an_account_with_google_tokens_goes_to_gmail(mailboxes):
     box = mailboxes("google-jeff-read")
     result = box.run("jeff", "search")
     assert result.exit_code == 0, result.output
-    assert [m["subject"] for m in json.loads(result.output)][0] == "Hello"
+    assert unmarked([m["subject"] for m in json.loads(result.output)][0]) == "Hello"
     assert box.fake.seen == []
 
 

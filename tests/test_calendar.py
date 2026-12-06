@@ -6,7 +6,7 @@ import pytest
 
 from ea import exitcodes
 from ea.calendars import CalendarEvent, FakeCalendarProvider
-from helpers import CALENDAR_WINDOW, fake_calendar
+from helpers import CALENDAR_WINDOW, fake_calendar, unmarked
 
 START, END = "2026-12-10T12:00:00-05:00", "2026-12-10T13:00:00-05:00"
 
@@ -30,10 +30,10 @@ def test_what_was_created_responded_to_and_changed_shows_in_the_next_list(box):
     box.run("respond", standup["id"], "declined")
     box.run("update", standup["id"], "--title", "Standup (moved)")
     after = {e["id"]: e for e in listed(box)}
-    assert after[made]["title"] == "Lunch"
+    assert unmarked(after[made]["title"]) == "Lunch"
     assert after[made]["attendees"] == ["a@example.com"]
     assert after[standup["id"]]["response"] == "declined"
-    assert after[standup["id"]]["title"] == "Standup (moved)"
+    assert unmarked(after[standup["id"]]["title"]) == "Standup (moved)"
 
 
 def test_a_description_given_to_create_is_kept_unwrapped_in_the_provider(calendar_box):
@@ -91,4 +91,4 @@ def test_a_list_with_no_window_looks_a_week_ahead_from_now(calendar_box):
         FakeCalendarProvider(events=[soon, later])
     )  # the test clock starts 2026-01-01
     found = json.loads(box.run("list", "--json").output)
-    assert [e["title"] for e in found] == ["Soon"]
+    assert [unmarked(e["title"]) for e in found] == ["Soon"]
