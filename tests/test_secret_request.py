@@ -237,6 +237,17 @@ def test_an_agent_token_cannot_link_or_widen(box, agent_cli):
     assert credentials(box).grants() == {"shared-mail-key": []}
 
 
+def test_the_principal_lists_the_agents_a_secret_can_go_to(box, agent_cli, tmp_path):
+    (tmp_path / "agents" / "scout").mkdir()
+    session, _ = make_session(box)
+
+    assert box.client.get("/secrets/agents").json() == ["assistant", "scout"]
+    refused = box.client.get(
+        "/secrets/agents", headers={"Authorization": f"Bearer {session.token}"}
+    )
+    assert refused.status_code == 403
+
+
 def test_the_value_reaches_a_verb_through_the_grant(box, agent_cli):
     _, thread, item = file_secret(box, agent_cli)
     answer(box, thread, item, value=VALUE)

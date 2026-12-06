@@ -82,6 +82,13 @@ def secret_router(  # noqa: C901 -- wiring: one route per endpoint
         if token and tokens.lookup(token) is not None:
             raise refuse(403, f"only the principal does this: ask them to run `{ask}`")
 
+    @router.get("/secrets/agents", response_model=list[str])
+    def secret_agents(
+        authorization: Annotated[str | None, Header()] = None,
+    ) -> list[str]:
+        principal_only(authorization, "ea secret list")
+        return sorted(p.name for p in agents_root.iterdir() if p.is_dir())
+
     @router.post("/secrets", response_model=SetResult)
     def set_secret(
         body: SetSecret, authorization: Annotated[str | None, Header()] = None
