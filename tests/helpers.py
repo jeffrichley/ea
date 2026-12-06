@@ -38,6 +38,9 @@ class FakeKeyStore:
     def key(self) -> bytes:
         return self._key
 
+    def store(self, key: bytes) -> None:
+        self._key = key
+
 
 class ManualClock:
     """A clock that stands still until the test moves it."""

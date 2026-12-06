@@ -77,6 +77,7 @@ def read(  # noqa: PLR0913, PLR0917 -- one option per flag
         typer.echo(message["body"])
 
 
+FEATURE = "mail"
 MAY = ["mail search", "mail read"]
 
 

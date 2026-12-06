@@ -33,6 +33,17 @@ FOR = typer.Option(
 )
 
 
+def _show_recovery_key(stored: dict[str, Any]) -> None:
+    """Print the recovery key once, when storing a secret made the vault."""
+    if stored["recovery_key"]:
+        typer.echo(
+            "Keep this recovery key in your password manager. It is shown once and "
+            "kept nowhere else; it opens the vault if its key is lost or the vault "
+            "is restored on another machine (`ea secret recover`)."
+        )
+        typer.echo(f"recovery key: {stored['recovery_key']}")
+
+
 @secret_app.command("set")
 def set_secret(
     name: str = typer.Argument(..., help="The secret's name, like mail-pepper."),
@@ -46,13 +57,28 @@ def set_secret(
             exitcodes.NOT_ALLOWED,
         )
     value = typer.prompt("Value", hide_input=True)
-    call(
+    stored = call(
         "POST",
         "/secrets",
         body={"name": name, "value": value, "agents": agents},
         principal=True,
     )
     typer.echo(f"stored {name}, granted to {', '.join(agents)}")
+    _show_recovery_key(stored)
+
+
+@secret_app.command("recover")
+def recover() -> None:
+    """Open a vault copied from a backup, with its recovery key typed hidden."""
+    if os.environ.get("EA_TOKEN"):
+        refuse_exit(
+            "only the principal recovers the vault: ask them to run "
+            "`ea secret recover`",
+            exitcodes.NOT_ALLOWED,
+        )
+    key = typer.prompt("Recovery key", hide_input=True)
+    call("POST", "/secrets/recover", body={"recovery_key": key}, principal=True)
+    typer.echo("the vault opens; its key is kept on this machine")
 
 
 def _ticked(answer: str, count: int) -> list[int]:
@@ -123,13 +149,14 @@ def import_keepass(
     taken = {s["name"] for s in _secrets()}
     for entry, agents in grants:
         name = _secret_name(entry.title, taken)
-        call(
+        stored = call(
             "POST",
             "/secrets",
             body={"name": name, "value": entry.password, "agents": agents},
             principal=True,
         )
         typer.echo(f"stored {name}, granted to {', '.join(agents) or 'no one'}")
+        _show_recovery_key(stored)
 
 
 def _secrets() -> list[dict[str, Any]]:

@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from ea.api_common import refuse
 from ea.credentials import Credentials, SecretRefusedError
+from ea.features import Features
 from ea.mail import MailAttachment, MailProvider, ProviderError, account_secret
 from ea.tokens import AgentSession
 from ea.untrusted import wrap_untrusted
@@ -94,9 +95,12 @@ def mail_router(
     provider: MailProvider,
     session_dependency: Callable[..., AgentSession],
     agents_root: Path,
+    features: Features,
 ) -> APIRouter:
-    """Routes for `ea mail`, run through `provider`; attachments save under `agents_root`."""
-    router = APIRouter(prefix="/agent/mail")
+    """Routes for `ea mail`, run through `provider`; attachments save under `agents_root`; refused while mail is not on."""
+    router = APIRouter(
+        prefix="/agent/mail", dependencies=[Depends(features.gate("mail"))]
+    )
 
     @router.get("/search", response_model=list[MailMetaOut])
     def search(

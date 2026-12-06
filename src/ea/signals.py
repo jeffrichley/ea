@@ -66,6 +66,11 @@ TASK_SIGNALS = (
     "task.blocked",
     "task.overdue",
 )
+FEATURE_SIGNALS = ("feature.changed",)
+FEATURE_FIELDS = ("feature", "state", "by")
+# Signals other modules own (`mail.received`): name -> the subject fields a filter may
+# name. A module adds its own here, once, at import.
+EXTRA_SIGNALS: dict[str, tuple[str, ...]] = {}
 ITEM_PREFIX = "item."
 
 # The task whose session is making the request being served, if there is one.
@@ -87,11 +92,15 @@ def fields_of(signal: str) -> tuple[str, ...]:
     """The subject fields a filter on this signal may name, or refuse an unknown signal."""
     if signal in TASK_SIGNALS:
         return TASK_FIELDS
+    if signal in FEATURE_SIGNALS:
+        return FEATURE_FIELDS
+    if signal in EXTRA_SIGNALS:
+        return EXTRA_SIGNALS[signal]
     if signal.startswith(ITEM_PREFIX) and len(signal) > len(ITEM_PREFIX):
         return ITEM_FIELDS
     raise refuse(
         422,
-        f"no signal {signal}: one of {', '.join(TASK_SIGNALS)}, or item.<type> "
+        f"no signal {signal}: one of {', '.join(TASK_SIGNALS + FEATURE_SIGNALS + tuple(EXTRA_SIGNALS))}, or item.<type> "
         "like item.message",
     )
 

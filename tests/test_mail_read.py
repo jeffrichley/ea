@@ -48,6 +48,11 @@ def box(make_daemon, agent_cli, tmp_path, mail):
     for agent in ("assistant", "scout"):
         (tmp_path / "agents" / agent).mkdir(parents=True)
     daemon = make_daemon(mail=mail, keys=FakeKeyStore())
+    features = daemon.app.state.features
+    features.verifiers["mail"] = lambda: (
+        None
+    )  # these tests are about reading, not set-up
+    features.turn_on("mail")
     agent_cli(daemon)(
         "secret", "set", "mail-pepper", "--for", "assistant", input=VALUE + "\n"
     )

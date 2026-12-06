@@ -573,6 +573,77 @@
         "title": "FailureOut",
         "type": "object"
       },
+      "FeatureOut": {
+        "description": "A feature's standing; `missing` is the next step while pending.",
+        "properties": {
+          "missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state"
+        ],
+        "title": "FeatureOut",
+        "type": "object"
+      },
+      "FlipOut": {
+        "description": "One logged flip.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "feature": {
+            "title": "Feature",
+            "type": "string"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feature",
+          "state",
+          "missing",
+          "by",
+          "at"
+        ],
+        "title": "FlipOut",
+        "type": "object"
+      },
       "FollowUpIn": {
         "description": "An `ea find` query.",
         "properties": {
@@ -1639,6 +1710,22 @@
         "title": "RecallOut",
         "type": "object"
       },
+      "Recover": {
+        "description": "The recovery key to open a copied vault with.",
+        "properties": {
+          "recovery_key": {
+            "format": "password",
+            "title": "Recovery Key",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "recovery_key"
+        ],
+        "title": "Recover",
+        "type": "object"
+      },
       "RoutineDetail": {
         "description": "A routine with its runs, oldest first.",
         "properties": {
@@ -2199,6 +2286,27 @@
           "id"
         ],
         "title": "Seen",
+        "type": "object"
+      },
+      "SetResult": {
+        "description": "What setting a secret returns: a recovery key, only when it made the vault.",
+        "properties": {
+          "recovery_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Key"
+          }
+        },
+        "required": [
+          "recovery_key"
+        ],
+        "title": "SetResult",
         "type": "object"
       },
       "SetSecret": {
@@ -4929,6 +5037,160 @@
         "summary": "Stream"
       }
     },
+    "/features": {
+      "get": {
+        "operationId": "list_features_features_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FeatureOut"
+                  },
+                  "title": "Response List Features Features Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Features"
+      }
+    },
+    "/features/log": {
+      "get": {
+        "operationId": "log_features_log_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FlipOut"
+                  },
+                  "title": "Response Log Features Log Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Log"
+      }
+    },
+    "/features/{name}/off": {
+      "post": {
+        "operationId": "turn_off_features__name__off_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Turn Off"
+      }
+    },
+    "/features/{name}/on": {
+      "post": {
+        "operationId": "turn_on_features__name__on_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Turn On"
+      }
+    },
     "/health": {
       "get": {
         "operationId": "health_health_get",
@@ -5259,7 +5521,14 @@
           "required": true
         },
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetResult"
+                }
+              }
+            },
             "description": "Successful Response"
           },
           "422": {
@@ -5274,6 +5543,55 @@
           }
         },
         "summary": "Set Secret"
+      }
+    },
+    "/secrets/recover": {
+      "post": {
+        "operationId": "recover_secrets_recover_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Recover"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recover"
       }
     },
     "/tasks": {
