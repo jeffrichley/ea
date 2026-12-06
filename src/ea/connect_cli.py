@@ -17,8 +17,9 @@ from urllib.parse import parse_qs, urlparse
 
 import typer
 
-from ea import exitcodes
+from ea import exitcodes, github
 from ea.agent_cli import call, refuse_exit
+from ea.secret_cli import show_recovery_key
 
 connect_app = typer.Typer(
     help="Connect Google (mail, calendar, drive) for the principal.",
@@ -89,13 +90,14 @@ def _walk_through_client() -> None:
         typer.echo("")
     client_id = typer.prompt("Client ID").strip()
     client_secret = typer.prompt("Client secret", hide_input=True).strip()
-    call(
+    stored = call(
         "PUT",
         "/connect/google/client",
         body={"client_id": client_id, "client_secret": client_secret},
         principal=True,
     )
     typer.echo("Saved in the vault.\n")
+    show_recovery_key(stored)
 
 
 class _Listener(HTTPServer):
@@ -177,6 +179,11 @@ def google(
 ) -> None:
     """Walk through the OAuth client (once), then connect an account, one consent each."""
     _principal_only("google")
+    connect_google(new_client=new_client)
+
+
+def connect_google(*, new_client: bool = False) -> None:
+    """The Google connect flow, also run inline by `ea setup` and `ea feature setup`."""
     state = call("GET", "/connect/google", principal=True)
     if new_client or not state["client"]:
         _walk_through_client()
@@ -244,6 +251,17 @@ def check(
         a[kind] and a[kind]["state"] != "ok" for a in found for kind in ("read", "act")
     ):
         raise typer.Exit(exitcodes.FAILED)
+
+
+@connect_app.command("github")
+def github_check() -> None:
+    """Check `gh auth status`: agents run `gh` with the box's token."""
+    _principal_only("github")
+    found = github.check()
+    if found.ok:
+        typer.echo("gh is logged in")
+        return
+    refuse_exit(found.fix or "gh is not logged in", exitcodes.FAILED)
 
 
 def register(app: typer.Typer) -> None:

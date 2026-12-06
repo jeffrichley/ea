@@ -150,9 +150,12 @@ class Google:
 
     # -- the client ---------------------------------------------------------
 
-    def set_client(self, client_id: str, client_secret: str) -> None:
-        """Keep the principal's OAuth client; no agent is granted it."""
-        self._credentials.set_secret(
+    def set_client(self, client_id: str, client_secret: str) -> str | None:
+        """Keep the principal's OAuth client; no agent is granted it.
+
+        Returns the vault's recovery key when this made the vault, to show once.
+        """
+        return self._credentials.set_secret(
             CLIENT_SECRET,
             json.dumps({"client_id": client_id, "client_secret": client_secret}),
             [],

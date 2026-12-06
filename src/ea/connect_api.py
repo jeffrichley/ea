@@ -12,6 +12,7 @@ from pydantic import BaseModel, SecretStr
 
 from ea.api_common import refuse
 from ea.google import AccountStatus, Google, GoogleError, TokenStanding
+from ea.secret_api import SetResult
 from ea.tokens import TokenRegistry
 from ea.vault import VaultError
 
@@ -118,11 +119,14 @@ def connect_router(  # noqa: C901 -- one route per endpoint
         except VaultError as error:
             raise refuse(503, str(error)) from error
 
-    @router.put("/client", status_code=204)
-    def set_client(body: ClientIn, authorization: Auth = None) -> None:
+    @router.put("/client", response_model=SetResult)
+    def set_client(body: ClientIn, authorization: Auth = None) -> SetResult:
         principal_only(authorization)
         try:
-            google.set_client(body.client_id, body.client_secret.get_secret_value())
+            key = google.set_client(
+                body.client_id, body.client_secret.get_secret_value()
+            )
+            return SetResult(recovery_key=key)
         except VaultError as error:
             raise refuse(503, str(error)) from error
 
