@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import socket
 import sqlite3
 import threading
 import webbrowser
@@ -13,6 +14,7 @@ import pytest
 from alembic import command
 
 from ea import connect_cli
+from ea import google as google_module
 from ea.credentials import SecretRefusedError
 from ea.store import alembic_config, migrate
 from helpers import FakeGoogle, ManualClock
@@ -22,6 +24,20 @@ CLIENT = "\n\n\n\ncid-1.apps.example\nclient-SECRET-7\n"
 ACCOUNT = "me\nassistant\nn\nn\n"
 WITH_ACT = "me\nassistant\ny\nscout\nn\n"
 SECRETS = ("refresh-0", "access-1", "client-SECRET-7")
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+@pytest.fixture(autouse=True)
+def cli_port(monkeypatch):
+    """The CLI's fixed port, moved to a free one so tests never fight over it."""
+    port = free_port()
+    monkeypatch.setattr(google_module, "CLI_PORT", port)
+    return port
 
 
 @pytest.fixture
@@ -109,11 +125,39 @@ def test_a_client_already_stored_is_not_asked_for_again(box):
     assert len(box.google.forms()) == 2
 
 
-def test_the_walk_through_names_each_step_by_its_buttons(box):
+def test_the_walk_through_shows_the_redirect_the_cli_listens_on(box, cli_port):
     result = box.connect()
 
-    assert "Personal" in result.output
-    assert "Desktop app" in result.output
+    assert f"http://127.0.0.1:{cli_port}/" in result.output
+
+
+def test_the_daemon_serves_the_same_walk_through_for_the_pwa(box, cli_port):
+    steps = box.daemon.client.get("/connect/google").json()["client_steps"]
+
+    assert any(
+        f"http://127.0.0.1:{cli_port}/" in line for s in steps for line in s["lines"]
+    )
+
+
+def test_the_consent_redirects_to_the_fixed_localhost_address(box, browser, cli_port):
+    box.connect()
+
+    assert browser.opened[0]["redirect_uri"] == f"http://127.0.0.1:{cli_port}/"
+
+
+def test_a_port_already_in_use_is_refused_before_anything_is_asked(
+    box, browser, cli_port
+):
+    with socket.socket() as held:
+        held.bind(("127.0.0.1", cli_port))
+        held.listen()
+
+        result = box.connect()
+
+    assert result.exit_code == 1
+    assert str(cli_port) in result.output
+    assert browser.opened == []
+    assert "google-client" not in box.credentials.names()
 
 
 def test_one_consent_stores_a_read_token_granted_to_the_named_agents(box):

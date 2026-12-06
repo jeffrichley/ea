@@ -11,7 +11,13 @@ from fastapi import APIRouter, Header
 from pydantic import BaseModel, SecretStr
 
 from ea.api_common import refuse
-from ea.google import CLIENT_STEPS, AccountStatus, Google, GoogleError, TokenStanding
+from ea.google import (
+    AccountStatus,
+    Google,
+    GoogleError,
+    TokenStanding,
+    client_steps,
+)
 from ea.secret_api import SetResult
 from ea.tokens import TokenRegistry
 from ea.vault import VaultError
@@ -123,7 +129,7 @@ def connect_router(  # noqa: C901 -- one route per endpoint
             return ConnectionsOut(
                 client=google.has_client(),
                 client_steps=[
-                    ClientStepOut(title=t, lines=lines) for t, lines in CLIENT_STEPS
+                    ClientStepOut(title=t, lines=lines) for t, lines in client_steps()
                 ],
                 accounts=[_account(a) for a in google.status()],
             )

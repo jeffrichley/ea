@@ -26,6 +26,16 @@ export function redirectUri(): string {
   return `${window.location.origin}${window.location.pathname}`;
 }
 
+/** Why this page cannot send the principal to Google, with the fix; else null. */
+function refusal(): string | null {
+  const { protocol, hostname } = window.location;
+  const here = hostname === "localhost" || hostname === "127.0.0.1";
+  if (protocol === "https:" || here) return null;
+  return "Google only sends you back to an https address. Open ea at its https address, then connect.";
+}
+
+export class ConsentRefused extends Error {}
+
 export interface Consent {
   account: string;
   access: "read" | "act";
@@ -35,6 +45,8 @@ export interface Consent {
 
 /** Starts one consent and leaves for Google; the page comes back through `finishReturn`. */
 export async function startConsent(consent: Consent): Promise<void> {
+  const refused = refusal();
+  if (refused !== null) throw new ConsentRefused(refused);
   const { url, state } = await beginGoogle({
     account: consent.account,
     access: consent.access,

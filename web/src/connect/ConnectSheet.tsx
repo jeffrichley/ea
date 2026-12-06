@@ -16,7 +16,7 @@ import { TextInput } from "../components/TextField/TextInput";
 import type { SecretRequestItem } from "../items/types";
 import { ClientSetup } from "./ClientSetup";
 import { RecoveryKey } from "./RecoveryKey";
-import { redirectUri, startConsent, type AskRef } from "./flow";
+import { ConsentRefused, redirectUri, startConsent, type AskRef } from "./flow";
 import styles from "./Connect.module.css";
 
 /** What to connect. A field left null is the principal's to choose in the sheet. */
@@ -63,22 +63,26 @@ function Consent({
   const [act, setAct] = useState(false);
   const [agents, setAgents] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const access = request.access ?? (act ? "act" : "read");
   const valid = ACCOUNT.test(account);
 
   const go: SubmitEventHandler<HTMLFormElement> = (event) => {
     event.preventDefault();
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     startConsent({
       account,
       access,
       agents: request.agents ?? agents,
       ask: request.ask,
-    }).catch(() => {
+    }).catch((error: unknown) => {
       setBusy(false);
-      setFailed(true);
+      setFailed(
+        error instanceof ConsentRefused
+          ? error.message
+          : "Couldn\u2019t start. Check the account name and try again.",
+      );
     });
   };
 
@@ -129,9 +133,9 @@ function Consent({
         Google must accept <b>{redirectUri()}</b> as a redirect address for the
         client. Tick every box on Google&rsquo;s screen.
       </p>
-      {failed ? (
+      {failed !== null ? (
         <p className={styles.error} role="alert">
-          Couldn&rsquo;t start. Check the account name and try again.
+          {failed}
         </p>
       ) : null}
       <div className={styles.actions}>

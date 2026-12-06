@@ -3,6 +3,7 @@ import { saveGoogleClient, type ConnectionsOut } from "../api/client";
 import { Button } from "../components/Button/Button";
 import { TextInput } from "../components/TextField/TextInput";
 import styles from "./Connect.module.css";
+import { redirectUri } from "./flow";
 
 export interface ClientSetupProps {
   steps: ConnectionsOut["client_steps"];
@@ -37,7 +38,8 @@ export function ClientSetup({ steps, onSaved }: ClientSetupProps) {
     <>
       <p className={styles.hint}>
         ea needs its own Google client, made once in your Google account. Follow
-        these steps, then paste what the last one shows.
+        these steps, then paste what the last one shows. The address you open ea
+        at, for the redirect step, is <b>{redirectUri()}</b>.
       </p>
       <ol className={styles.steps}>
         {steps.map((step) => (

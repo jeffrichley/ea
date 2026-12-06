@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { afterEach, expect, test, vi } from "vitest";
 import { server } from "../test/server";
-import { finishReturn, startConsent } from "./flow";
+import { ConsentRefused, finishReturn, startConsent } from "./flow";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -23,6 +23,8 @@ test("starting a consent begins it at the daemon, remembers it, and leaves for G
   const assign = vi.fn();
   vi.stubGlobal("location", {
     origin: "http://127.0.0.1:8788",
+    protocol: "http:",
+    hostname: "127.0.0.1",
     href: "http://127.0.0.1:8788/#/home",
     pathname: "/",
     hash: "#/home",
@@ -46,6 +48,63 @@ test("starting a consent begins it at the daemon, remembers it, and leaves for G
     },
   ]);
   expect(assign).toHaveBeenCalledWith("https://accounts.example/o");
+});
+
+test("opened over plain http on another address, it refuses before asking the daemon or leaving", async () => {
+  const begun: unknown[] = [];
+  server.use(
+    http.post("*/connect/google/begin", async ({ request }) => {
+      begun.push(await request.json());
+      return HttpResponse.json({
+        url: "https://accounts.example/o",
+        state: "s1",
+      });
+    }),
+  );
+  const assign = vi.fn();
+  vi.stubGlobal("location", {
+    origin: "http://192.168.1.20:8788",
+    protocol: "http:",
+    hostname: "192.168.1.20",
+    pathname: "/",
+    hash: "",
+    search: "",
+    assign,
+  });
+
+  await expect(
+    startConsent({ account: "me", access: "read", agents: [], ask: null }),
+  ).rejects.toBeInstanceOf(ConsentRefused);
+
+  expect(begun).toEqual([]);
+  expect(assign).not.toHaveBeenCalled();
+});
+
+test("over https the page's own origin is the redirect", async () => {
+  const begun: { redirect_uri: string }[] = [];
+  server.use(
+    http.post("*/connect/google/begin", async ({ request }) => {
+      begun.push((await request.json()) as { redirect_uri: string });
+      return HttpResponse.json({
+        url: "https://accounts.example/o",
+        state: "s1",
+      });
+    }),
+  );
+  vi.stubGlobal("location", {
+    origin: "https://ea.example.net",
+    href: "https://ea.example.net/",
+    protocol: "https:",
+    hostname: "ea.example.net",
+    pathname: "/",
+    hash: "",
+    search: "",
+    assign: vi.fn(),
+  });
+
+  await startConsent({ account: "me", access: "read", agents: [], ask: null });
+
+  expect(begun[0]?.redirect_uri).toBe("https://ea.example.net/");
 });
 
 function comingBack(query: string, pending: object | null) {

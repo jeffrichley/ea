@@ -4,7 +4,7 @@
 (once), then one account at a time: a consent for read access, and, if they want agents
 to draft, send or change things, a second one for act access (separate secrets, so a
 reader agent cannot send). The browser comes back to a short-lived listener on this
-machine; the code goes to the daemon, which trades it for tokens and keeps them in the
+machine, on a fixed port (the client registers that address); the code goes to the daemon, which trades it for tokens and keeps them in the
 vault. `ea` never holds or prints a token. A session (EA_TOKEN set) is refused.
 """
 
@@ -18,8 +18,9 @@ from urllib.parse import parse_qs, urlparse
 import typer
 
 from ea import exitcodes, github
+from ea import google as google_module
 from ea.agent_cli import call, refuse_exit
-from ea.google import CLIENT_STEPS
+from ea.google import client_steps
 from ea.secret_cli import show_recovery_key
 
 connect_app = typer.Typer(
@@ -41,8 +42,9 @@ def _principal_only(verb: str) -> None:
 
 def _walk_through_client() -> None:
     typer.echo("First, your own Google OAuth client. This is done once.\n")
-    for number, (title, lines) in enumerate(CLIENT_STEPS, 1):
-        typer.echo(f"Step {number} of {len(CLIENT_STEPS)}: {title}")
+    steps = client_steps()
+    for number, (title, lines) in enumerate(steps, 1):
+        typer.echo(f"Step {number} of {len(steps)}: {title}")
         for line in lines:
             typer.echo(f"  {line}" if not line.startswith("  ") else line)
         typer.prompt("Press Enter when done", default="", show_default=False)
@@ -90,7 +92,7 @@ class _Landing(BaseHTTPRequestHandler):
 
 def _consent(account: str, access: str, agents: list[str], server: _Listener) -> None:
     """Send the principal to Google for one consent and hand the code to the daemon."""
-    redirect = f"http://127.0.0.1:{server.server_port}/"
+    redirect = google_module.cli_redirect()
     begun = call(
         "POST",
         "/connect/google/begin",
@@ -125,6 +127,20 @@ def _consent(account: str, access: str, agents: list[str], server: _Listener) ->
     typer.echo(f"Connected {access} access for {account}{who}.\n")
 
 
+def _listen() -> _Listener:
+    """Take the fixed port Google's redirect comes back to, or refuse and say how to free it."""
+    port = google_module.CLI_PORT
+    try:
+        return _Listener(("127.0.0.1", port), _Landing)
+    except OSError:
+        refuse_exit(
+            f"port {port} is in use, and Google can only send the browser back to "
+            f"{google_module.cli_redirect()}: stop whatever uses it, then run "
+            "`ea connect google` again",
+            exitcodes.FAILED,
+        )
+
+
 def _agents(prompt: str) -> list[str]:
     answer = typer.prompt(prompt, default="", show_default=False)
     return [a.strip() for a in answer.split(",") if a.strip()]
@@ -144,10 +160,10 @@ def google(
 def connect_google(*, new_client: bool = False) -> None:
     """The Google connect flow, also run inline by `ea setup` and `ea feature setup`."""
     state = call("GET", "/connect/google", principal=True)
-    if new_client or not state["client"]:
-        _walk_through_client()
-    server = _Listener(("127.0.0.1", 0), _Landing)
+    server = _listen()
     try:
+        if new_client or not state["client"]:
+            _walk_through_client()
         while True:
             account = typer.prompt(
                 "Name this account for agents (like me or pepper)", default="me"
