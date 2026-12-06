@@ -11,6 +11,7 @@ import typer
 
 from ea import exitcodes
 from ea.agent_cli import call, refuse_exit
+from ea.connect_cli import connect_google
 
 feature_app = typer.Typer(
     help="Features: mail, calendar, drive and offsite-backup, on or off.",
@@ -67,6 +68,56 @@ def log(as_json: bool = JSON) -> None:
         return
     for f in flips:
         typer.echo(f"{f['at']} {f['feature']} {f['state']} by {f['by']}")
+
+
+GOOGLE_FEATURES = ("mail", "calendar", "drive")
+
+
+def _yes(question: str) -> bool:
+    """A yes/no, no by default; no answer at all (a closed stdin) is a no."""
+    try:
+        return typer.confirm(question, default=False)
+    except typer.Abort:
+        return False
+
+
+def offer_features() -> bool:
+    """Offer each off feature yes/no; run the connect flow inline for each yes.
+
+    A no leaves the feature off. Returns False when a connect flow failed (the feature
+    stays pending, naming its step); nothing here turns a feature off.
+    """
+    states = {f["name"]: f for f in call("GET", "/features", principal=True)}
+    chosen = []
+    for name, found in states.items():
+        if found["state"] != "off":
+            typer.echo(f"{name} is {found['state']}")
+        elif _yes(f"Turn on {name}?"):
+            call("POST", f"/features/{name}/on", principal=True)
+            chosen.append(name)
+    ok = True
+    if any(name in GOOGLE_FEATURES for name in chosen):
+        try:
+            connect_google()
+        except typer.Exit as flow:
+            ok = flow.exit_code == 0
+    for f in call("GET", "/features", principal=True):
+        if f["name"] in chosen:
+            suffix = f": {f['missing']}" if f["missing"] else ""
+            typer.echo(f"{f['name']} is {f['state']}{suffix}")
+    return ok
+
+
+@feature_app.command("setup")
+def setup_features() -> None:
+    """Offer each feature yes/no and connect the ones you want, step by step."""
+    if os.environ.get("EA_TOKEN"):
+        refuse_exit(
+            "only the principal sets features up: ask them to run `ea feature setup`",
+            exitcodes.NEEDS_DECISION,
+        )
+    if not offer_features():
+        raise typer.Exit(exitcodes.FAILED)
 
 
 MAY = ["feature list"]
