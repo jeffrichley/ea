@@ -25,11 +25,20 @@ class MailMeta:
 
 
 @dataclass(frozen=True)
+class MailAttachment:
+    """A file that came with a message. Its name and bytes are outside data."""
+
+    name: str
+    data: bytes
+
+
+@dataclass(frozen=True)
 class MailBody:
     """A message read in full."""
 
     meta: MailMeta
     text: str
+    attachments: tuple[MailAttachment, ...] = ()
 
 
 class MailProvider(Protocol):

@@ -117,12 +117,13 @@ export function listTasks(signal?: AbortSignal): Promise<TaskDetail[]> {
   return request<TaskDetail[]>("/tasks", signal ? { signal } : undefined);
 }
 
-/** What the principal sends to answer an approval request or a choice. */
+/** What the principal sends to answer an approval request, a choice or a secret request. */
 export type AskAnswer =
   | { decision: "approved"; edited_payload: string | null }
   | { decision: "declined" }
   | { option_id: string }
-  | { something_else: string };
+  | { something_else: string }
+  | { value: string };
 
 /** Answers an ask once; the daemon refuses (409) one already answered or withdrawn. */
 export function answerAsk(
@@ -251,5 +252,20 @@ export function listSecretUses(
   return request<UseOut[]>(
     `/secrets/uses${text ? `?${text}` : ""}`,
     signal ? { signal } : undefined,
+  );
+}
+
+export type FeatureOut = components["schemas"]["FeatureOut"];
+
+/** Every feature with where it stands: off, pending (with `missing`) or on. */
+export function listFeatures(signal?: AbortSignal): Promise<FeatureOut[]> {
+  return request<FeatureOut[]>("/features", signal ? { signal } : undefined);
+}
+
+/** Turns a feature on (or, if its connection isn't verified, leaves it pending), or off. */
+export function setFeature(name: string, on: boolean): Promise<FeatureOut> {
+  return post<FeatureOut>(
+    `/features/${encodeURIComponent(name)}/${on ? "on" : "off"}`,
+    {},
   );
 }

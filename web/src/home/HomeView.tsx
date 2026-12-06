@@ -304,6 +304,12 @@ export function HomeView({ go }: { go: (route: Route) => void }) {
                   onChoiceAnswer={(itemId, decision) => {
                     answer(ask.thread_id, itemId, decision);
                   }}
+                  onSecretSupply={(itemId, value) => {
+                    answer(ask.thread_id, itemId, { value });
+                  }}
+                  onSecretDecline={(itemId) => {
+                    answer(ask.thread_id, itemId, { decision: "declined" });
+                  }}
                 />
               ))}
               {brief.failures.map((failure) => (

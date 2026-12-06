@@ -1,5 +1,6 @@
 import { NotificationsSection } from "./NotificationsSection";
 import { SecretsSection } from "./secrets/SecretsSection";
+import { FeaturesSection } from "./features/FeaturesSection";
 import styles from "./SettingsView.module.css";
 
 /**
@@ -12,6 +13,7 @@ export function SettingsView() {
       <h1 className={styles.heading}>Settings</h1>
       <NotificationsSection />
       <SecretsSection />
+      <FeaturesSection />
     </div>
   );
 }

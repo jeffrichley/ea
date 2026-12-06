@@ -18,7 +18,8 @@ from ea.credentials import Credentials
 from ea.tokens import AgentSession, TokenRegistry
 from ea.vault import VaultError
 
-NAME = re.compile(r"[a-z0-9][a-z0-9._-]*")
+# Anchored: pydantic searches a pattern, so an unanchored one accepts "Not A Name".
+NAME = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 
 SecretName = Annotated[str, StringConstraints(pattern=NAME.pattern, max_length=64)]
 
@@ -29,6 +30,18 @@ class SetSecret(BaseModel):
     name: SecretName
     value: SecretStr
     agents: list[str]
+
+
+class SetResult(BaseModel):
+    """What setting a secret returns: a recovery key, only when it made the vault."""
+
+    recovery_key: str | None
+
+
+class Recover(BaseModel):
+    """The recovery key to open a copied vault with."""
+
+    recovery_key: SecretStr
 
 
 class SecretOut(BaseModel):
@@ -119,7 +132,7 @@ def manage_routes(
         credentials.revoke(name, agent)
 
 
-def secret_router(
+def secret_router(  # noqa: C901 -- wiring: one route per endpoint
     credentials: Credentials,
     tokens: TokenRegistry,
     session_dependency: Callable[..., AgentSession],
@@ -153,10 +166,10 @@ def secret_router(
     def list_secrets() -> list[SecretOut]:
         return listed()
 
-    @router.post("/secrets", status_code=204)
+    @router.post("/secrets", response_model=SetResult)
     def set_secret(
         body: SetSecret, authorization: Annotated[str | None, Header()] = None
-    ) -> None:
+    ) -> SetResult:
         require_principal(
             authorization,
             "adds secrets: ask them to run `ea secret set <name> --for <agent>`",
@@ -164,11 +177,24 @@ def secret_router(
         for agent in body.agents:
             require_agent_home(agents_root, agent)
         try:
-            credentials.set_secret(
+            recovery_key = credentials.set_secret(
                 body.name, body.value.get_secret_value(), body.agents
             )
         except VaultError as error:
             raise refuse(503, str(error)) from error
+        return SetResult(recovery_key=recovery_key)
+
+    @router.post("/secrets/recover", status_code=204)
+    def recover(
+        body: Recover, authorization: Annotated[str | None, Header()] = None
+    ) -> None:
+        require_principal(
+            authorization, "recovers the vault: ask them to run `ea secret recover`"
+        )
+        try:
+            credentials.recover(body.recovery_key.get_secret_value())
+        except VaultError as error:
+            raise refuse(403, str(error)) from error
 
     manage_routes(router, credentials, agents_root, require_principal)
 

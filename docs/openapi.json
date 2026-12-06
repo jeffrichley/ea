@@ -1,8 +1,56 @@
 {
   "components": {
     "schemas": {
+      "AccountOut": {
+        "description": "An account's connection.",
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "act": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StandingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "read": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StandingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "account",
+          "email",
+          "read",
+          "act"
+        ],
+        "title": "AccountOut",
+        "type": "object"
+      },
       "AnswerBody": {
-        "description": "The principal's answer: a decision, an option, or something else.",
+        "description": "The principal's answer: a decision, an option, something else, or a secret.",
         "properties": {
           "decision": {
             "anyOf": [
@@ -52,6 +100,20 @@
               }
             ],
             "title": "Something Else"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "format": "password",
+                "minLength": 1,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
           },
           "via": {
             "default": "pwa",
@@ -210,6 +272,61 @@
         "title": "AttachmentOut",
         "type": "object"
       },
+      "BeginIn": {
+        "description": "One consent to start: for whom, how far, and where Google sends the code.",
+        "properties": {
+          "access": {
+            "enum": [
+              "read",
+              "act"
+            ],
+            "title": "Access",
+            "type": "string"
+          },
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "agents": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Agents",
+            "type": "array"
+          },
+          "redirect_uri": {
+            "title": "Redirect Uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account",
+          "access",
+          "redirect_uri"
+        ],
+        "title": "BeginIn",
+        "type": "object"
+      },
+      "BeginOut": {
+        "description": "Where to send the principal, and the state that comes back with the code.",
+        "properties": {
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "state"
+        ],
+        "title": "BeginOut",
+        "type": "object"
+      },
       "BlockBody": {
         "description": "Why a task stops, and optionally the task it waits for.",
         "properties": {
@@ -364,6 +481,24 @@
         "title": "CardOut",
         "type": "object"
       },
+      "CheckIn": {
+        "description": "Check one account, or every one when `account` is None.",
+        "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account"
+          }
+        },
+        "title": "CheckIn",
+        "type": "object"
+      },
       "CheckRun": {
         "description": "How a routine's check last ended, and how many checks in a row ended in error.",
         "properties": {
@@ -433,6 +568,27 @@
         "title": "ChoiceBody",
         "type": "object"
       },
+      "ClientIn": {
+        "description": "The principal's OAuth client.",
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_secret": {
+            "format": "password",
+            "title": "Client Secret",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "client_id",
+          "client_secret"
+        ],
+        "title": "ClientIn",
+        "type": "object"
+      },
       "CloseBody": {
         "description": "The record whose item to cancel.",
         "properties": {
@@ -460,6 +616,28 @@
           "closed"
         ],
         "title": "Closed",
+        "type": "object"
+      },
+      "ConnectionsOut": {
+        "description": "Whether the OAuth client is set, and each connected account.",
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/AccountOut"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
+          "client": {
+            "title": "Client",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "client",
+          "accounts"
+        ],
+        "title": "ConnectionsOut",
         "type": "object"
       },
       "DependBody": {
@@ -571,6 +749,96 @@
           "at"
         ],
         "title": "FailureOut",
+        "type": "object"
+      },
+      "FeatureOut": {
+        "description": "A feature's standing; `missing` is the next step while pending.",
+        "properties": {
+          "missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state"
+        ],
+        "title": "FeatureOut",
+        "type": "object"
+      },
+      "FinishIn": {
+        "description": "The consent's code, with the state `begin` gave.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "code"
+        ],
+        "title": "FinishIn",
+        "type": "object"
+      },
+      "FlipOut": {
+        "description": "One logged flip.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "feature": {
+            "title": "Feature",
+            "type": "string"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feature",
+          "state",
+          "missing",
+          "by",
+          "at"
+        ],
+        "title": "FlipOut",
         "type": "object"
       },
       "FollowUpIn": {
@@ -841,6 +1109,46 @@
         "title": "Keys",
         "type": "object"
       },
+      "MailAttachmentOut": {
+        "description": "A file that came with a message: untrusted, from `source`.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "untrusted": {
+            "default": true,
+            "title": "Untrusted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "size",
+          "source"
+        ],
+        "title": "MailAttachmentOut",
+        "type": "object"
+      },
       "MailMetaOut": {
         "description": "A message's metadata.",
         "properties": {
@@ -873,6 +1181,49 @@
           "size"
         ],
         "title": "MailMetaOut",
+        "type": "object"
+      },
+      "MailReadOut": {
+        "description": "A message read: metadata always, the wrapped body only when asked for.",
+        "properties": {
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/MailAttachmentOut"
+            },
+            "title": "Attachments",
+            "type": "array"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MailMetaOut"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          }
+        },
+        "required": [
+          "meta",
+          "attachments"
+        ],
+        "title": "MailReadOut",
         "type": "object"
       },
       "NewAgentItem": {
@@ -1570,6 +1921,22 @@
         "title": "RecallOut",
         "type": "object"
       },
+      "Recover": {
+        "description": "The recovery key to open a copied vault with.",
+        "properties": {
+          "recovery_key": {
+            "format": "password",
+            "title": "Recovery Key",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "recovery_key"
+        ],
+        "title": "Recover",
+        "type": "object"
+      },
       "RoutineDetail": {
         "description": "A routine with its runs, oldest first.",
         "properties": {
@@ -2096,6 +2463,50 @@
         "title": "RunOut",
         "type": "object"
       },
+      "SecretBody": {
+        "description": "What `ea ask secret` sends.",
+        "properties": {
+          "act": {
+            "default": false,
+            "title": "Act",
+            "type": "boolean"
+          },
+          "help_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Help Url"
+          },
+          "name": {
+            "maxLength": 64,
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "unlocks": {
+            "minLength": 1,
+            "title": "Unlocks",
+            "type": "string"
+          },
+          "why": {
+            "minLength": 1,
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "why",
+          "unlocks"
+        ],
+        "title": "SecretBody",
+        "type": "object"
+      },
       "SecretOut": {
         "description": "A secret's name and the agents it is granted to; never its value.",
         "properties": {
@@ -2148,6 +2559,27 @@
         "title": "Seen",
         "type": "object"
       },
+      "SetResult": {
+        "description": "What setting a secret returns: a recovery key, only when it made the vault.",
+        "properties": {
+          "recovery_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Key"
+          }
+        },
+        "required": [
+          "recovery_key"
+        ],
+        "title": "SetResult",
+        "type": "object"
+      },
       "SetSecret": {
         "description": "A secret to store, and the agents it is granted to (none by default).",
         "properties": {
@@ -2160,7 +2592,7 @@
           },
           "name": {
             "maxLength": 64,
-            "pattern": "[a-z0-9][a-z0-9._-]*",
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
             "title": "Name",
             "type": "string"
           },
@@ -2196,6 +2628,42 @@
           "reason"
         ],
         "title": "Skip",
+        "type": "object"
+      },
+      "StandingOut": {
+        "description": "A token's standing; never its value.",
+        "properties": {
+          "access": {
+            "title": "Access",
+            "type": "string"
+          },
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "access",
+          "state",
+          "at",
+          "detail"
+        ],
+        "title": "StandingOut",
         "type": "object"
       },
       "Stopped": {
@@ -3004,6 +3472,62 @@
         "summary": "Choice"
       }
     },
+    "/agent/asks/secret": {
+      "post": {
+        "operationId": "secret_agent_asks_secret_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Secret"
+      }
+    },
     "/agent/asks/{ref}/withdraw": {
       "post": {
         "operationId": "withdraw_agent_asks__ref__withdraw_post",
@@ -3225,6 +3749,100 @@
           }
         },
         "summary": "Post Item"
+      }
+    },
+    "/agent/mail/read": {
+      "get": {
+        "operationId": "read_agent_mail_read_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "title": "Account",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "title": "Message Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "body",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Body",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "save_attachments",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Save Attachments",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailReadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read"
       }
     },
     "/agent/mail/search": {
@@ -4821,6 +5439,427 @@
         "summary": "Stream"
       }
     },
+    "/connect/google": {
+      "get": {
+        "operationId": "connections_connect_google_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Connections"
+      }
+    },
+    "/connect/google/begin": {
+      "post": {
+        "operationId": "begin_connect_google_begin_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BeginIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeginOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Begin"
+      }
+    },
+    "/connect/google/check": {
+      "post": {
+        "operationId": "check_connect_google_check_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AccountOut"
+                  },
+                  "title": "Response Check Connect Google Check Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check"
+      }
+    },
+    "/connect/google/client": {
+      "put": {
+        "operationId": "set_client_connect_google_client_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Client"
+      }
+    },
+    "/connect/google/finish": {
+      "post": {
+        "operationId": "finish_connect_google_finish_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Finish"
+      }
+    },
+    "/features": {
+      "get": {
+        "operationId": "list_features_features_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FeatureOut"
+                  },
+                  "title": "Response List Features Features Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Features"
+      }
+    },
+    "/features/log": {
+      "get": {
+        "operationId": "log_features_log_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FlipOut"
+                  },
+                  "title": "Response Log Features Log Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Log"
+      }
+    },
+    "/features/{name}/off": {
+      "post": {
+        "operationId": "turn_off_features__name__off_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Turn Off"
+      }
+    },
+    "/features/{name}/on": {
+      "post": {
+        "operationId": "turn_on_features__name__on_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Turn On"
+      }
+    },
     "/health": {
       "get": {
         "operationId": "health_health_get",
@@ -5151,7 +6190,14 @@
           "required": true
         },
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetResult"
+                }
+              }
+            },
             "description": "Successful Response"
           },
           "422": {
@@ -5216,6 +6262,55 @@
           }
         },
         "summary": "Secret Agents"
+      }
+    },
+    "/secrets/recover": {
+      "post": {
+        "operationId": "recover_secrets_recover_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Recover"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recover"
       }
     },
     "/secrets/uses": {
@@ -5549,6 +6644,22 @@
               "title": "Task Id",
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
           }
         ],
         "requestBody": {
@@ -5867,6 +6978,22 @@
             "schema": {
               "title": "Item Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           }
         ],

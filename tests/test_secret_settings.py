@@ -48,7 +48,7 @@ def put(daemon, name="mail-pepper", agents=("assistant",)):
     response = daemon.client.post(
         "/secrets", json={"name": name, "value": VALUE, "agents": list(agents)}
     )
-    assert response.status_code == 204
+    assert response.status_code == 200
     return response
 
 

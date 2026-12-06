@@ -25,7 +25,7 @@ def test_whoami_shows_agent_token_thread_and_what_it_may_do(daemon, agent_cli):
         "post message",
         "post progress",
         "thread read",
-        "ask approval|choice|withdraw",
+        "ask approval|choice|secret|withdraw",
     } <= set(info["may"])
 
 

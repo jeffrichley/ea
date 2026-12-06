@@ -37,8 +37,12 @@ from ea.store import (
 ASSISTANT = "assistant"
 PRINCIPAL = "principal"
 
-KINDS = ("task", "question", "approval", "choice", "review")
-ASK_KINDS = ("approval", "choice")  # filed with `ea ask`, answered by the principal
+KINDS = ("task", "question", "approval", "choice", "secret", "review")
+ASK_KINDS = (
+    "approval",
+    "choice",
+    "secret",
+)  # filed with `ea ask`, answered by the principal
 OPEN = "open"
 RUNNING = "running"
 BLOCKED = "blocked"

@@ -326,12 +326,24 @@ secret_meta_table = sa.Table(
     sa.Column("set_at", sa.String, nullable=False),
 )
 
+# Every flip of a feature (off, pending, on): which, to what, by whom, when.
+feature_flips_table = sa.Table(
+    "feature_flips",
+    metadata,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("feature", sa.String, nullable=False, index=True),
+    sa.Column("state", sa.String, nullable=False),
+    sa.Column("missing", sa.String),
+    sa.Column("by", sa.String, nullable=False),
+    sa.Column("at", sa.String, nullable=False),
+)
+
 Clock = Callable[[], datetime]
 SchemaState = Literal["missing", "outdated", "current"]
 
 ITEM_SCHEMA_VERSION = 1
 GIST_MAX = 200
-ASK_TYPES = ("approval_request", "choice")
+ASK_TYPES = ("approval_request", "choice", "secret_request")
 
 
 @dataclass(frozen=True)
