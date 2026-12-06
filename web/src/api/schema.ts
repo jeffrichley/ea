@@ -925,6 +925,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/secrets/uses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Secret Uses */
+        get: operations["secret_uses_secrets_uses_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/secrets/{name}/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Grant Secret */
+        post: operations["grant_secret_secrets__name__grants_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/secrets/{name}/grants/{agent}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Secret */
+        delete: operations["revoke_secret_secrets__name__grants__agent__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tasks": {
         parameters: {
             query?: never;
@@ -1535,6 +1586,14 @@ export interface components {
             query: string;
         };
         /**
+         * GrantBody
+         * @description An agent to grant a secret to.
+         */
+        GrantBody: {
+            /** Agent */
+            agent: string;
+        };
+        /**
          * GraphOut
          * @description Stores as a graph; `agents` lists every Store there is, whatever was asked.
          */
@@ -2124,8 +2183,15 @@ export interface components {
         SecretOut: {
             /** Agents */
             agents: string[];
+            /** Last Used */
+            last_used?: string | null;
             /** Name */
             name: string;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
         };
         /**
          * Seen
@@ -2323,6 +2389,24 @@ export interface components {
             title: string;
             /** Updated At */
             updated_at: string;
+        };
+        /**
+         * UseOut
+         * @description One use of a secret, or one refusal; never a value.
+         */
+        UseOut: {
+            /** Agent */
+            agent: string;
+            /** At */
+            at: string;
+            /** Outcome */
+            outcome: string;
+            /** Secret */
+            secret: string;
+            /** Tag */
+            tag: string;
+            /** Verb */
+            verb: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -4253,6 +4337,107 @@ export interface operations {
                 "application/json": components["schemas"]["Recover"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    secret_uses_secrets_uses_get: {
+        parameters: {
+            query?: {
+                agent?: string | null;
+                secret?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UseOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    grant_secret_secrets__name__grants_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_secret_secrets__name__grants__agent__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                name: string;
+                agent: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             204: {

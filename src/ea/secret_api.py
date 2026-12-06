@@ -49,6 +49,87 @@ class SecretOut(BaseModel):
 
     name: str
     agents: list[str]
+    last_used: str | None = None
+    stale: bool = False
+
+
+class GrantBody(BaseModel):
+    """An agent to grant a secret to."""
+
+    agent: str
+
+
+class UseOut(BaseModel):
+    """One use of a secret, or one refusal; never a value."""
+
+    agent: str
+    secret: str
+    verb: str
+    tag: str
+    at: str
+    outcome: str
+
+
+def require_agent_home(agents_root: Path, agent: str) -> None:
+    """Answer 422 unless `agent` has a home."""
+    if not (agents_root / agent).is_dir():
+        raise refuse(422, f"no agent {agent}: `--for` names an agent's home")
+
+
+def require_secret(credentials: Credentials, name: str) -> None:
+    """Answer 404 unless `name` is a stored secret."""
+    try:
+        known = name in credentials.names()
+    except VaultError as error:
+        raise refuse(503, str(error)) from error
+    if not known:
+        raise refuse(404, f"no secret {name}")
+
+
+def manage_routes(
+    router: APIRouter,
+    credentials: Credentials,
+    agents_root: Path,
+    require_principal: Callable[[str | None, str], None],
+) -> None:
+    """The principal's routes to change grants, read the usage log and list agents."""
+
+    @router.get("/secrets/agents", response_model=list[str])
+    def secret_agents(
+        authorization: Annotated[str | None, Header()] = None,
+    ) -> list[str]:
+        require_principal(authorization, "sees the agents a secret can be granted to")
+        return sorted(p.name for p in agents_root.iterdir() if p.is_dir())
+
+    @router.get("/secrets/uses", response_model=list[UseOut])
+    def secret_uses(
+        agent: str | None = None,
+        secret: str | None = None,
+        authorization: Annotated[str | None, Header()] = None,
+    ) -> list[dict[str, str]]:
+        require_principal(authorization, "reads the usage log")
+        return credentials.uses(agent, secret)
+
+    @router.post("/secrets/{name}/grants", status_code=204)
+    def grant_secret(
+        name: str,
+        body: GrantBody,
+        authorization: Annotated[str | None, Header()] = None,
+    ) -> None:
+        require_principal(authorization, "grants a secret")
+        require_secret(credentials, name)
+        require_agent_home(agents_root, body.agent)
+        credentials.grant(name, body.agent)
+
+    @router.delete("/secrets/{name}/grants/{agent}", status_code=204)
+    def revoke_secret(
+        name: str,
+        agent: str,
+        authorization: Annotated[str | None, Header()] = None,
+    ) -> None:
+        require_principal(authorization, "takes a grant away")
+        require_secret(credentials, name)
+        credentials.revoke(name, agent)
 
 
 def secret_router(  # noqa: C901 -- wiring: one route per endpoint
@@ -63,40 +144,38 @@ def secret_router(  # noqa: C901 -- wiring: one route per endpoint
     def listed(only: str | None = None) -> list[SecretOut]:
         try:
             granted = credentials.grants()
+            idle = credentials.idle()
         except VaultError as error:
             raise refuse(503, str(error)) from error
         return [
             SecretOut(
                 name=name,
                 agents=[a for a in agents if only is None or a == only],
+                last_used=idle[name][0] if only is None else None,
+                stale=idle[name][1] if only is None else False,
             )
             for name, agents in granted.items()
         ]
+
+    def require_principal(authorization: str | None, doing: str) -> None:
+        token = (authorization or "").removeprefix("Bearer ").strip()
+        if token and tokens.lookup(token) is not None:
+            raise refuse(403, f"only the principal {doing}")
 
     @router.get("/secrets", response_model=list[SecretOut])
     def list_secrets() -> list[SecretOut]:
         return listed()
 
-    def principal_only(authorization: str | None, ask: str) -> None:
-        token = (authorization or "").removeprefix("Bearer ").strip()
-        if token and tokens.lookup(token) is not None:
-            raise refuse(403, f"only the principal does this: ask them to run `{ask}`")
-
-    @router.get("/secrets/agents", response_model=list[str])
-    def secret_agents(
-        authorization: Annotated[str | None, Header()] = None,
-    ) -> list[str]:
-        principal_only(authorization, "ea secret list")
-        return sorted(p.name for p in agents_root.iterdir() if p.is_dir())
-
     @router.post("/secrets", response_model=SetResult)
     def set_secret(
         body: SetSecret, authorization: Annotated[str | None, Header()] = None
     ) -> SetResult:
-        principal_only(authorization, "ea secret set <name> --for <agent>")
-        unknown = [a for a in body.agents if not (agents_root / a).is_dir()]
-        if unknown:
-            raise refuse(422, f"no agent {unknown[0]}: `--for` names an agent's home")
+        require_principal(
+            authorization,
+            "adds secrets: ask them to run `ea secret set <name> --for <agent>`",
+        )
+        for agent in body.agents:
+            require_agent_home(agents_root, agent)
         try:
             recovery_key = credentials.set_secret(
                 body.name, body.value.get_secret_value(), body.agents
@@ -109,11 +188,15 @@ def secret_router(  # noqa: C901 -- wiring: one route per endpoint
     def recover(
         body: Recover, authorization: Annotated[str | None, Header()] = None
     ) -> None:
-        principal_only(authorization, "ea secret recover")
+        require_principal(
+            authorization, "recovers the vault: ask them to run `ea secret recover`"
+        )
         try:
             credentials.recover(body.recovery_key.get_secret_value())
         except VaultError as error:
             raise refuse(403, str(error)) from error
+
+    manage_routes(router, credentials, agents_root, require_principal)
 
     @router.get("/agent/secrets", response_model=list[SecretOut])
     def agent_secrets(
