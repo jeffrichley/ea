@@ -32,6 +32,7 @@ class MailMeta:
     subject: str
     date: str
     size: int
+    labels: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

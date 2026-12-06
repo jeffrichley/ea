@@ -16,12 +16,6 @@ from helpers import FakeKeyStore
 MAIL_ROW = re.compile(r"^│ mail\s", re.MULTILINE)
 
 
-@pytest.fixture(autouse=True)
-def mail_signal(monkeypatch):
-    """`mail.received` belongs to the polling ticket; routines here need it to exist."""
-    monkeypatch.setitem(signals.EXTRA_SIGNALS, "mail.received", ("mailbox", "sender"))
-
-
 @pytest.fixture
 def box(make_daemon, agent_cli, tmp_path):
     (tmp_path / "agents" / "assistant").mkdir(parents=True)
@@ -50,7 +44,9 @@ def box(make_daemon, agent_cli, tmp_path):
             return self.routines.create(
                 NewRoutine(
                     owner="assistant",
-                    trigger=OnSignal(on="mail.received", filter={"sender": "ada"}),
+                    trigger=OnSignal(
+                        on="mail.received", filter={"from": "ada@example.com"}
+                    ),
                     job=RunJob(prompt="triage"),
                 )
             )

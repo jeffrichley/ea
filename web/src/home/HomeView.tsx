@@ -25,6 +25,7 @@ import { DoneControl } from "../ledger/DoneControl";
 import { clockTime, dayTime } from "../items/time";
 import { ThreadItem } from "../items/ThreadItem/ThreadItem";
 import type { Route } from "../shell/route";
+import { useSecretChoices } from "../items/SecretRequest/useSecretChoices";
 import { useBrief } from "./useBrief";
 import styles from "./HomeView.module.css";
 
@@ -240,6 +241,11 @@ function Moving({ task }: { task: TaskOut }) {
 export function HomeView({ go }: { go: (route: Route) => void }) {
   const { brief, unreachable, refresh } = useBrief();
   const [refused, setRefused] = useState(false);
+  const choices = useSecretChoices(
+    brief?.asks.some(
+      (ask) => ask.type === "secret_request" && ask.body.state === "open",
+    ) ?? false,
+  );
   const { connect, sheet } = useGoogleConnect();
 
   const answer = (
@@ -306,8 +312,18 @@ export function HomeView({ go }: { go: (route: Route) => void }) {
                   onChoiceAnswer={(itemId, decision) => {
                     answer(ask.thread_id, itemId, decision);
                   }}
-                  onSecretSupply={(itemId, value) => {
-                    answer(ask.thread_id, itemId, { value });
+                  secretChoices={choices}
+                  onSecretSupply={(itemId, value, alsoGrant) => {
+                    answer(ask.thread_id, itemId, {
+                      value,
+                      also_grant: alsoGrant,
+                    });
+                  }}
+                  onSecretLink={(itemId, secret, alsoGrant) => {
+                    answer(ask.thread_id, itemId, {
+                      link: secret,
+                      also_grant: alsoGrant,
+                    });
                   }}
                   onSecretConnect={(secret) => {
                     const request = requestFor(secret, {

@@ -72,6 +72,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/calendar/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create */
+        post: operations["create_agent_calendar_create_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/calendar/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Events */
+        get: operations["list_events_agent_calendar_list_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/calendar/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Respond */
+        post: operations["respond_agent_calendar_respond_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/calendar/show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show */
+        get: operations["show_agent_calendar_show_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/calendar/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Update */
+        post: operations["update_agent_calendar_update_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/commitments": {
         parameters: {
             query?: never;
@@ -1279,10 +1364,14 @@ export interface components {
          * @description The principal's answer: a decision, an option, something else, or a secret.
          */
         AnswerBody: {
+            /** Also Grant */
+            also_grant?: string[];
             /** Decision */
             decision?: ("approved" | "declined" | "connected") | null;
             /** Edited Payload */
             edited_payload?: string | null;
+            /** Link */
+            link?: string | null;
             /** Option Id */
             option_id?: string | null;
             /** Something Else */
@@ -1577,6 +1666,94 @@ export interface components {
         Endpoint: {
             /** Endpoint */
             endpoint: string;
+        };
+        /**
+         * EventChange
+         * @description The fields to change on `event_id`; absent ones stay.
+         */
+        EventChange: {
+            /** Account */
+            account: string;
+            /** Description */
+            description?: string | null;
+            /** End */
+            end?: string | null;
+            /** Event Id */
+            event_id: string;
+            /** Start */
+            start?: string | null;
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * EventIdOut
+         * @description The id of the event that was made.
+         */
+        EventIdOut: {
+            /** Id */
+            id: string;
+        };
+        /**
+         * EventNew
+         * @description A new event on `account`'s calendar.
+         */
+        EventNew: {
+            /** Account */
+            account: string;
+            /**
+             * Attendees
+             * @default []
+             */
+            attendees: string[];
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** End */
+            end: string;
+            /** Start */
+            start: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * EventOut
+         * @description An event. `description` only when asked for, wrapped as untrusted.
+         */
+        EventOut: {
+            /** Attendees */
+            attendees: string[];
+            /** Description */
+            description?: string | null;
+            /** End */
+            end: string;
+            /** Id */
+            id: string;
+            /** Location */
+            location: string;
+            /** Next Offset */
+            next_offset?: number | null;
+            /** Response */
+            response: string | null;
+            /** Start */
+            start: string;
+            /** Title */
+            title: string;
+            /** Updated */
+            updated: string;
+        };
+        /**
+         * EventRespond
+         * @description `account`'s answer to the invitation to `event_id`.
+         */
+        EventRespond: {
+            /** Account */
+            account: string;
+            /** Event Id */
+            event_id: string;
+            /** Response */
+            response: string;
         };
         /**
          * FailureOut
@@ -2736,6 +2913,179 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TaskOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_agent_calendar_create_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventNew"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventIdOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_events_agent_calendar_list_get: {
+        parameters: {
+            query: {
+                account: string;
+                start?: string;
+                end?: string;
+                limit?: number;
+                descriptions?: boolean;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    respond_agent_calendar_respond_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventRespond"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_agent_calendar_show_get: {
+        parameters: {
+            query: {
+                account: string;
+                event_id: string;
+                offset?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_agent_calendar_update_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

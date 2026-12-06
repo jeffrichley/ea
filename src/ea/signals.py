@@ -127,6 +127,13 @@ def parse_filter(pairs: list[str]) -> dict[str, str]:
     return parsed
 
 
+def _matches(have: Any, want: str) -> bool:  # noqa: ANN401 -- a subject value: text or a list of text
+    """Whether a subject field has the filter's value: equal, or one of a list (labels)."""
+    if isinstance(have, list):
+        return want in have
+    return bool(have == want)
+
+
 @dataclass(frozen=True)
 class Signal:
     """One recorded signal."""
@@ -280,7 +287,9 @@ class Signals:
             wants = routine.trigger
             if wants.get("on", wants.get("silence")) != type_ or routine.id == cause:
                 continue
-            if any(subject.get(k) != v for k, v in wants.get("filter", {}).items()):
+            if not all(
+                _matches(subject.get(k), v) for k, v in wants.get("filter", {}).items()
+            ):
                 continue
             if wants["type"] == TriggerType.SILENCE:
                 # Heard: the silence starts over. Nothing to gather, nothing to wake.
