@@ -5,7 +5,8 @@ given the mailbox's **cursor** (an opaque string the source made on the last pol
 `MailPoller` owns everything provider-neutral: it polls only while the mail feature is
 on, keeps each mailbox's cursor in the store (setting `mail.cursor.<mailbox>`), records one
 `mail.received` signal per new message, and decides when a poll is due from the store's
-clock. Gmail plugs in as another `MailSource` (its cursor is a history id).
+clock. Gmail plugs in as another `MailSource` (`gmail_poll.GmailSource`, cursor = history id),
+combined with the AgentMail one by `CombinedSource`.
 
 The signal's subject (what an `on mail.received` routine filters on):
 `mailbox` (the account name), `from` (the bare, lower-cased address), `label` (every
@@ -146,6 +147,28 @@ class SearchSource:
                 mailbox,
             )
         return Polled(arrivals, _encode(when, ids))
+
+
+class CombinedSource:
+    """Several sources as one: the mailboxes of each, a poll going to the one that has it."""
+
+    def __init__(self, *sources: MailSource) -> None:
+        """Poll `sources`; a mailbox two of them list belongs to the first."""
+        self._sources = sources
+
+    def mailboxes(self) -> list[str]:
+        """Every source's mailboxes, once each."""
+        found: dict[str, None] = {}
+        for source in self._sources:
+            found.update(dict.fromkeys(source.mailboxes()))
+        return list(found)
+
+    def poll(self, mailbox: str, cursor: str | None) -> Polled:
+        """Ask the first source that lists `mailbox`."""
+        for source in self._sources:
+            if mailbox in source.mailboxes():
+                return source.poll(mailbox, cursor)
+        raise ProviderError(f"no source polls the mailbox {mailbox}", "not_found")
 
 
 class MailPoller:

@@ -51,6 +51,7 @@ from ea.features import FEATURES, Features, Verifier
 from ea.features_api import features_router
 from ea.gcal import GoogleCalendarProvider
 from ea.gmail import GmailProvider
+from ea.gmail_poll import GmailSource
 from ea.google import FEATURES as GOOGLE_FEATURES
 from ea.google import Google
 from ea.google_drive import GoogleDriveProvider
@@ -62,7 +63,7 @@ from ea.ledger import ASSISTANT, BLOCKED, CANCELLED, DONE, PRINCIPAL, Ledger, Ta
 from ea.limits import UsageLimits
 from ea.mail import MailProvider
 from ea.mail_api import mail_router
-from ea.mail_poll import MailPoller, SearchSource
+from ea.mail_poll import CombinedSource, MailPoller, MailSource, SearchSource
 from ea.mail_routing import MailRouting
 from ea.memory.stores import MemoryStores
 from ea.push import FakePushSender, Presence, PushSender, PushService, WebPushSender
@@ -535,9 +536,10 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     app.state.routines = routines
     app.state.routine_loop = routine_loop
     app.state.credentials = credentials
+    gmail_provider = gmail or GmailProvider(httpx.Client(timeout=15))
     mail_routing = MailRouting(
         mail or AgentMailProvider(httpx.Client(timeout=15)),
-        gmail or GmailProvider(httpx.Client(timeout=15)),
+        gmail_provider,
         credentials.names,
     )
     calendar_provider = calendar or GoogleCalendarProvider(httpx.Client(timeout=15))
@@ -552,9 +554,10 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     features = Features(store, signals, routines, _verifiers(credentials, google))
     app.state.features = features
     app.state.signals = signals
-    mail_poller = MailPoller(
-        store, signals, features, SearchSource(mail_routing.default, credentials)
-    )
+    mail_sources: list[MailSource] = [SearchSource(mail_routing.default, credentials)]
+    if isinstance(gmail_provider, GmailProvider):
+        mail_sources.append(GmailSource(gmail_provider, credentials))
+    mail_poller = MailPoller(store, signals, features, CombinedSource(*mail_sources))
     app.state.mail_poller = mail_poller
     app.state.calendar_poller = CalendarPoller(
         store, signals, features, credentials, calendar_provider, routines

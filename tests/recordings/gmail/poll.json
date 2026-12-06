@@ -1,0 +1,479 @@
+{
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/profile"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "json": {
+          "emailAddress": "me@example.org",
+          "messagesTotal": 1,
+          "threadsTotal": 1,
+          "historyId": "1000"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "json": {
+          "messages": [
+            {
+              "id": "18f000000000101",
+              "threadId": "18f000000000101"
+            }
+          ],
+          "resultSizeEstimate": 1
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/18f000000000101?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "json": {
+          "id": "18f000000000101",
+          "threadId": "18f000000000101",
+          "labelIds": [
+            "INBOX"
+          ],
+          "snippet": "Before ea",
+          "sizeEstimate": 2100,
+          "historyId": "1",
+          "internalDate": "1796288400000",
+          "payload": {
+            "partId": "",
+            "mimeType": "text/plain",
+            "filename": "",
+            "headers": [
+              {
+                "name": "From",
+                "value": "Ada <ada@example.com>"
+              },
+              {
+                "name": "Subject",
+                "value": "Before ea"
+              },
+              {
+                "name": "Date",
+                "value": "Thu, 03 Dec 2026 09:00:00 +0000"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/history?historyTypes=messageAdded&maxResults=500&startHistoryId=1000"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "json": {
+          "history": [
+            {
+              "id": "1001",
+              "messages": [
+                {
+                  "id": "18f000000000102",
+                  "threadId": "18f000000000102"
+                }
+              ],
+              "messagesAdded": [
+                {
+                  "message": {
+                    "id": "18f000000000102",
+                    "threadId": "18f000000000102",
+                    "labelIds": [
+                      "INBOX",
+                      "UNREAD"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "1003",
+              "messages": [
+                {
+                  "id": "18f000000000103",
+                  "threadId": "18f000000000103"
+                }
+              ],
+              "messagesAdded": [
+                {
+                  "message": {
+                    "id": "18f000000000103",
+                    "threadId": "18f000000000103",
+                    "labelIds": [
+                      "SENT"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "1004",
+              "messages": [
+                {
+                  "id": "18f000000000104",
+                  "threadId": "18f000000000104"
+                }
+              ],
+              "messagesAdded": [
+                {
+                  "message": {
+                    "id": "18f000000000104",
+                    "threadId": "18f000000000104",
+                    "labelIds": [
+                      "INBOX"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "historyId": "1004"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/18f000000000102?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "json": {
+          "id": "18f000000000102",
+          "threadId": "18f000000000102",
+          "labelIds": [
+            "INBOX",
+            "UNREAD"
+          ],
+          "snippet": "Lunch",
+          "sizeEstimate": 2100,
+          "historyId": "1",
+          "internalDate": "1796288460000",
+          "payload": {
+            "partId": "",
+            "mimeType": "text/plain",
+            "filename": "",
+            "headers": [
+              {
+                "name": "From",
+                "value": "Ada <Ada@Example.com>"
+              },
+              {
+                "name": "Subject",
+                "value": "Lunch"
+              },
+              {
+                "name": "Date",
+                "value": "Thu, 03 Dec 2026 09:00:00 +0000"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/18f000000000103?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "json": {
+          "id": "18f000000000103",
+          "threadId": "18f000000000103",
+          "labelIds": [
+            "SENT"
+          ],
+          "snippet": "Re: Lunch",
+          "sizeEstimate": 2100,
+          "historyId": "1",
+          "internalDate": "1796288520000",
+          "payload": {
+            "partId": "",
+            "mimeType": "text/plain",
+            "filename": "",
+            "headers": [
+              {
+                "name": "From",
+                "value": "Pepper <pepper@example.org>"
+              },
+              {
+                "name": "Subject",
+                "value": "Re: Lunch"
+              },
+              {
+                "name": "Date",
+                "value": "Thu, 03 Dec 2026 09:00:00 +0000"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/18f000000000104?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "json": {
+          "error": {
+            "code": 404,
+            "message": "Requested entity was not found.",
+            "errors": [
+              {
+                "message": "Requested entity was not found.",
+                "domain": "global",
+                "reason": "notFound"
+              }
+            ],
+            "status": "NOTFOUND"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/history?historyTypes=messageAdded&maxResults=500&startHistoryId=1004"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "json": {
+          "historyId": "1004"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/history?historyTypes=messageAdded&maxResults=500&startHistoryId=1004"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "json": {
+          "error": {
+            "code": 404,
+            "message": "Requested entity was not found.",
+            "errors": [
+              {
+                "message": "Requested entity was not found.",
+                "domain": "global",
+                "reason": "notFound"
+              }
+            ],
+            "status": "NOTFOUND"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/profile"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "json": {
+          "emailAddress": "me@example.org",
+          "messagesTotal": 5,
+          "threadsTotal": 5,
+          "historyId": "1010"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=100&q=after%3A1796288519"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "json": {
+          "messages": [
+            {
+              "id": "18f000000000106",
+              "threadId": "18f000000000106"
+            },
+            {
+              "id": "18f000000000105",
+              "threadId": "18f000000000105"
+            },
+            {
+              "id": "18f000000000103",
+              "threadId": "18f000000000103"
+            }
+          ],
+          "resultSizeEstimate": 3
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/18f000000000106?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "json": {
+          "id": "18f000000000106",
+          "threadId": "18f000000000106",
+          "labelIds": [
+            "INBOX",
+            "UNREAD"
+          ],
+          "snippet": "Invoice",
+          "sizeEstimate": 2100,
+          "historyId": "1",
+          "internalDate": "1796288800000",
+          "payload": {
+            "partId": "",
+            "mimeType": "text/plain",
+            "filename": "",
+            "headers": [
+              {
+                "name": "From",
+                "value": "Cy <cy@example.net>"
+              },
+              {
+                "name": "Subject",
+                "value": "Invoice"
+              },
+              {
+                "name": "Date",
+                "value": "Thu, 03 Dec 2026 09:00:00 +0000"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/18f000000000105?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "json": {
+          "id": "18f000000000105",
+          "threadId": "18f000000000105",
+          "labelIds": [
+            "INBOX",
+            "UNREAD"
+          ],
+          "snippet": "Report",
+          "sizeEstimate": 2100,
+          "historyId": "1",
+          "internalDate": "1796288700000",
+          "payload": {
+            "partId": "",
+            "mimeType": "text/plain",
+            "filename": "",
+            "headers": [
+              {
+                "name": "From",
+                "value": "Bob <bob@example.net>"
+              },
+              {
+                "name": "Subject",
+                "value": "Report"
+              },
+              {
+                "name": "Date",
+                "value": "Thu, 03 Dec 2026 09:00:00 +0000"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/history?historyTypes=messageAdded&maxResults=500&startHistoryId=1010"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "json": {
+          "history": [
+            {
+              "id": "1011",
+              "messagesAdded": [
+                {
+                  "message": {
+                    "id": "18f000000000106",
+                    "threadId": "18f000000000106",
+                    "labelIds": [
+                      "INBOX"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "historyId": "1011"
+        }
+      }
+    }
+  ]
+}
