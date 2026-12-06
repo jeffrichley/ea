@@ -52,9 +52,10 @@ def save(path: Path, exchanges: list[dict[str, Any]]) -> None:
 class ReplayTransport(httpx.BaseTransport):
     """Answers each request from a recording; a request it has no answer for fails.
 
-    Exchanges for one request answer in recorded order; the last repeats, so a lookup
-    the adapter makes on every call needs recording once. A recorded JSON body must
-    equal the request's, which pins what the adapter sends.
+    Exchanges for one request answer in recorded order (or, when their recorded bodies
+    differ, the one whose body equals what was sent); the last repeats, so a lookup the
+    adapter makes on every call needs recording once. A recorded JSON body must equal
+    the request's, which pins what the adapter sends.
     """
 
     def __init__(self, exchanges: list[dict[str, Any]]) -> None:
@@ -71,9 +72,16 @@ class ReplayTransport(httpx.BaseTransport):
         queue = self._queues.get(_key(request.method, str(request.url)))
         if not queue:
             raise RecordingError(f"no recording for {request.method} {request.url}")
-        exchange = queue[0] if len(queue) == 1 else queue.popleft()
+        sent = json.loads(request.content or b"null")
+        # Of several exchanges for one request, the first whose recorded body equals the
+        # one sent answers (two sends with different bodies), else the first in order.
+        exchange = next(
+            (e for e in queue if e["request"].get("json") == sent), queue[0]
+        )
+        if len(queue) > 1:
+            queue.remove(exchange)
         recorded = exchange["request"].get("json")
-        if recorded is not None and json.loads(request.content or b"null") != recorded:
+        if recorded is not None and sent != recorded:
             raise RecordingError(
                 f"{request.method} {request.url} sent a body the recording does not hold"
             )
