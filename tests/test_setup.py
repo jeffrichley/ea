@@ -6,6 +6,7 @@ from pathlib import Path
 
 from ea.home import EaHome
 from ea.hooks import CATALOGUE
+from ea.setup import DENY_RULES
 from ea.store import schema_state
 
 EXIT_FAILED = 1
@@ -52,6 +53,35 @@ def test_the_stores_live_apart_from_the_homes(setup, ea_home, files):
 
     assert (ea_home / "ea.db").is_file()
     assert not (files / "ea.db").exists()
+
+
+def test_setup_puts_the_deny_rules_in_every_agents_home_keeping_their_own_settings(
+    setup, files
+):
+    scout = files / "agents" / "scout"
+    (scout / ".claude").mkdir(parents=True)
+    (scout / ".claude" / "settings.json").write_text(
+        json.dumps({"permissions": {"deny": ["Bash(rm:*)"]}, "model": "opus"})
+    )
+    (files / "agents" / "ada").mkdir()  # a home with no settings yet
+
+    setup()
+
+    denied = {
+        "assistant": assistant_settings(files)["permissions"]["deny"],
+        "scout": json.loads((scout / ".claude" / "settings.json").read_text())[
+            "permissions"
+        ]["deny"],
+        "ada": json.loads(
+            (files / "agents" / "ada" / ".claude" / "settings.json").read_text()
+        )["permissions"]["deny"],
+    }
+    for rules in denied.values():
+        assert set(DENY_RULES) <= set(rules)
+    assert "Bash(rm:*)" in denied["scout"]
+    scout_settings = json.loads((scout / ".claude" / "settings.json").read_text())
+    assert scout_settings["model"] == "opus"
+    assert "defaultMode" not in scout_settings["permissions"]  # only the fence, no more
 
 
 def test_setup_is_safe_to_re_run_and_keeps_the_principals_edits(setup, files):
