@@ -54,7 +54,7 @@ from ea.gcal import GoogleCalendarProvider
 from ea.gmail import GmailProvider
 from ea.google_drive import GoogleDriveProvider
 from ea.mail import MailProvider, ProviderError
-from ea.recordings import RecordingTransport, save, scrub
+from ea.recordings import RecordingTransport, save, scrub, scrub_addresses
 
 RECORDINGS = Path(__file__).resolve().parent.parent / "tests" / "recordings"
 INBOX = "pepper@agentmail.to"  # what a recording calls the inbox, whatever it was
@@ -73,7 +73,8 @@ def _normalise(exchanges: list[dict], inbox: str, key: str) -> list[dict]:
         body = e["request"].get("json")
         if isinstance(body, dict) and "to" in body:
             body["to"] = [FRIEND]
-    return json.loads(json.dumps(scrub(exchanges, [key])).replace(inbox, INBOX))
+    renamed = json.loads(json.dumps(scrub(exchanges, [key])).replace(inbox, INBOX))
+    return scrub_addresses(renamed, frozenset({INBOX}))
 
 
 def _calls(provider: MailProvider, key: str) -> None:
@@ -164,7 +165,7 @@ def record_google_drive(scenario: str, token: str) -> None:
             provider.metadata(credential, "missing")
     else:
         _drive_calls(provider, credential)
-    exchanges = scrub(transport.exchanges, [token])
+    exchanges = scrub_addresses(scrub(transport.exchanges, [token]))
     save(RECORDINGS / "google_drive" / f"{scenario}.json", exchanges)
     print(
         f"wrote google_drive/{scenario}.json ({len(exchanges)} exchanges): read it before committing"
@@ -190,7 +191,7 @@ def record_gmail(scenario: str, token: str) -> None:
         for subject in ("Invoice 42", "Long news", "Hello"):
             provider.search(credential, subject, 20)
         _calls(provider, credential)
-    exchanges = scrub(transport.exchanges, [token])
+    exchanges = scrub_addresses(scrub(transport.exchanges, [token]))
     save(RECORDINGS / "gmail" / f"{scenario}.json", exchanges)
     print(
         f"wrote gmail/{scenario}.json ({len(exchanges)} exchanges): read it before committing"
@@ -246,7 +247,7 @@ def record_gcal(scenario: str, token: str) -> None:
                 "2026-12-09T12:00:00-05:00",
             ),
         )
-    exchanges = json.loads(json.dumps(scrub(transport.exchanges, [token])))
+    exchanges = scrub_addresses(scrub(transport.exchanges, [token]))
     save(RECORDINGS / "gcal" / f"{scenario}.json", exchanges)
     print(
         f"wrote gcal/{scenario}.json ({len(exchanges)} exchanges): read it before committing"

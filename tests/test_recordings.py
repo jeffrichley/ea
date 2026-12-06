@@ -1,5 +1,8 @@
 """The recording tools every provider's tests share: replay, record, scrub."""
 
+import json
+import re
+
 import httpx
 import pytest
 
@@ -8,9 +11,18 @@ from ea.recordings import (
     RecordingTransport,
     ReplayTransport,
     load,
+    real_addresses,
     save,
     scrub,
+    scrub_addresses,
 )
+from helpers import RECORDINGS
+
+KEPT_REAL = {
+    "pepper@agentmail.to",
+    "sent-1@agentmail.to",
+    "sent-2@agentmail.to",
+}  # AgentMail's own made-up inbox names
 
 
 def exchange(url, body, method="GET", sent=None):
@@ -67,3 +79,46 @@ def test_a_scrubbed_recording_no_longer_holds_the_secret():
         [exchange("https://api.example.com/x", {"key": 'sek"ret'})], ['sek"ret']
     )
     assert "sek" not in str(kept)
+
+
+def test_scrubbing_addresses_renames_the_owners_wherever_they_appear():
+    live = [
+        exchange(
+            "https://gmail.example/profile?q=from:Jeff@Gmail.com",
+            {
+                "emailAddress": "jeff@gmail.com",
+                "payload": {
+                    "headers": [{"name": "To", "value": "Jeff <jeff@gmail.com>"}]
+                },
+                "cc": ["ada@example.com", "evt1@google.com", "other@corp.io"],
+            },
+        )
+    ]
+
+    kept = json.dumps(scrub_addresses(live))
+
+    assert not real_addresses(kept)
+    assert "gmail.com" not in kept.lower()
+    assert "ada@example.com" in kept  # a reserved example address stays
+    assert "evt1@google.com" in kept
+    assert kept.count("person-1@example.com") == 3  # one stand-in, case aside
+
+
+def test_a_name_to_keep_is_not_renamed():
+    live = [exchange("https://x.example/a", {"to": "pepper@agentmail.to"})]
+
+    kept = scrub_addresses(live, frozenset({"pepper@agentmail.to"}))
+
+    assert kept == live
+
+
+def test_no_recording_in_the_repo_holds_a_real_address_or_a_token():
+    """The repo is public: every recording uses example addresses and holds no credential."""
+    held = {}
+    for path in sorted(RECORDINGS.rglob("*.json")):
+        text = path.read_text()
+        found = real_addresses(text) - KEPT_REAL
+        found |= set(re.findall(r"ya29\.[\w-]{10,}|1//[\w-]{20,}|eyJ[\w-]{20,}", text))
+        if found:
+            held[path.name] = found
+    assert held == {}

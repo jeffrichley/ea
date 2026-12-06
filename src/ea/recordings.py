@@ -14,6 +14,7 @@ stored, and `scrub` removes any string the caller names from what is.
 """
 
 import json
+import re
 from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,11 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import httpx
 
 KEPT_HEADERS = ("content-type", "retry-after")
+
+# What a live recording may keep of an address: the reserved example domains, and Google's
+# own (calendar ids, iCalUIDs). Anything else is a real person's and is renamed.
+_ADDRESS = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
+_KEPT_DOMAINS = ("example.com", "example.net", "example.org", "google.com")
 
 
 class RecordingError(AssertionError):
@@ -134,5 +140,35 @@ def scrub(exchanges: list[dict[str, Any]], secrets: list[str]) -> list[dict[str,
     for secret in secrets:
         if secret:
             text = text.replace(json.dumps(secret)[1:-1], "REDACTED")
+    kept: list[dict[str, Any]] = json.loads(text)
+    return kept
+
+
+def _real(domain: str) -> bool:
+    """Whether `domain` is not one of the domains a recording may keep."""
+    low = domain.lower()
+    return not any(low == d or low.endswith("." + d) for d in _KEPT_DOMAINS)
+
+
+def real_addresses(text: str) -> set[str]:
+    """The addresses in `text` that a public recording must not hold."""
+    return {m.group(0) for m in _ADDRESS.finditer(text) if _real(m.group(1))}
+
+
+def scrub_addresses(
+    exchanges: list[dict[str, Any]], keep: frozenset[str] = frozenset()
+) -> list[dict[str, Any]]:
+    """`exchanges` with every real address (not in `keep`) renamed `person-<n>@example.com`.
+
+    A live recording of a mailbox or a calendar holds its owner's address in headers,
+    profiles, attendee lists and queries; the repo is public, so each one gets the same
+    stand-in wherever it appears, case aside.
+    """
+    text = json.dumps(exchanges)
+    names: dict[str, str] = {}
+    for found in sorted(real_addresses(text) - keep):
+        names.setdefault(found.lower(), f"person-{len(names) + 1}@example.com")
+    for found, name in names.items():
+        text = re.sub(re.escape(found), name, text, flags=re.IGNORECASE)
     kept: list[dict[str, Any]] = json.loads(text)
     return kept
