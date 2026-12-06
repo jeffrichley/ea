@@ -33,9 +33,9 @@ FOR = typer.Option(
 )
 
 
-def _show_recovery_key(stored: dict[str, Any]) -> None:
+def show_recovery_key(stored: dict[str, Any] | None) -> None:
     """Print the recovery key once, when storing a secret made the vault."""
-    if stored["recovery_key"]:
+    if stored and stored["recovery_key"]:
         typer.echo(
             "Keep this recovery key in your password manager. It is shown once and "
             "kept nowhere else; it opens the vault if its key is lost or the vault "
@@ -64,7 +64,7 @@ def set_secret(
         principal=True,
     )
     typer.echo(f"stored {name}, granted to {', '.join(agents)}")
-    _show_recovery_key(stored)
+    show_recovery_key(stored)
 
 
 @secret_app.command("recover")
@@ -156,7 +156,7 @@ def import_keepass(
             principal=True,
         )
         typer.echo(f"stored {name}, granted to {', '.join(agents) or 'no one'}")
-        _show_recovery_key(stored)
+        show_recovery_key(stored)
 
 
 def _secrets() -> list[dict[str, Any]]:

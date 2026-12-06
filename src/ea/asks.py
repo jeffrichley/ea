@@ -23,6 +23,7 @@ from typing import Any
 
 from ea.api_common import refuse
 from ea.credentials import Credentials
+from ea.google import parse_token_name
 from ea.ledger import (
     ASK_KINDS,
     CLOSED,
@@ -205,7 +206,7 @@ class AskService:
             "unlocks": ask.unlocks,
             "help_url": ask.help_url,
             "act": ask.act,
-            "method": {"kind": "paste"},
+            "method": self._method(ask.name),
             "needed_by": None,
         }
         return self._file(
@@ -217,6 +218,20 @@ class AskService:
             None,
             body,
         )
+
+    @staticmethod
+    def _method(name: str) -> dict[str, str]:
+        """How the principal supplies it: connect Google for a token's name, else paste."""
+        token = parse_token_name(name)
+        if token is None:
+            return {"kind": "paste"}
+        account, access = token
+        return {
+            "kind": "connect",
+            "provider": "Google",
+            "account": account,
+            "access": access,
+        }
 
     def _open_secret_asks(self) -> list[Item]:
         held = self._store.waiting_held_asks()
@@ -362,6 +377,8 @@ class AskService:
         if item.type == "approval_request":
             return self._decide_approval(item, task, answer)
         if item.type == "secret_request":
+            if answer.decision == "connected":
+                return self._decide_connected(item, task, answer)
             return self._decide_secret(item, answer)
         return self._decide_choice(item, answer)
 
@@ -371,6 +388,10 @@ class AskService:
     ) -> tuple[dict[str, Any], str, str | None]:
         name = item.body["name"]
         supplied = answer.value is not None
+        if supplied and item.body["method"]["kind"] == "connect":
+            raise refuse(
+                422, "connect Google for this request: it takes no pasted value"
+            )
         if (
             answer.option_id
             or answer.something_else
@@ -395,6 +416,32 @@ class AskService:
             f"Carry on with the work it unlocks: {item.body['unlocks']}."
         )
         return {"how": "supplied"}, f"Supplied: {name}", brief
+
+    def _decide_connected(
+        self, item: Item, task: Task, answer: Answer
+    ) -> tuple[dict[str, Any], str, str | None]:
+        """The principal connected Google: the token is in the vault, granted to the asker."""
+        name = item.body["name"]
+        if item.body["method"]["kind"] != "connect" or (
+            answer.value is not None or answer.option_id or answer.something_else
+        ):
+            raise refuse(422, "this secret request is answered with the value")
+        try:
+            granted = self._require_credentials().grants().get(name)
+        except VaultError as error:
+            raise refuse(503, str(error)) from error
+        if granted is None or task.requester not in granted:
+            raise refuse(
+                409,
+                f"{name} is not in the vault for {task.requester} yet: "
+                f"connect Google first, then answer",
+            )
+        brief = (
+            f"Google is connected: {name} is now in the vault and granted to you. "
+            f"Use it through the `ea` verb that needs it; you never see the token. "
+            f"Carry on with the work it unlocks: {item.body['unlocks']}."
+        )
+        return {"how": "connected"}, f"Connected: {name}", brief
 
     def _store_secret(self, item: Item, task: Task, value: str) -> None:
         try:

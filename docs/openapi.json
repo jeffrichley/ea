@@ -57,7 +57,8 @@
               {
                 "enum": [
                   "approved",
-                  "declined"
+                  "declined",
+                  "connected"
                 ],
                 "type": "string"
               },
@@ -589,6 +590,28 @@
         "title": "ClientIn",
         "type": "object"
       },
+      "ClientStepOut": {
+        "description": "One step of making the OAuth client: a title and the lines to follow.",
+        "properties": {
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "lines"
+        ],
+        "title": "ClientStepOut",
+        "type": "object"
+      },
       "CloseBody": {
         "description": "The record whose item to cancel.",
         "properties": {
@@ -619,7 +642,7 @@
         "type": "object"
       },
       "ConnectionsOut": {
-        "description": "Whether the OAuth client is set, and each connected account.",
+        "description": "Whether the OAuth client is set, how to make one, and each connected account.",
         "properties": {
           "accounts": {
             "items": {
@@ -631,10 +654,18 @@
           "client": {
             "title": "Client",
             "type": "boolean"
+          },
+          "client_steps": {
+            "items": {
+              "$ref": "#/components/schemas/ClientStepOut"
+            },
+            "title": "Client Steps",
+            "type": "array"
           }
         },
         "required": [
           "client",
+          "client_steps",
           "accounts"
         ],
         "title": "ConnectionsOut",
@@ -5941,7 +5972,14 @@
           "required": true
         },
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetResult"
+                }
+              }
+            },
             "description": "Successful Response"
           },
           "422": {

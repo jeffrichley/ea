@@ -2,6 +2,10 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, expect, test } from "vitest";
+
+HTMLDialogElement.prototype.showModal = function showModal() {
+  this.setAttribute("open", "");
+};
 import { App } from "../App";
 import { server } from "../test/server";
 import { brief, briefIs, FakeBriefStream, item, task } from "../test/daemon";
@@ -205,6 +209,38 @@ test("a secret request is declined from Home", async () => {
   await waitFor(() => {
     expect(sent).toEqual([{ decision: "declined", via: "pwa" }]);
   });
+});
+
+test("Connect on a Google request opens the connect sheet for its account", async () => {
+  const google = {
+    ...secret,
+    body: {
+      ...secret.body,
+      name: "google-me-read",
+      method: {
+        kind: "connect",
+        provider: "Google",
+        account: "me",
+        access: "read",
+      },
+    },
+  };
+  briefIs(brief({ asks: [google] }));
+  server.use(
+    http.get("*/connect/google", () =>
+      HttpResponse.json({ client: true, client_steps: [], accounts: [] }),
+    ),
+  );
+  render(<App />);
+  await screen.findByRole("region", { name: "Needs you" });
+
+  await userEvent.click(
+    within(needsYou()).getByRole("button", { name: "Connect Google" }),
+  );
+
+  expect(
+    await screen.findByRole("button", { name: "Continue to Google" }),
+  ).toBeVisible();
 });
 
 test("a refused answer says so", async () => {

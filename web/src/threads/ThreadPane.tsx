@@ -19,6 +19,7 @@ import { Markdown } from "../items/Markdown/Markdown";
 import { ThreadItem } from "../items/ThreadItem/ThreadItem";
 import { onDesktop } from "../shell/screen";
 import { useAttachments } from "./useAttachments";
+import { requestFor, useGoogleConnect } from "../connect/ConnectSheet";
 import { useThread } from "./useThread";
 import styles from "./ThreadPane.module.css";
 
@@ -79,6 +80,8 @@ export function ThreadPane({
     );
   };
 
+  const { connect, sheet } = useGoogleConnect();
+
   const stop = () => {
     void stopThread(threadId).then(onActivity, () => {
       setFailed(true);
@@ -111,6 +114,13 @@ export function ThreadPane({
             onSecretSupply={(itemId, value) => {
               answer(itemId, { value });
             }}
+            onSecretConnect={(secret) => {
+              const request = requestFor(secret, {
+                thread_id: threadId,
+                item_id: secret.id,
+              });
+              if (request !== null) connect(request);
+            }}
             onSecretDecline={(itemId) => {
               answer(itemId, { decision: "declined" });
             }}
@@ -127,6 +137,7 @@ export function ThreadPane({
       <p className={a11y.hidden} role="status">
         {running ? `${holder.name} is writing` : ""}
       </p>
+      {sheet}
       {refused && <Toast>That answer didn’t go through. Try again.</Toast>}
       {failed && <Toast>Your message didn’t send. Try again.</Toast>}
       <div className={styles.composer}>
