@@ -115,3 +115,11 @@ def withdraw(
     """Withdraw an ask you filed that is still open."""
     task = call("POST", f"/agent/asks/{ask}/withdraw")
     typer.echo(f"withdrew {task['name']}")
+
+
+MAY = ["ask approval|choice|withdraw"]
+
+
+def register(app: typer.Typer) -> None:
+    """Add `ask` to the `ea` app."""
+    app.add_typer(ask_app, name="ask")

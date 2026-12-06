@@ -125,6 +125,9 @@ def confirm_command(
     typer.echo(f"{'added to' if added else 'already in'} {target}")
 
 
+MAY = ["eval propose|confirm"]
+
+
 def register(app: typer.Typer) -> None:
     """Add `eval` to the `ea` app."""
     app.add_typer(eval_app, name="eval")

@@ -65,6 +65,9 @@ def drop_kind_command(
     typer.echo(f"dropped kind {name}")
 
 
+MAY = ["hygiene run|merge|drop-kind"]
+
+
 def register(app: typer.Typer) -> None:
     """Add `hygiene` to the `ea` app."""
     app.add_typer(hygiene_app, name="hygiene")

@@ -15,11 +15,8 @@ import time
 import httpx
 import typer
 
-from ea.agent_cli import hook_app, post_app, thread_app, whoami
-from ea.ask_cli import ask_app
+from ea.commands import register_all
 from ea.home import DaemonState, EaHome
-from ea.memory.cli import register as register_memory
-from ea.routine_cli import routine_app
 from ea.setup import (
     ASSISTANT,
     SetupError,
@@ -28,7 +25,6 @@ from ea.setup import (
     require_claude,
 )
 from ea.store import schema_state
-from ea.task_cli import task_app
 
 EXIT_STOPPED = 3
 EXIT_STORE_MISMATCH = 4
@@ -41,14 +37,7 @@ HTTP_OK = 200
 app = typer.Typer(no_args_is_help=True, rich_markup_mode="rich")
 
 
-app.command()(whoami)
-app.add_typer(post_app, name="post")
-app.add_typer(thread_app, name="thread")
-app.add_typer(task_app, name="task")
-app.add_typer(ask_app, name="ask")
-app.add_typer(routine_app, name="routine")
-app.add_typer(hook_app, name="hook")
-register_memory(app)
+register_all(app)
 
 
 @app.callback()

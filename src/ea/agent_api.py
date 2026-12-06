@@ -13,27 +13,13 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel
 
 from ea.api_common import ItemOut, Text, refuse, require_thread
+from ea.commands import agent_may
 from ea.ledger import ASSISTANT, Ledger
 from ea.sessions import SessionManager, item_data
 from ea.store import Item, Store, make_gist
 from ea.tokens import AgentSession, TokenRegistry
 from ea.workers import WorkerManager
 
-MAY = [
-    "post message",
-    "post progress",
-    "thread read",
-    "thread open",
-    "whoami",
-    "add|write|show|find|timeline|confirm|end",
-    "kind list|create",
-    "index|about",
-    "hygiene run|merge|drop-kind",
-    "eval propose|confirm",
-    "link|unlink|alias add|strict|rm|pin",
-    "ask approval|choice|withdraw",
-    "task create|list|show|done|block|depend|assign|cancel",
-]
 POSTABLE = ("message", "progress")
 
 
@@ -216,7 +202,7 @@ def agent_router(
             agent=session.agent,
             token_id=session.token_id,
             thread=session.thread_id or "",
-            may=MAY,
+            may=agent_may(),
         )
 
     @router.post("/items", response_model=ItemOut, status_code=201)

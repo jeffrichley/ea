@@ -255,3 +255,14 @@ def hook_guard() -> None:
                 }
             )
         )
+
+
+MAY = ["post message", "post progress", "thread read", "thread open", "whoami"]
+
+
+def register(app: typer.Typer) -> None:
+    """Add `whoami`, `post`, `thread` and `hook` to the `ea` app."""
+    app.command()(whoami)
+    app.add_typer(post_app, name="post")
+    app.add_typer(thread_app, name="thread")
+    app.add_typer(hook_app, name="hook")

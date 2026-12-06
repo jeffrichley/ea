@@ -209,3 +209,11 @@ def cancel(
 ) -> None:
     """Close a task with no result."""
     _print(call("POST", f"/agent/tasks/{task}/cancel"), as_json)
+
+
+MAY = ["task create|list|show|done|block|depend|assign|cancel"]
+
+
+def register(app: typer.Typer) -> None:
+    """Add `task` to the `ea` app."""
+    app.add_typer(task_app, name="task")
