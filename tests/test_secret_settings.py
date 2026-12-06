@@ -32,7 +32,11 @@ def daemon(make_daemon, tmp_path, clock):
     mail = FakeMailProvider(
         messages=[MailBody(MailMeta("m1", "a@example.com", "Hi", "2026-01-01", 1), "x")]
     )
-    return make_daemon(clock=clock, mail=mail)
+    running = make_daemon(clock=clock, mail=mail)
+    features = running.app.state.features
+    features.verifiers["mail"] = lambda: None  # about secrets, not set-up
+    features.turn_on("mail")
+    return running
 
 
 @pytest.fixture
