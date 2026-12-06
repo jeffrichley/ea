@@ -455,3 +455,55 @@ def mail_box(make_daemon, agent_cli, tmp_path):
         return Box()
 
     return build
+
+
+@pytest.fixture
+def calendar_box(make_daemon, agent_cli, tmp_path):
+    """`calendar_box(provider)`: a daemon with calendar on, `pepper`'s Google tokens granted.
+
+    The Assistant holds both the read and the act token; `scout` only the read one. The
+    box runs `ea calendar ...` (`box.run(...)`, as the Assistant unless `agent=` says so)
+    and `box.daemon` is the running daemon.
+    """
+
+    def build(provider, token="the-pepper-token-7d1e"):
+        (tmp_path / "agents" / "assistant").mkdir(parents=True, exist_ok=True)
+        (tmp_path / "agents" / "scout").mkdir(parents=True, exist_ok=True)
+        daemon = make_daemon(calendar=provider, keys=FakeKeyStore())
+        features = daemon.app.state.features
+        features.verifiers["calendar"] = lambda: (
+            None
+        )  # these tests are not about set-up
+        features.turn_on("calendar")
+        value = json.dumps({"access_token": token, "refresh_token": "r"})
+        for access, agents in (
+            ("read", ("assistant", "scout")),
+            ("act", ("assistant",)),
+        ):
+            args = [x for a in agents for x in ("--for", a)]
+            agent_cli(daemon)(
+                "secret", "set", f"google-pepper-{access}", *args, input=value + "\n"
+            )
+
+        class Box:
+            def run(self, *args, agent="assistant"):
+                thread = daemon.store.create_thread("t", "assistant").id
+                session = daemon.tokens.issue(agent, thread, None)
+                return agent_cli(daemon, session)(
+                    "calendar", *args, "--account", "pepper"
+                )
+
+            def uses(self):
+                return daemon.app.state.credentials.uses()
+
+            def may(self):
+                """What `ea whoami` says the Assistant may do."""
+                thread = daemon.store.create_thread("t", "assistant").id
+                session = daemon.tokens.issue("assistant", thread, None)
+                out = agent_cli(daemon, session)("whoami", "--json").output
+                return json.loads(out)["may"]
+
+        Box.daemon = daemon
+        return Box()
+
+    return build

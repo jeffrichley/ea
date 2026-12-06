@@ -37,6 +37,8 @@ from ea.attachments_api import (
     staging_router,
 )
 from ea.brief_api import brief_router
+from ea.calendar_api import calendar_router
+from ea.calendars import CalendarProvider
 from ea.commitment_api import commitment_router
 from ea.commitment_tasks import CommitmentTasks
 from ea.connect_api import connect_router
@@ -44,6 +46,7 @@ from ea.credentials import Credentials
 from ea.demo import demo_script
 from ea.features import FEATURES, Features, Verifier
 from ea.features_api import features_router
+from ea.gcal import GoogleCalendarProvider
 from ea.google import FEATURES as GOOGLE_FEATURES
 from ea.google import Google
 from ea.graph_api import graph_router
@@ -372,6 +375,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     vault_path: Path | None = None,
     keys: KeyStore | None = None,
     mail: MailProvider | None = None,
+    calendar: CalendarProvider | None = None,
     google_transport: httpx.BaseTransport | None = None,
 ) -> FastAPI:
     """Build the daemon's app over `store`, running sessions through `launcher`.
@@ -386,7 +390,8 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     agents' Stores (`EaHome.stores` when None), reached on `app.state.memory`.
     `vault_path` is the encrypted vault file (`vault.enc` in the data dir when None),
     opened with the key `keys` holds (the OS keyring's when None). `mail` is the mail
-    provider credentialed verbs call (AgentMail when None).
+    provider credentialed verbs call (AgentMail when None); `calendar` the same for
+    the calendar verbs (Google Calendar when None).
     `google_transport` carries the daemon's calls to Google's OAuth endpoints (the real
     network when None).
     `hygiene_routines` gives every home its weekly memory-hygiene routine now and on
@@ -507,6 +512,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     app.state.routine_loop = routine_loop
     app.state.credentials = credentials
     mail_provider = mail or AgentMailProvider(httpx.Client(timeout=15))
+    calendar_provider = calendar or GoogleCalendarProvider(httpx.Client(timeout=15))
     google = Google(
         credentials,
         store,
@@ -559,6 +565,13 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
             session_dependency(tokens),
             agents_root,
             features,
+        ),
+        calendar_router(
+            credentials,
+            calendar_provider,
+            session_dependency(tokens),
+            features,
+            store.now,
         ),
         connect_router(google, tokens, agents_root),
     ):

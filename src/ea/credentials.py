@@ -45,6 +45,11 @@ VERBS: dict[str, Tag] = {
     "mail label": Tag.CHANGE,
     "mail send": Tag.OUTBOUND,
     "mail reply": Tag.OUTBOUND,
+    "calendar list": Tag.READ,
+    "calendar show": Tag.READ,
+    "calendar create": Tag.OUTBOUND,  # an invitation reaches the attendees
+    "calendar respond": Tag.OUTBOUND,  # the organizer is told
+    "calendar update": Tag.CHANGE,
 }
 
 
