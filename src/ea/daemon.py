@@ -522,6 +522,21 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
             features.connected(feature)
 
     google.on_connected = google_connected
+
+    def google_reconnect(account: str, needed: bool) -> None:
+        card = f"google:{account}"
+        if needed:
+            ledger.raise_routine_card(
+                ASSISTANT,
+                card,
+                make_gist(f"Reconnect Google: account {account} was disconnected"),
+                1,
+                kind="reconnect",
+            )
+        else:
+            ledger.dismiss_routine_cards(card)
+
+    google.on_reconnect = google_reconnect
     for router in (
         agent_router(store, sessions, tokens, ledger, workers),
         attachments_router(store, files),

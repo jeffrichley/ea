@@ -5,6 +5,8 @@ import { apiUrl } from "./url";
 export type ThreadOut = components["schemas"]["ThreadOut"];
 export type ItemOut = components["schemas"]["ItemOut"];
 export type AttachmentOut = components["schemas"]["AttachmentOut"];
+export type SecretOut = components["schemas"]["SecretOut"];
+export type UseOut = components["schemas"]["UseOut"];
 
 /** The daemon answered, but not with success. */
 export class ApiError extends Error {
@@ -190,6 +192,67 @@ export function removePushSubscription(
   return post<{ subscribed: boolean }>("/push/subscriptions/remove", {
     endpoint,
   });
+}
+
+/** A call the daemon answers with no body (204). */
+async function send(path: string, init: RequestInit): Promise<void> {
+  const response = await fetch(apiUrl(path), init);
+  if (!response.ok) throw new ApiError(response.status, path);
+}
+
+/** Every secret's name, grants, last use and 90-day flag; never a value. */
+export function listSecrets(signal?: AbortSignal): Promise<SecretOut[]> {
+  return request<SecretOut[]>("/secrets", signal ? { signal } : undefined);
+}
+
+/** The agents a secret can be granted to. */
+export function listSecretAgents(signal?: AbortSignal): Promise<string[]> {
+  return request<string[]>("/secrets/agents", signal ? { signal } : undefined);
+}
+
+/** Stores a secret and grants it to `agents`; the value goes nowhere else. */
+export function addSecret(secret: {
+  name: string;
+  value: string;
+  agents: string[];
+}): Promise<void> {
+  return send("/secrets", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(secret),
+  });
+}
+
+/** Grants a stored secret to one more agent. */
+export function grantSecret(name: string, agent: string): Promise<void> {
+  return send(`/secrets/${encodeURIComponent(name)}/grants`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ agent }),
+  });
+}
+
+/** Takes an agent's grant of a secret away. */
+export function revokeSecret(name: string, agent: string): Promise<void> {
+  return send(
+    `/secrets/${encodeURIComponent(name)}/grants/${encodeURIComponent(agent)}`,
+    { method: "DELETE" },
+  );
+}
+
+/** The usage log, oldest first, narrowed to an agent and/or a secret. */
+export function listSecretUses(
+  filter: { agent?: string; secret?: string },
+  signal?: AbortSignal,
+): Promise<UseOut[]> {
+  const query = new URLSearchParams();
+  if (filter.agent) query.set("agent", filter.agent);
+  if (filter.secret) query.set("secret", filter.secret);
+  const text = query.toString();
+  return request<UseOut[]>(
+    `/secrets/uses${text ? `?${text}` : ""}`,
+    signal ? { signal } : undefined,
+  );
 }
 
 export type FeatureOut = components["schemas"]["FeatureOut"];
