@@ -1556,6 +1556,22 @@
         "title": "RecallOut",
         "type": "object"
       },
+      "Recover": {
+        "description": "The recovery key to open a copied vault with.",
+        "properties": {
+          "recovery_key": {
+            "format": "password",
+            "title": "Recovery Key",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "recovery_key"
+        ],
+        "title": "Recover",
+        "type": "object"
+      },
       "RoutineDetail": {
         "description": "A routine with its runs, oldest first.",
         "properties": {
@@ -2116,6 +2132,27 @@
           "id"
         ],
         "title": "Seen",
+        "type": "object"
+      },
+      "SetResult": {
+        "description": "What setting a secret returns: a recovery key, only when it made the vault.",
+        "properties": {
+          "recovery_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Key"
+          }
+        },
+        "required": [
+          "recovery_key"
+        ],
+        "title": "SetResult",
         "type": "object"
       },
       "SetSecret": {
@@ -5082,7 +5119,14 @@
           "required": true
         },
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetResult"
+                }
+              }
+            },
             "description": "Successful Response"
           },
           "422": {
@@ -5097,6 +5141,55 @@
           }
         },
         "summary": "Set Secret"
+      }
+    },
+    "/secrets/recover": {
+      "post": {
+        "operationId": "recover_secrets_recover_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Recover"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recover"
       }
     },
     "/tasks": {
