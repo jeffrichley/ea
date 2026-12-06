@@ -94,3 +94,16 @@ frontier *args:
 # review: `just record reply tool_use error`. Spends the subscription; never run in CI.
 record +names:
     uv run python tools/record_launcher.py {{names}}
+
+# Recall@5 per query type against labelled queries (docs/recall-eval.md). Not the gate.
+# No arguments: the synthetic store and its label set. Or `just recall-eval STORE LABELS`
+# for a real store and label file outside the repo.
+recall-eval store="" labels="":
+    #!/usr/bin/env sh
+    set -eu
+    if [ -n "{{store}}" ]; then
+        exec uv run ea eval recall --store "{{store}}" --labels "{{labels}}"
+    fi
+    dir=$(mktemp -d)
+    uv run ea eval synth "$dir/synthetic.db"
+    uv run ea eval recall --store "$dir/synthetic.db" --labels docs/recall-eval/synthetic-labels.jsonl

@@ -29,7 +29,7 @@ from ea.setup import create_homes
 from ea.store import Store, migrate
 from ea.tokens import TokenRegistry
 from ea.workers import WorkerManager
-from helpers import ManualClock, fixed_clock
+from helpers import ManualClock, fixed_clock, free_port
 
 # Output reads the same on a laptop and in CI. Typer forces colour when any of these is
 # set (GITHUB_ACTIONS is, on CI) and reads them once, at import, so they go before any
@@ -115,8 +115,8 @@ def cli(ea_home):
     """Run `ea <args>` as a user would, and return typer's result."""
     runner = CliRunner()
 
-    def run(*args: str):
-        return runner.invoke(app, list(args), prog_name="ea")
+    def run(*args: str, input: str | None = None):  # noqa: A002 - CliRunner's name
+        return runner.invoke(app, list(args), prog_name="ea", input=input)
 
     yield run
     runner.invoke(app, ["stop"], prog_name="ea")
@@ -151,11 +151,27 @@ class RunningDaemon:
 
 
 @pytest.fixture
+def setup(cli, fake_claude, pdf_reader):
+    """Run `ea setup` on a free port with the fake launcher."""
+
+    def run(*extra: str):
+        return cli("setup", "--port", str(free_port()), "--launcher", "fake", *extra)
+
+    return run
+
+
+@pytest.fixture
+def files(ea_home):
+    """The install's `~/ea/` directory."""
+    return EaHome.from_env().files
+
+
+@pytest.fixture
 def make_daemon(tmp_path):
     """Serve the daemon with a given launcher; returns `RunningDaemon`."""
     servers: list[tuple[uvicorn.Server, threading.Thread, httpx.Client, Store]] = []
 
-    def make(launcher=None, web_root=None, clock=None, settings=None):
+    def make(launcher=None, web_root=None, clock=None, settings=None, **app_options):
         launcher = launcher or FakeLauncher()
         db = tmp_path / "ea.db"
         migrate(db)
@@ -172,6 +188,8 @@ def make_daemon(tmp_path):
             web_root=web_root,
             settings=settings,
             push_sender=sender,
+            stores_root=tmp_path / "ea-home" / "stores",  # where `ea_home` puts them
+            **app_options,
         )
         server = uvicorn.Server(
             uvicorn.Config(app, log_level="warning", timeout_graceful_shutdown=1)
@@ -388,3 +406,16 @@ def make_bench(tmp_path):
     yield make
     for store in stores:
         store.close()
+
+
+@pytest.fixture
+def memory_ea(daemon, agent_cli):
+    """Run `ea <args>` as the Assistant's session, whose Store the verbs act on."""
+    thread = daemon.store.create_thread("a topic", "assistant")
+    return agent_cli(daemon, daemon.tokens.issue("assistant", thread.id))
+
+
+@pytest.fixture
+def memory_db(ea_home):
+    """Where the Assistant's Store file lives in this test's install."""
+    return EaHome.from_env().store_path("assistant")

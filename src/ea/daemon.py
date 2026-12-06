@@ -35,13 +35,21 @@ from ea.attachments_api import (
     staging_router,
 )
 from ea.brief_api import brief_router
+from ea.commitment_api import commitment_router
+from ea.commitment_tasks import CommitmentTasks
 from ea.demo import demo_script
+from ea.graph_api import graph_router
 from ea.home import DaemonState, EaHome
+from ea.hygiene_routine import ensure_hygiene_routines
 from ea.launcher import FakeLauncher, Launcher
 from ea.ledger import ASSISTANT, BLOCKED, CANCELLED, DONE, PRINCIPAL, Ledger, Task
 from ea.limits import UsageLimits
+from ea.memory.stores import MemoryStores
 from ea.push import FakePushSender, Presence, PushSender, PushService, WebPushSender
 from ea.push_api import push_router
+from ea.recall_api import recall_router
+from ea.recall_log import RecallLog
+from ea.recaller import Recaller
 from ea.routine_api import routine_router
 from ea.routine_failures import RoutineFailures
 from ea.routine_loop import RoutineLoop
@@ -316,6 +324,8 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     web_root: Path | None = None,
     dispatch_every: float | None = DISPATCH_EVERY_SECONDS,
     push_sender: PushSender | None = None,
+    stores_root: Path | None = None,
+    hygiene_routines: bool = False,
 ) -> FastAPI:
     """Build the daemon's app over `store`, running sessions through `launcher`.
 
@@ -325,8 +335,11 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     worker sessions. With `web_root`, the PWA's build there is served at `/`, behind
     the API's routes. `dispatch_every` is how often the worker manager looks for tasks
     that became startable by the clock; None leaves that to the caller. `push_sender`
-    delivers web pushes (the real one when None). Attachments are
-    kept in `attachments/` beside the agents' homes.
+    delivers web pushes (the real one when None). `stores_root` is the directory of the
+    agents' Stores (`EaHome.stores` when None), reached on `app.state.memory`.
+    `hygiene_routines` gives every home its weekly memory-hygiene routine now and on
+    each pass of the routine loop, so a home made later gets one too.
+    Attachments are kept in `attachments/` beside the agents' homes.
     """
     broker = Broker()
     tokens = TokenRegistry(base_url)
@@ -346,7 +359,18 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         limits,
         _observing(push, signals),
     )
-    ledger = Ledger(store, _on_task_change(sessions), signals)
+    memory = MemoryStores(stores_root or EaHome.from_env().stores, now)
+    recall_log = RecallLog(store, lambda agent: memory.settings(agent).recall.log_days)
+    recall_log.prune()
+    recaller = Recaller(memory, recall_log)
+    progress = _on_task_change(sessions)
+
+    def task_changed(task: Task) -> None:
+        progress(task)
+        commitments.settle(task)  # a closed commitment task ends its record
+
+    ledger = Ledger(store, task_changed, signals)
+    commitments = CommitmentTasks(store, ledger, memory)
     routines = Routines(store, agents_root)
     delivery = Delivery(store, routines, ledger, sessions.append)
     failures = RoutineFailures(routines, ledger, push=push)
@@ -360,9 +384,14 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         push,
         delivery,
         failures,
+        recaller,
     )
     asks = AskService(store, ledger, sessions, workers, push)
     routines = Routines(store, agents_root)
+
+    def ensure_hygiene() -> None:
+        ensure_hygiene_routines(routines, agents_root)
+
     routine_loop = RoutineLoop(
         routines,
         ledger,
@@ -372,12 +401,16 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         limits=limits,
         failures=failures,
         delivery=delivery,
+        on_tick=ensure_hygiene if hygiene_routines else None,
     )
+    if hygiene_routines:
+        ensure_hygiene()
     signals.on_match = routine_loop.wake
     dispatching = _dispatching(workers, dispatch_every)
 
     @contextlib.asynccontextmanager
     async def lifespan(app_: FastAPI) -> AsyncIterator[None]:
+        await asyncio.to_thread(memory.warm)  # so the first recall meets its budget
         housekeeping = asyncio.get_running_loop().create_task(
             _keep_house(sessions, asks, files, now)
         )
@@ -398,6 +431,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         dependencies=[Depends(_mark_actor(tokens))],
     )
     app.state.tokens = tokens
+    app.state.memory = memory
     app.state.ledger = ledger
     app.state.workers = workers
     app.state.asks = asks
@@ -411,11 +445,14 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         staging_router(files),
         task_router(ledger, workers, session_dependency(tokens)),
         principal_router(ledger, workers),
+        commitment_router(commitments, workers, session_dependency(tokens)),
         ask_router(asks, session_dependency(tokens)),
         answer_router(asks),
         brief_router(store, ledger, presence),
         push_router(store, push),
         routine_router(routines, routine_loop, ledger, session_dependency(tokens)),
+        graph_router(),
+        recall_router(recaller, session_dependency(tokens)),
     ):
         app.include_router(router)
 
@@ -534,6 +571,8 @@ def serve(
         settings=home.session_settings(),
         web_root=web_root,
         push_sender=_make_push_sender(launcher_name),
+        stores_root=home.stores,
+        hygiene_routines=True,
     )
     home.write_state(DaemonState(pid=os.getpid(), host=host, port=port))
     try:

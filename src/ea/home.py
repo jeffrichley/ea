@@ -7,6 +7,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from ea.memory.settings import MemorySettings
 from ea.sessions import SessionSettings
 
 
@@ -87,6 +88,15 @@ class EaHome:
         return self.files / "agents"
 
     @property
+    def stores(self) -> Path:
+        """The directory holding each agent's Store, on native disk, never in a home."""
+        return self.root / "stores"
+
+    def store_path(self, agent: str) -> Path:
+        """The SQLite file of `agent`'s Store: one per agent."""
+        return self.stores / f"{agent}.db"
+
+    @property
     def settings_file(self) -> Path:
         """The install's settings, a JSON object the principal may edit."""
         return self.root / "settings.json"
@@ -124,6 +134,17 @@ class EaHome:
             max_sessions_per_agent=dict(raw.get("max_sessions_per_agent", {})),
             crash_resumes=int(raw.get("crash_resumes", defaults.crash_resumes)),
         )
+
+    def memory_settings(self, agent: str) -> MemorySettings:
+        """`agent`'s memory settings: `{"memory": {...}}` in settings, then its override.
+
+        See `ea.memory.settings` for the keys; a missing file or key keeps its default.
+        """
+        try:
+            raw = json.loads(self.settings_file.read_text())
+        except FileNotFoundError:
+            raw = {}
+        return MemorySettings.from_raw(raw, agent)
 
     def write_state(self, state: DaemonState) -> None:
         """Record the running daemon."""

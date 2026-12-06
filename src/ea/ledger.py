@@ -555,6 +555,14 @@ class Ledger:
         self.signals.task("task.assigned", moved)
         return moved
 
+    def edit(self, task: Task, *, name: str, brief: str, due: datetime) -> Task:
+        """Rename a live task, rewrite its brief and move its due date."""
+        self._require_live(task)
+        name = name.strip()
+        if not name:
+            raise refuse(422, "a task needs a name")
+        return self._update(task.id, name=name, brief=brief, due=due.isoformat())
+
     def cancel(self, task: Task) -> Task:
         """Close the task without a result."""
         self._require_live(task)

@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 
-export type TabId = "home" | "threads" | "ledger" | "settings";
+export type TabId = "home" | "threads" | "ledger" | "memory" | "settings";
 
 /** Where the app is: a tab, and on Threads possibly one open thread. */
 export interface Route {
@@ -8,7 +8,13 @@ export interface Route {
   threadId: string | null;
 }
 
-const tabs: readonly TabId[] = ["home", "threads", "ledger", "settings"];
+const tabs: readonly TabId[] = [
+  "home",
+  "threads",
+  "ledger",
+  "memory",
+  "settings",
+];
 
 /** `#/threads/abc` is the Threads tab with thread abc open; anything unknown is Home. */
 export function parseRoute(hash: string): Route {

@@ -329,6 +329,41 @@
         "title": "BriefOut",
         "type": "object"
       },
+      "CardOut": {
+        "description": "What a node's card shows.",
+        "properties": {
+          "last_confirmed": {
+            "title": "Last Confirmed",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          }
+        },
+        "required": [
+          "text",
+          "source",
+          "last_confirmed"
+        ],
+        "title": "CardOut",
+        "type": "object"
+      },
       "CheckRun": {
         "description": "How a routine's check last ended, and how many checks in a row ended in error.",
         "properties": {
@@ -398,6 +433,35 @@
         "title": "ChoiceBody",
         "type": "object"
       },
+      "CloseBody": {
+        "description": "The record whose item to cancel.",
+        "properties": {
+          "ref": {
+            "minLength": 1,
+            "title": "Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref"
+        ],
+        "title": "CloseBody",
+        "type": "object"
+      },
+      "Closed": {
+        "description": "Whether there was a live item to cancel.",
+        "properties": {
+          "closed": {
+            "title": "Closed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "closed"
+        ],
+        "title": "Closed",
+        "type": "object"
+      },
       "DependBody": {
         "description": "The task another task waits for.",
         "properties": {
@@ -436,6 +500,30 @@
           "gist"
         ],
         "title": "DoneBody",
+        "type": "object"
+      },
+      "EdgeOut": {
+        "description": "A link, between node ids.",
+        "properties": {
+          "from": {
+            "title": "From",
+            "type": "string"
+          },
+          "to": {
+            "title": "To",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "type"
+        ],
+        "title": "EdgeOut",
         "type": "object"
       },
       "Endpoint": {
@@ -483,6 +571,100 @@
           "at"
         ],
         "title": "FailureOut",
+        "type": "object"
+      },
+      "FollowUpIn": {
+        "description": "An `ea find` query.",
+        "properties": {
+          "query": {
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "FollowUpIn",
+        "type": "object"
+      },
+      "FollowUpOut": {
+        "description": "Whether the find was linked to a recall.",
+        "properties": {
+          "linked": {
+            "title": "Linked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "linked"
+        ],
+        "title": "FollowUpOut",
+        "type": "object"
+      },
+      "FollowUpTurn": {
+        "description": "A turn whose recall an `ea find` followed.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "injected": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Injected",
+            "type": "array"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "injected",
+          "at",
+          "query"
+        ],
+        "title": "FollowUpTurn",
+        "type": "object"
+      },
+      "GraphOut": {
+        "description": "Stores as a graph; `agents` lists every Store there is, whatever was asked.",
+        "properties": {
+          "agents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Agents",
+            "type": "array"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/EdgeOut"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/NodeOut"
+            },
+            "title": "Nodes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "agents",
+          "nodes",
+          "edges"
+        ],
+        "title": "GraphOut",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -555,6 +737,20 @@
           "created_at"
         ],
         "title": "HomeNoticeOut",
+        "type": "object"
+      },
+      "Item": {
+        "description": "The ledger task that is the commitment's item.",
+        "properties": {
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id"
+        ],
+        "title": "Item",
         "type": "object"
       },
       "ItemOut": {
@@ -1075,6 +1271,54 @@
         "title": "NewTaskBody",
         "type": "object"
       },
+      "NodeOut": {
+        "description": "An entity or a record.",
+        "properties": {
+          "agent": {
+            "title": "Agent",
+            "type": "string"
+          },
+          "card": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "agent",
+          "ref",
+          "type",
+          "kind",
+          "label",
+          "current",
+          "card"
+        ],
+        "title": "NodeOut",
+        "type": "object"
+      },
       "NoticeOut": {
         "description": "A notice for a chat session's next turn.",
         "properties": {
@@ -1171,6 +1415,44 @@
         "title": "PushKey",
         "type": "object"
       },
+      "PutBody": {
+        "description": "A commitment the principal owes: its record, title, due date and what it replaces.",
+        "properties": {
+          "due": {
+            "minLength": 1,
+            "title": "Due",
+            "type": "string"
+          },
+          "ref": {
+            "minLength": 1,
+            "title": "Ref",
+            "type": "string"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces"
+          },
+          "title": {
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "title",
+          "due"
+        ],
+        "title": "PutBody",
+        "type": "object"
+      },
       "QuietHours": {
         "description": "When pushes are held: `start` to `end` each day (may cross midnight), in `tz`.\n\n`tz` is an IANA name; None is the machine's own timezone.",
         "properties": {
@@ -1201,6 +1483,43 @@
           "end"
         ],
         "title": "QuietHours",
+        "type": "object"
+      },
+      "RecallIn": {
+        "description": "The message to recall for.",
+        "properties": {
+          "message": {
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "RecallIn",
+        "type": "object"
+      },
+      "RecallOut": {
+        "description": "What to inject (empty for nothing) and the cards' refs.",
+        "properties": {
+          "context": {
+            "title": "Context",
+            "type": "string"
+          },
+          "refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Refs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "context",
+          "refs"
+        ],
+        "title": "RecallOut",
         "type": "object"
       },
       "RoutineDetail": {
@@ -2584,6 +2903,118 @@
         "summary": "Withdraw"
       }
     },
+    "/agent/commitments": {
+      "put": {
+        "operationId": "put_agent_commitments_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put"
+      }
+    },
+    "/agent/commitments/close": {
+      "post": {
+        "operationId": "close_agent_commitments_close_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Closed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Close"
+      }
+    },
     "/agent/items": {
       "post": {
         "operationId": "post_item_agent_items_post",
@@ -2689,6 +3120,168 @@
           }
         },
         "summary": "Take Notices"
+      }
+    },
+    "/agent/recall": {
+      "post": {
+        "operationId": "recall_agent_recall_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecallIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecallOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recall"
+      }
+    },
+    "/agent/recall/followup": {
+      "post": {
+        "operationId": "follow_up_agent_recall_followup_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowUpIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowUpOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Follow Up"
+      }
+    },
+    "/agent/recall/followups": {
+      "get": {
+        "operationId": "follow_ups_agent_recall_followups_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FollowUpTurn"
+                  },
+                  "title": "Response Follow Ups Agent Recall Followups Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Follow Ups"
       }
     },
     "/agent/routines": {
@@ -3959,6 +4552,101 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/memory/commitments/{agent}/close": {
+      "post": {
+        "operationId": "principal_close_memory_commitments__agent__close_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent",
+            "required": true,
+            "schema": {
+              "title": "Agent",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Closed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Principal Close"
+      }
+    },
+    "/memory/graph": {
+      "get": {
+        "operationId": "graph_memory_graph_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "agent",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Graph"
       }
     },
     "/push/key": {

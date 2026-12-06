@@ -4,30 +4,11 @@ import json
 import subprocess
 from pathlib import Path
 
-import pytest
-
 from ea.home import EaHome
 from ea.hooks import CATALOGUE
 from ea.store import schema_state
-from helpers import free_port
 
 EXIT_FAILED = 1
-
-
-@pytest.fixture
-def setup(cli, fake_claude, pdf_reader):
-    """Run `ea setup` on a free port with the fake launcher."""
-
-    def run(*extra: str):
-        return cli("setup", "--port", str(free_port()), "--launcher", "fake", *extra)
-
-    return run
-
-
-@pytest.fixture
-def files(ea_home):
-    """The install's `~/ea/` directory."""
-    return EaHome.from_env().files
 
 
 def assistant_settings(files):
@@ -119,7 +100,10 @@ def test_setup_adds_a_new_catalogue_hook_to_an_existing_home_and_keeps_its_edits
     commands = [
         h["command"] for e in merged["hooks"]["UserPromptSubmit"] for h in e["hooks"]
     ]
-    assert commands == ["ea hook notices"]  # added once, not on every run
+    assert commands == [
+        "ea hook notices",
+        "ea hook recall",
+    ]  # each added once, not on every run
 
 
 def test_setup_refuses_when_claude_is_not_installed(setup, fake_claude, files):

@@ -11,9 +11,10 @@ import subprocess
 import sys
 from importlib import resources
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
-from ea.hooks import settings_hooks
+from ea.hooks import HOME_HOOKS, settings_hooks
+from ea.hygiene_routine import HYGIENE_PLAYBOOK, hygiene_playbook_text
 
 MIN_CLAUDE = (2, 1, 335)  # the version ea was tested against, not a researched minimum
 ASSISTANT = "assistant"
@@ -92,13 +93,17 @@ def pdf_reader_warning() -> str | None:
     )
 
 
+# Raw sqlite on a store is refused: the Store's verbs are the only way in.
+DENY_RULES = ("Bash(sqlite3:*)", "Bash(*sqlite3 *)", "Read(**/stores/*.db*)")
+
+
 def assistant_settings() -> dict[str, object]:
     """The Assistant's `.claude/settings.json`."""
     return {
-        "permissions": {"defaultMode": "bypassPermissions"},
+        "permissions": {"defaultMode": "bypassPermissions", "deny": list(DENY_RULES)},
         "autoMemoryEnabled": False,
         "env": {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"},
-        "hooks": settings_hooks(["notices"]),
+        "hooks": settings_hooks(HOME_HOOKS),
     }
 
 
@@ -110,21 +115,10 @@ def _write_if_missing(path: Path, text: str) -> bool:
     return True
 
 
-def _merge_hooks(path: Path) -> bool:
-    """Add the catalogue's hooks that an existing settings file lacks; True if it did.
-
-    Everything the principal wrote stays: only a hook command not yet named under its
-    event is appended.
-    """
-    try:
-        settings = json.loads(path.read_text())
-    except ValueError as error:
-        raise SetupError(
-            f"{path} is not valid JSON: fix or delete it, then run `ea setup` again"
-        ) from error
+def _merge_hook_entries(settings: dict[str, Any]) -> bool:
     hooks = settings.setdefault("hooks", {})
     changed = False
-    for event, wanted in settings_hooks(["notices"]).items():
+    for event, wanted in settings_hooks(HOME_HOOKS).items():
         entries = hooks.setdefault(event, [])
         have = {h.get("command") for e in entries for h in e.get("hooks", [])}
         for entry in wanted:
@@ -132,6 +126,46 @@ def _merge_hooks(path: Path) -> bool:
             if any(h["command"] not in have for h in commands):
                 entries.append(entry)
                 changed = True
+    return changed
+
+
+def _merge_keys(settings: dict[str, Any]) -> bool:
+    """Set our keys the file lacks; append our missing list items (deny rules)."""
+    changed = False
+    for key, value in assistant_settings().items():
+        if key == "hooks":
+            continue
+        if key not in settings:
+            settings[key] = value
+            changed = True
+        elif isinstance(value, dict) and isinstance(settings[key], dict):
+            for name, wanted in value.items():
+                have = settings[key].get(name)
+                if name not in settings[key]:
+                    settings[key][name] = wanted
+                    changed = True
+                elif isinstance(wanted, list) and isinstance(have, list):
+                    missing = [x for x in wanted if x not in have]
+                    have.extend(missing)
+                    changed = changed or bool(missing)
+    return changed
+
+
+def _merge_settings(path: Path) -> bool:
+    """Add what an existing settings file lacks of ours; True if it changed.
+
+    Everything the principal wrote stays. A hook command not yet named under its event
+    is appended; missing deny rules are appended; any other key of ours is set only
+    when absent.
+    """
+    try:
+        settings = json.loads(path.read_text())
+    except ValueError as error:
+        raise SetupError(
+            f"{path} is not valid JSON: fix or delete it, then run `ea setup` again"
+        ) from error
+    changed = _merge_hook_entries(settings)
+    changed = _merge_keys(settings) or changed
     if changed:
         path.write_text(json.dumps(settings, indent=2) + "\n")
     return changed
@@ -152,14 +186,19 @@ def create_homes(files: Path) -> list[str]:
         (files / "CLAUDE.md", _template("CLAUDE.md")),
         (home / "CLAUDE.md", _template("assistant/CLAUDE.md")),
         (
+            home / ".claude" / "skills" / "ea" / "SKILL.md",
+            _template("skills/ea/SKILL.md"),
+        ),
+        (home / HYGIENE_PLAYBOOK, hygiene_playbook_text()),
+        (
             home / ".claude" / "settings.json",
             json.dumps(assistant_settings(), indent=2) + "\n",
         ),
     ):
         if _write_if_missing(path, text):
             made.append(str(path))
-        elif path.name == "settings.json" and _merge_hooks(path):
-            made.append(f"{path} (hooks)")
+        elif path.name == "settings.json" and _merge_settings(path):
+            made.append(f"{path} (merged)")
     if not (home / ".git").exists():
         subprocess.run(
             ["git", "init", "--quiet", str(home)],

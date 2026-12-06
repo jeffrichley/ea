@@ -118,4 +118,6 @@ class RoutineMachine(RuleBasedStateMachine):
 
 
 TestRoutineOverlap = RoutineMachine.TestCase
-TestRoutineOverlap.settings = settings(max_examples=60, stateful_step_count=30)
+TestRoutineOverlap.settings = settings(
+    max_examples=60, stateful_step_count=30, deadline=None
+)

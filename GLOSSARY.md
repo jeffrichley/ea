@@ -116,6 +116,38 @@ _Avoid_: Workspace, profile, agent folder
 What one agent knows and tracks: facts, people, commitments, notes, journal. Every item is linked to what it is about and where it came from. Only its own agent writes it.
 _Avoid_: Memory file, vault, knowledge base
 
+**Record**:
+A typed, dated entry in a **Store** (a fact, commitment, note, journal entry or event), linked to the entity it is about and carrying its source. Not a thread **Item**, which is posted in a thread, and not an **Event**, which the daemon posts to a thread; a record of kind `event` is an occurrence an agent noted.
+_Avoid_: Memory, entry, row
+
+**Entity**:
+A thing a **Store** is about (a person, place, project, document), with a name, a gist and a kind. Every **Record** is about at least one. Not an **Agent**, which is a worker in the **Workforce**.
+_Avoid_: Node, object, subject
+
+**Kind**:
+The type of an **Entity** or **Record** in a **Store** (`person`, `fact`, `commitment`). Ten are built in; an agent may add its own with `ea kind create`, which refuses one too close to an existing kind (similar name or most fields shared) unless overridden with a reason.
+_Avoid_: Type, category, class
+
+**Alias**:
+Another name an **Entity** is known by. A strict alias is matched only together with context, never alone, so a common word cannot pull the wrong entity.
+_Avoid_: Nickname, synonym
+
+**Link**:
+A typed edge between two entities or records (`about`, `supersedes`, or one an agent names with `ea link`). `about`, `supersedes` and `superseded_by` are made by the verbs that own them, never by hand.
+_Avoid_: Relation, edge, reference
+
+**Recall** (auto-recall):
+The cards from a **Store** that the `recall` hook injects into a message before the agent sees it, matched by name, typo, paraphrase and date within a character budget and a timeout; a miss injects nothing. Not `ea find`, which the agent runs on purpose.
+_Avoid_: Retrieval, search, lookup
+
+**Hygiene**:
+The weekly routine that tidies a **Store**: merges exact duplicates, flags stale records, maintains the file, and returns what needs a decision as review items the worker files as **Choice** asks. It never deletes a record or closes a commitment on its own.
+_Avoid_: Cleanup, garbage collection, curation
+
+**Index levels** (L0 to L3):
+How much of a **Store** an agent sees, each naming the next. L0 is `ea index` (kinds, due commitments, top entities), L1 `ea about <entity>` (one entity's card), L2 `ea show <id>` (one item in full), L3 `ea find` and `ea timeline` (the whole Store). L0 is injected at session start.
+_Avoid_: Tiers, layers
+
 **Ledger**:
 The install's one list of tasks, handed between agents and between the principal and agents, shown on the dashboard.
 _Avoid_: Queue, inbox, to-do list

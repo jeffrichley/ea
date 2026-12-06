@@ -21,13 +21,13 @@ function openThread(id: string) {
   window.location.hash = `#/threads/${id}`;
 }
 
-test("the shell offers Home, Threads, Ledger and Settings", () => {
+test("the shell offers Home, Threads, Ledger, Memory and Settings", () => {
   render(<App />);
 
   const places = within(mainNav())
     .getAllByRole("button")
     .map((b) => b.textContent);
-  expect(places).toEqual(["Home", "Threads", "Ledger", "Settings"]);
+  expect(places).toEqual(["Home", "Threads", "Ledger", "Memory", "Settings"]);
 });
 
 test("Settings opens from the nav", async () => {
