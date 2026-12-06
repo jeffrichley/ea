@@ -282,4 +282,4 @@ def test_the_secrets_tables_upgrade_from_the_previous_revision(tmp_path):
             "SELECT name FROM sqlite_master WHERE type = 'table'"
         )
     }
-    assert {"secret_grants", "secret_uses"} <= tables
+    assert {"secret_grants", "secret_uses", "secret_meta"} <= tables

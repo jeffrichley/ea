@@ -318,6 +318,14 @@ secret_uses_table = sa.Table(
     sa.Column("outcome", sa.String, nullable=False),
 )
 
+# When each secret was first stored, so one never used can still age toward the 90-day flag.
+secret_meta_table = sa.Table(
+    "secret_meta",
+    metadata,
+    sa.Column("secret", sa.String, primary_key=True),
+    sa.Column("set_at", sa.String, nullable=False),
+)
+
 Clock = Callable[[], datetime]
 SchemaState = Literal["missing", "outdated", "current"]
 
