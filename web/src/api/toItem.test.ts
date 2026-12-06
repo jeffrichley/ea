@@ -323,3 +323,31 @@ test("a secret request whose body can't be read is drawn as its gist", () => {
 
   expect(odd).toMatchObject({ unreadable: true });
 });
+
+test("a Google connect request carries the account and how far it reaches", () => {
+  const item = toItem(
+    out({
+      type: "secret_request",
+      body: {
+        ...secretBody,
+        name: "google-me-read",
+        method: {
+          kind: "connect",
+          provider: "Google",
+          account: "me",
+          access: "read",
+        },
+      },
+    }),
+    "assistant",
+  );
+
+  expect(item).toMatchObject({
+    method: {
+      kind: "connect",
+      provider: "Google",
+      account: "me",
+      access: "read",
+    },
+  });
+});

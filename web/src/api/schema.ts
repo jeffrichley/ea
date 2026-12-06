@@ -123,6 +123,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/mail/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Draft */
+        post: operations["draft_agent_mail_draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/mail/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Label */
+        post: operations["label_agent_mail_label_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/mail/read": {
         parameters: {
             query?: never;
@@ -140,6 +174,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/mail/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reply */
+        post: operations["reply_agent_mail_reply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/mail/search": {
         parameters: {
             query?: never;
@@ -151,6 +202,23 @@ export interface paths {
         get: operations["search_agent_mail_search_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/mail/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send */
+        post: operations["send_agent_mail_send_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1214,7 +1282,7 @@ export interface components {
             /** Also Grant */
             also_grant?: string[];
             /** Decision */
-            decision?: ("approved" | "declined") | null;
+            decision?: ("approved" | "declined" | "connected") | null;
             /** Edited Payload */
             edited_payload?: string | null;
             /** Link */
@@ -1434,6 +1502,16 @@ export interface components {
             client_secret: string;
         };
         /**
+         * ClientStepOut
+         * @description One step of making the OAuth client: a title and the lines to follow.
+         */
+        ClientStepOut: {
+            /** Lines */
+            lines: string[];
+            /** Title */
+            title: string;
+        };
+        /**
          * CloseBody
          * @description The record whose item to cancel.
          */
@@ -1451,13 +1529,15 @@ export interface components {
         };
         /**
          * ConnectionsOut
-         * @description Whether the OAuth client is set, and each connected account.
+         * @description Whether the OAuth client is set, how to make one, and each connected account.
          */
         ConnectionsOut: {
             /** Accounts */
             accounts: components["schemas"]["AccountOut"][];
             /** Client */
             client: boolean;
+            /** Client Steps */
+            client_steps: components["schemas"]["ClientStepOut"][];
         };
         /**
          * DependBody
@@ -1703,6 +1783,40 @@ export interface components {
             untrusted: boolean;
         };
         /**
+         * MailDraftIn
+         * @description A new message to draft or send.
+         */
+        MailDraftIn: {
+            /** Account */
+            account: string;
+            /** Subject */
+            subject: string;
+            /** Text */
+            text: string;
+            /** To */
+            to: string;
+        };
+        /**
+         * MailIdOut
+         * @description The id of what was made: a draft, a sent message, a reply.
+         */
+        MailIdOut: {
+            /** Id */
+            id: string;
+        };
+        /**
+         * MailLabelIn
+         * @description `label` for message `message_id`.
+         */
+        MailLabelIn: {
+            /** Account */
+            account: string;
+            /** Label */
+            label: string;
+            /** Message Id */
+            message_id: string;
+        };
+        /**
          * MailMetaOut
          * @description A message's metadata.
          */
@@ -1730,6 +1844,18 @@ export interface components {
             meta: components["schemas"]["MailMetaOut"];
             /** Next Offset */
             next_offset?: number | null;
+        };
+        /**
+         * MailReplyIn
+         * @description A reply to message `message_id`.
+         */
+        MailReplyIn: {
+            /** Account */
+            account: string;
+            /** Message Id */
+            message_id: string;
+            /** Text */
+            text: string;
         };
         /**
          * NewAgentItem
@@ -2731,6 +2857,74 @@ export interface operations {
             };
         };
     };
+    draft_agent_mail_draft_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailDraftIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailIdOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    label_agent_mail_label_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailLabelIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_agent_mail_read_get: {
         parameters: {
             query: {
@@ -2768,6 +2962,41 @@ export interface operations {
             };
         };
     };
+    reply_agent_mail_reply_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailReplyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailIdOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     search_agent_mail_search_get: {
         parameters: {
             query: {
@@ -2790,6 +3019,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MailMetaOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_agent_mail_send_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailDraftIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailIdOut"];
                 };
             };
             /** @description Validation Error */
@@ -3836,11 +4100,13 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SetResult"];
+                };
             };
             /** @description Validation Error */
             422: {

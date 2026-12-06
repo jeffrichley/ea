@@ -124,7 +124,8 @@ export type AskAnswer =
   | { option_id: string }
   | { something_else: string }
   | { value: string; also_grant?: string[] }
-  | { link: string; also_grant?: string[] };
+  | { link: string; also_grant?: string[] }
+  | { decision: "connected" };
 
 /** Answers an ask once; the daemon refuses (409) one already answered or withdrawn. */
 export function answerAsk(
@@ -269,4 +270,54 @@ export function setFeature(name: string, on: boolean): Promise<FeatureOut> {
     `/features/${encodeURIComponent(name)}/${on ? "on" : "off"}`,
     {},
   );
+}
+
+export type ConnectionsOut = components["schemas"]["ConnectionsOut"];
+export type AccountOut = components["schemas"]["AccountOut"];
+
+/** Whether the OAuth client is set, how to make one, and each connected Google account. */
+export function getConnections(signal?: AbortSignal): Promise<ConnectionsOut> {
+  return request<ConnectionsOut>(
+    "/connect/google",
+    signal ? { signal } : undefined,
+  );
+}
+
+/**
+ * Keeps the principal's OAuth client in the vault. If that made the vault, the daemon
+ * answers with its recovery key, to be shown once; otherwise it answers with nothing.
+ */
+export async function saveGoogleClient(
+  clientId: string,
+  clientSecret: string,
+): Promise<{ recovery_key: string | null }> {
+  const path = "/connect/google/client";
+  const response = await fetch(apiUrl(path), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ client_id: clientId, client_secret: clientSecret }),
+  });
+  if (!response.ok) throw new ApiError(response.status, path);
+  const text = await response.text();
+  if (text === "") return { recovery_key: null };
+  const body = JSON.parse(text) as { recovery_key?: string | null };
+  return { recovery_key: body.recovery_key ?? null };
+}
+
+/** Starts one consent; Google's address to open, and the state that comes back. */
+export function beginGoogle(request_: {
+  account: string;
+  access: "read" | "act";
+  redirect_uri: string;
+  agents: string[];
+}): Promise<{ url: string; state: string }> {
+  return post<{ url: string; state: string }>(
+    "/connect/google/begin",
+    request_,
+  );
+}
+
+/** Trades the code Google sent back for tokens, kept in the vault. */
+export function finishGoogle(state: string, code: string): Promise<AccountOut> {
+  return post<AccountOut>("/connect/google/finish", { state, code });
 }

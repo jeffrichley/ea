@@ -67,7 +67,7 @@ AgentName = Annotated[str, Field(min_length=1, max_length=64)]
 class AnswerBody(BaseModel):
     """The principal's answer: a decision, an option, something else, or a secret."""
 
-    decision: Literal["approved", "declined"] | None = None
+    decision: Literal["approved", "declined", "connected"] | None = None
     edited_payload: str | None = None
     option_id: str | None = None
     something_else: Text | None = None
@@ -165,6 +165,10 @@ def _checked(
     if gives and token and tokens.lookup(token) is not None:
         raise refuse(
             403, "only the principal gives a secret: ask them to answer the card"
+        )
+    if body.decision == "connected" and token and tokens.lookup(token) is not None:
+        raise refuse(
+            403, "only the principal connects Google: ask them to answer the card"
         )
     if (
         body.decision is None

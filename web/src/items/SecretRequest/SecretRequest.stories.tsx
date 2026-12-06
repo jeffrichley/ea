@@ -30,7 +30,12 @@ const connect: SecretRequestItem = {
   why: "I want to put bill due dates on your calendar.",
   unlocks: "reading and adding events on your Google calendar",
   help_url: null,
-  method: { kind: "connect", provider: "Google" },
+  method: {
+    kind: "connect",
+    provider: "Google",
+    account: "me",
+    access: "read",
+  },
 };
 
 const answered = { at: "2026-12-03T09:20:00Z", via: "pwa" };

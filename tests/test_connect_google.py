@@ -11,6 +11,7 @@ import httpx
 import pytest
 
 from ea import connect_cli
+from ea.credentials import SecretRefusedError
 from helpers import FakeGoogle, ManualClock
 
 # Enter x4 for the client steps, then the client, the account, who reads, no act, no more.
@@ -373,3 +374,228 @@ def test_connecting_never_turns_a_working_feature_off(box, google):
     box.principal("connect", "check")
 
     assert box.features.get("mail").state == "on"
+
+
+def test_the_github_check_passes_when_gh_is_logged_in(box, fake_gh):
+    assert box.principal("connect", "github").exit_code == 0
+
+
+def test_the_github_check_fails_with_exit_1_when_gh_is_not_logged_in(box, fake_gh):
+    fake_gh(logged_in=False)
+
+    assert box.principal("connect", "github").exit_code == 1
+
+
+def test_the_github_check_fails_with_exit_1_when_gh_is_missing(box, fake_gh):
+    fake_gh(installed=False)
+
+    assert box.principal("connect", "github").exit_code == 1
+
+
+def test_an_agent_cannot_run_the_github_check(box):
+    assert box.agent()("connect", "github").exit_code == 4
+
+
+def test_feature_setup_connects_google_inline_for_a_yes_and_leaves_a_no_off(box):
+    answers = "y\nn\nn\nn\n" + CLIENT + ACCOUNT
+
+    result = box.principal("feature", "setup", input=answers)
+
+    assert result.exit_code == 0, result.output
+    assert box.features.get("mail").state == "on"
+    assert box.features.get("calendar").state == "off"
+    assert box.features.get("drive").state == "off"
+    assert box.features.get("offsite-backup").state == "off"
+
+
+def test_feature_setup_a_denied_consent_leaves_the_feature_pending_and_exits_1(
+    box, browser
+):
+    browser.answer = "deny"
+
+    result = box.principal("feature", "setup", input="y\nn\nn\nn\n" + CLIENT + ACCOUNT)
+
+    assert result.exit_code == 1
+    assert box.features.get("mail").state == "pending"
+
+
+def test_feature_setup_all_no_asks_nothing_of_google(box):
+    result = box.principal("feature", "setup", input="n\nn\nn\nn\n")
+
+    assert result.exit_code == 0, result.output
+    assert "google-client" not in box.credentials.names()
+
+
+def test_feature_setup_shows_the_recovery_key_once_when_it_makes_the_vault(box):
+    first = box.principal("feature", "setup", input="y\nn\nn\nn\n" + CLIENT + ACCOUNT)
+    second = box.principal("feature", "setup", input="n\nn\nn\n" + "n\n")
+
+    assert "recovery key:" in first.output
+    assert "recovery key:" not in second.output
+
+
+def test_an_agent_cannot_run_feature_setup(box):
+    assert box.agent()("feature", "setup").exit_code == 3
+
+
+# -- the reconnect card (#149) ---------------------------------------------------
+
+
+def _cards(box):
+    return box.daemon.app.state.ledger.home_notices()
+
+
+def _use(box, secret="google-me-read"):
+    return box.credentials.use("assistant", secret, "mail search", lambda cred: cred)
+
+
+def _revoke(box, clock):
+    box.google.revoked = True
+    clock.advance(3500)
+    box.oauth.refresh_due()
+
+
+def test_a_revoked_account_raises_one_reconnect_card(box, clock):
+    box.connect()
+
+    _revoke(box, clock)
+
+    [card] = _cards(box)
+    assert card.routine_id == "google:me"
+    assert card.kind == "reconnect"
+
+
+def test_repeated_failures_do_not_stack_cards(box, clock):
+    box.connect()
+    _revoke(box, clock)
+
+    for _ in range(3):
+        clock.advance(600)
+        box.oauth.refresh_due()
+        box.principal("connect", "check", "me")
+
+    assert len(_cards(box)) == 1
+    assert len(box.google.forms()) == 5  # the consent, the refusal, three checks
+
+
+def test_a_dismissed_card_does_not_come_back_by_itself(box, clock):
+    box.connect()
+    _revoke(box, clock)
+    box.daemon.app.state.ledger.mark_seen(_cards(box)[0].id)
+
+    clock.advance(600)
+    box.oauth.refresh_due()
+    box.principal("connect", "check", "me")
+
+    assert _cards(box) == []
+
+
+def test_an_outage_raises_no_card(box, google, clock):
+    box.connect()
+    google.down = True
+
+    clock.advance(3500)
+    box.oauth.refresh_due()
+
+    assert _cards(box) == []
+
+
+def test_read_and_act_both_revoked_are_one_card(box, google, clock):
+    box.connect(CLIENT + WITH_ACT)
+    google.revoked = True
+
+    clock.advance(3500)
+    box.oauth.refresh_due()
+
+    assert len(_cards(box)) == 1
+
+
+def test_two_accounts_get_a_card_each(box, google, clock):
+    box.connect()
+    box.connect("you\nassistant\nn\nn\n")
+    google.revoked = True
+
+    clock.advance(3500)
+    box.oauth.refresh_due()
+
+    assert {c.routine_id for c in _cards(box)} == {"google:me", "google:you"}
+
+
+def test_a_call_on_a_revoked_secret_is_refused_naming_the_reconnect_and_logged(
+    box, clock
+):
+    box.connect()
+    _revoke(box, clock)
+
+    with pytest.raises(SecretRefusedError) as refused:
+        _use(box)
+
+    assert refused.value.outcome == "reconnect"
+    assert "ea connect google" in str(refused.value)
+    assert box.credentials.uses()[-1]["outcome"] == "reconnect"
+
+
+def test_calls_failing_on_a_revoked_secret_leave_the_one_card(box, clock):
+    box.connect()
+    _revoke(box, clock)
+
+    for _ in range(3):
+        with pytest.raises(SecretRefusedError):
+            _use(box)
+
+    assert len(_cards(box)) == 1
+
+
+def test_a_revoked_secret_does_not_tell_an_ungranted_agent_anything_new(box, clock):
+    box.connect()
+    _revoke(box, clock)
+
+    with pytest.raises(SecretRefusedError) as refused:
+        box.credentials.use("scout", "google-me-read", "mail search", str)
+
+    assert refused.value.outcome == "ungranted"
+
+
+def test_reconnecting_clears_the_card_and_the_refusal(box, clock):
+    box.connect()
+    _revoke(box, clock)
+    box.google.revoked = False
+
+    result = box.connect(ACCOUNT)
+
+    assert result.exit_code == 0, result.output
+    assert _cards(box) == []
+    assert _use(box)
+    assert box.credentials.uses()[-1]["outcome"] == "ok"
+
+
+def test_a_check_that_finds_the_token_working_again_clears_the_card(box, clock):
+    box.connect()
+    _revoke(box, clock)
+    box.google.revoked = False
+
+    box.principal("connect", "check", "me")
+
+    assert _cards(box) == []
+
+
+def test_a_new_revocation_after_reconnecting_raises_a_new_card(box, clock):
+    box.connect()
+    _revoke(box, clock)
+    box.google.revoked = False
+    box.connect(ACCOUNT)
+
+    _revoke(box, clock)
+
+    assert len(_cards(box)) == 1
+
+
+def test_the_card_and_the_refusal_show_no_token(box, clock):
+    box.connect()
+    _revoke(box, clock)
+
+    with pytest.raises(SecretRefusedError) as refused:
+        _use(box)
+
+    shown = [str(refused.value), *(c.gist for c in _cards(box))]
+    assert not any(s in text for s in SECRETS for text in shown)

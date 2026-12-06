@@ -14,7 +14,7 @@ import {
   SecretRequest,
   type SecretChoices,
 } from "../SecretRequest/SecretRequest";
-import type { Item, ItemType, UnknownItem } from "../types";
+import type { Item, ItemType, SecretRequestItem, UnknownItem } from "../types";
 
 /** The newest schema version of each type this PWA draws. */
 const drawn: Record<ItemType, number> = {
@@ -43,7 +43,7 @@ export interface ThreadItemProps {
   onSecretLink?: (itemId: string, secret: string, alsoGrant: string[]) => void;
   /** What the secret card offers: every agent, and the names already in the vault. */
   secretChoices?: SecretChoices;
-  onSecretConnect?: (itemId: string) => void;
+  onSecretConnect?: (item: SecretRequestItem) => void;
   onSecretDecline?: (itemId: string) => void;
 }
 
@@ -99,7 +99,7 @@ export function ThreadItem({
           onLink={(secret, alsoGrant) =>
             onSecretLink?.(item.id, secret, alsoGrant)
           }
-          onConnect={() => onSecretConnect?.(item.id)}
+          onConnect={() => onSecretConnect?.(item)}
           onDecline={() => onSecretDecline?.(item.id)}
         />
       );

@@ -67,7 +67,8 @@
               {
                 "enum": [
                   "approved",
-                  "declined"
+                  "declined",
+                  "connected"
                 ],
                 "type": "string"
               },
@@ -612,6 +613,28 @@
         "title": "ClientIn",
         "type": "object"
       },
+      "ClientStepOut": {
+        "description": "One step of making the OAuth client: a title and the lines to follow.",
+        "properties": {
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "lines"
+        ],
+        "title": "ClientStepOut",
+        "type": "object"
+      },
       "CloseBody": {
         "description": "The record whose item to cancel.",
         "properties": {
@@ -642,7 +665,7 @@
         "type": "object"
       },
       "ConnectionsOut": {
-        "description": "Whether the OAuth client is set, and each connected account.",
+        "description": "Whether the OAuth client is set, how to make one, and each connected account.",
         "properties": {
           "accounts": {
             "items": {
@@ -654,10 +677,18 @@
           "client": {
             "title": "Client",
             "type": "boolean"
+          },
+          "client_steps": {
+            "items": {
+              "$ref": "#/components/schemas/ClientStepOut"
+            },
+            "title": "Client Steps",
+            "type": "array"
           }
         },
         "required": [
           "client",
+          "client_steps",
           "accounts"
         ],
         "title": "ConnectionsOut",
@@ -1172,6 +1203,73 @@
         "title": "MailAttachmentOut",
         "type": "object"
       },
+      "MailDraftIn": {
+        "description": "A new message to draft or send.",
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "to": {
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account",
+          "to",
+          "subject",
+          "text"
+        ],
+        "title": "MailDraftIn",
+        "type": "object"
+      },
+      "MailIdOut": {
+        "description": "The id of what was made: a draft, a sent message, a reply.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "MailIdOut",
+        "type": "object"
+      },
+      "MailLabelIn": {
+        "description": "`label` for message `message_id`.",
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account",
+          "message_id",
+          "label"
+        ],
+        "title": "MailLabelIn",
+        "type": "object"
+      },
       "MailMetaOut": {
         "description": "A message's metadata.",
         "properties": {
@@ -1247,6 +1345,30 @@
           "attachments"
         ],
         "title": "MailReadOut",
+        "type": "object"
+      },
+      "MailReplyIn": {
+        "description": "A reply to message `message_id`.",
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account",
+          "message_id",
+          "text"
+        ],
+        "title": "MailReplyIn",
         "type": "object"
       },
       "NewAgentItem": {
@@ -3774,6 +3896,111 @@
         "summary": "Post Item"
       }
     },
+    "/agent/mail/draft": {
+      "post": {
+        "operationId": "draft_agent_mail_draft_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailDraftIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailIdOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Draft"
+      }
+    },
+    "/agent/mail/label": {
+      "post": {
+        "operationId": "label_agent_mail_label_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailLabelIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Label"
+      }
+    },
     "/agent/mail/read": {
       "get": {
         "operationId": "read_agent_mail_read_get",
@@ -3868,6 +4095,62 @@
         "summary": "Read"
       }
     },
+    "/agent/mail/reply": {
+      "post": {
+        "operationId": "reply_agent_mail_reply_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailReplyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailIdOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reply"
+      }
+    },
     "/agent/mail/search": {
       "get": {
         "operationId": "search_agent_mail_search_get",
@@ -3945,6 +4228,62 @@
           }
         },
         "summary": "Search"
+      }
+    },
+    "/agent/mail/send": {
+      "post": {
+        "operationId": "send_agent_mail_send_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailDraftIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailIdOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send"
       }
     },
     "/agent/notices/take": {
@@ -5656,7 +5995,14 @@
           "required": true
         },
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetResult"
+                }
+              }
+            },
             "description": "Successful Response"
           },
           "422": {
