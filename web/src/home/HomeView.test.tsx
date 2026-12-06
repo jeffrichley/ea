@@ -47,6 +47,25 @@ const choice = item(2, {
   },
 });
 
+const secret = item(3, {
+  id: "ask3",
+  type: "secret_request",
+  author: "assistant",
+  gist: "Secret: agentmail-api-key",
+  body: {
+    task_id: "k11",
+    state: "open",
+    name: "agentmail-api-key",
+    why: "Pepper's mailbox needs it",
+    unlocks: "Pepper's own mailbox",
+    help_url: null,
+    act: false,
+    method: { kind: "paste" },
+    needed_by: null,
+    answer: null,
+  },
+});
+
 beforeEach(() => {
   window.location.hash = "";
   new FakeBriefStream().serve();
@@ -139,6 +158,52 @@ test("a choice is answered from Home too", async () => {
 
   await waitFor(() => {
     expect(sent).toEqual([{ option_id: "2", via: "pwa" }]);
+  });
+});
+
+test("a secret request is supplied from Home and the value is sent once", async () => {
+  briefIs(brief({ asks: [secret] }));
+  const sent: unknown[] = [];
+  server.use(
+    http.post("*/threads/t1/items/ask3/answer", async ({ request }) => {
+      sent.push(await request.json());
+      return HttpResponse.json(secret);
+    }),
+  );
+  render(<App />);
+  await screen.findByRole("region", { name: "Needs you" });
+
+  await userEvent.type(
+    within(needsYou()).getByLabelText("agentmail-api-key"),
+    "am_live_123",
+  );
+  await userEvent.click(
+    within(needsYou()).getByRole("button", { name: "Save to vault" }),
+  );
+
+  await waitFor(() => {
+    expect(sent).toEqual([{ value: "am_live_123", via: "pwa" }]);
+  });
+});
+
+test("a secret request is declined from Home", async () => {
+  briefIs(brief({ asks: [secret] }));
+  const sent: unknown[] = [];
+  server.use(
+    http.post("*/threads/t1/items/ask3/answer", async ({ request }) => {
+      sent.push(await request.json());
+      return HttpResponse.json(secret);
+    }),
+  );
+  render(<App />);
+  await screen.findByRole("region", { name: "Needs you" });
+
+  await userEvent.click(
+    within(needsYou()).getByRole("button", { name: "Decline" }),
+  );
+
+  await waitFor(() => {
+    expect(sent).toEqual([{ decision: "declined", via: "pwa" }]);
   });
 });
 

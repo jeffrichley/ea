@@ -115,12 +115,13 @@ export function listTasks(signal?: AbortSignal): Promise<TaskDetail[]> {
   return request<TaskDetail[]>("/tasks", signal ? { signal } : undefined);
 }
 
-/** What the principal sends to answer an approval request or a choice. */
+/** What the principal sends to answer an approval request, a choice or a secret request. */
 export type AskAnswer =
   | { decision: "approved"; edited_payload: string | null }
   | { decision: "declined" }
   | { option_id: string }
-  | { something_else: string };
+  | { something_else: string }
+  | { value: string };
 
 /** Answers an ask once; the daemon refuses (409) one already answered or withdrawn. */
 export function answerAsk(

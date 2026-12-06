@@ -108,6 +108,12 @@ export function ThreadPane({
               answer(itemId, toApprovalAnswer(decision));
             }}
             onChoiceAnswer={answer}
+            onSecretSupply={(itemId, value) => {
+              answer(itemId, { value });
+            }}
+            onSecretDecline={(itemId) => {
+              answer(itemId, { decision: "declined" });
+            }}
           />
         ))}
         {writing !== "" && (

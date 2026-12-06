@@ -176,6 +176,10 @@ class AskService:
     def file_secret(self, session: AgentSession, ask: SecretAsk) -> Filed:
         """File a secret request: a principal task, and an item in the thread."""
         credentials = self._require_credentials()
+        if ask.help_url is not None and not ask.help_url.startswith(
+            ("http://", "https://")
+        ):
+            raise refuse(422, "--help-url is a web link: start it with https://")
         try:
             granted = credentials.grants()
         except VaultError as error:

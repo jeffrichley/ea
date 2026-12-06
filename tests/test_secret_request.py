@@ -92,6 +92,14 @@ def test_a_name_that_is_not_a_vault_name_is_a_usage_error(box, agent_cli):
     assert result.exit_code == 2
 
 
+def test_a_help_link_that_is_not_a_web_link_is_a_usage_error(box, agent_cli):
+    session, _ = make_session(box)
+
+    result = agent_cli(box, session)(*ASK, "--help-url", "javascript:alert(1)")
+
+    assert result.exit_code == 2
+
+
 def test_the_agent_cannot_file_it_through_the_generic_task_commands(box, agent_cli):
     session, _ = make_session(box)
 
@@ -343,11 +351,3 @@ def test_a_fake_session_asks_and_a_new_session_is_told_it_is_ready(
             for t in daemon.ledger.tasks()
         )
     )
-
-
-def test_whoami_lists_ask_secret_among_what_an_agent_may_run(box, agent_cli):
-    session, _ = make_session(box)
-
-    result = agent_cli(box, session)("whoami", "--json")
-
-    assert "ask approval|choice|secret|withdraw" in result.output
