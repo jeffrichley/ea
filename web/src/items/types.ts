@@ -207,7 +207,15 @@ export interface SecretRequestItem extends ItemBase {
   /** Whether it is an act secret, the kind that lets an agent change things. */
   act: boolean;
   /** "paste": a masked box; "connect": a Connect button for OAuth. */
-  method: { kind: "paste" } | { kind: "connect"; provider: string };
+  method:
+    | { kind: "paste" }
+    | {
+        kind: "connect";
+        provider: string;
+        /** The account alias the token is kept under, and how far it reaches. */
+        account: string;
+        access: "read" | "act";
+      };
   state: "open" | "supplied" | "declined" | "withdrawn";
   /** Never the value: it goes straight to the vault (#38, 9). */
   answer:

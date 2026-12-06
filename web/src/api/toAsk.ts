@@ -197,7 +197,12 @@ export function toSecret(
     answer === undefined ||
     !isBody(method) ||
     (method.kind !== "paste" &&
-      !(method.kind === "connect" && str(method.provider)))
+      !(
+        method.kind === "connect" &&
+        str(method.provider) &&
+        str(method.account) &&
+        (method.access === "read" || method.access === "act")
+      ))
   ) {
     return null;
   }
@@ -213,7 +218,12 @@ export function toSecret(
     method:
       method.kind === "paste"
         ? { kind: "paste" }
-        : { kind: "connect", provider: String(method.provider) },
+        : {
+            kind: "connect",
+            provider: String(method.provider),
+            account: String(method.account),
+            access: method.access === "act" ? "act" : "read",
+          },
     state: secretState(state, answer?.how ?? null),
     answer,
   };

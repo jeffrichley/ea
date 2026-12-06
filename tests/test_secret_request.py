@@ -351,3 +351,77 @@ def test_a_fake_session_asks_and_a_new_session_is_told_it_is_ready(
             for t in daemon.ledger.tasks()
         )
     )
+
+
+# --- connecting Google answers the request -------------------------------------------
+
+
+GOOGLE_ASK = (
+    "ask",
+    "secret",
+    "google-me-read",
+    "--why",
+    "I want to read your mail",
+    "--unlocks",
+    "reading your Gmail",
+)
+
+
+def file_google(daemon, agent_cli):
+    session, thread = make_session(daemon)
+    assert agent_cli(daemon, session)(*GOOGLE_ASK).exit_code == 0
+    [item] = [
+        i for i in daemon.store.list_items(thread.id) if i.type == "secret_request"
+    ]
+    return session, thread, item
+
+
+def test_a_google_token_name_files_a_connect_method(box, agent_cli):
+    _, _, item = file_google(box, agent_cli)
+
+    assert item.body["method"] == {
+        "kind": "connect",
+        "provider": "Google",
+        "account": "me",
+        "access": "read",
+    }
+
+
+def test_connected_is_refused_until_the_token_is_granted_to_the_asker(box, agent_cli):
+    _, thread, item = file_google(box, agent_cli)
+
+    refused = answer(box, thread, item, decision="connected")
+
+    assert refused.status_code == 409
+    assert current(box, thread, item).body["state"] == "open"
+
+
+def test_connected_answers_once_the_token_is_in_the_vault_for_the_asker(box, agent_cli):
+    _, thread, item = file_google(box, agent_cli)
+    credentials(box).set_secret("google-me-read", "{}", ["assistant"])
+
+    saved = answer(box, thread, item, decision="connected")
+
+    assert saved.status_code == 200, saved.text
+    assert current(box, thread, item).body["answer"]["how"] == "connected"
+
+
+def test_an_agent_cannot_answer_connected(box, agent_cli):
+    session, thread, item = file_google(box, agent_cli)
+    credentials(box).set_secret("google-me-read", "{}", ["assistant"])
+
+    refused = box.client.post(
+        f"/threads/{thread.id}/items/{item.id}/answer",
+        json={"decision": "connected"},
+        headers={"Authorization": f"Bearer {session.token}"},
+    )
+
+    assert refused.status_code == 403
+
+
+def test_connected_and_a_pasted_value_each_fit_only_their_own_method(box, agent_cli):
+    _, thread, google = file_google(box, agent_cli)
+    _, pthread, paste = file_secret(box, agent_cli)
+
+    assert answer(box, thread, google, value="pasted").status_code == 422
+    assert answer(box, pthread, paste, decision="connected").status_code == 422

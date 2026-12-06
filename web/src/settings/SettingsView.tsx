@@ -1,3 +1,4 @@
+import { ConnectSection } from "../connect/ConnectSection";
 import { NotificationsSection } from "./NotificationsSection";
 import { SecretsSection } from "./secrets/SecretsSection";
 import { FeaturesSection } from "./features/FeaturesSection";
@@ -14,6 +15,7 @@ export function SettingsView() {
       <NotificationsSection />
       <SecretsSection />
       <FeaturesSection />
+      <ConnectSection />
     </div>
   );
 }
