@@ -111,9 +111,7 @@ test("from Settings the principal names the account, how far it reaches and who 
   await userEvent.type(name, "work");
   await userEvent.click(screen.getByRole("checkbox", { name: /act too/ }));
   const agents = screen.getByRole("group", { name: "Agents" });
-  await userEvent.click(
-    within(agents).getAllByRole("checkbox")[0] as HTMLElement,
-  );
+  await userEvent.click(within(agents).getByRole("checkbox", { name: /./ }));
   await userEvent.click(
     screen.getByRole("button", { name: "Continue to Google" }),
   );
