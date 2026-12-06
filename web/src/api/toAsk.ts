@@ -5,6 +5,7 @@ import type {
   ChoiceAnswer,
   ChoiceItem,
   ChoiceOption,
+  SecretRequestItem,
 } from "../items/types";
 import type { ApprovalDecision } from "../items/ApprovalRequest/ApprovalRequest";
 import type { AskAnswer, ItemOut } from "./client";
@@ -155,4 +156,65 @@ export function toApprovalAnswer(decision: ApprovalDecision): AskAnswer {
   return decision.decision === "approved"
     ? { decision: "approved", edited_payload: decision.edited_payload }
     : { decision: "declined" };
+}
+
+function secretState(
+  state: AskState,
+  how: string | null,
+): SecretRequestItem["state"] {
+  if (state === "withdrawn") return "withdrawn";
+  if (state !== "answered") return "open";
+  return how === "declined" ? "declined" : "supplied";
+}
+
+const hows = ["supplied", "linked", "connected", "declined"] as const;
+
+function secretAnswer(value: unknown): SecretRequestItem["answer"] | undefined {
+  if (value === null || value === undefined) return null;
+  if (!isBody(value) || !str(value.at) || !str(value.via)) return undefined;
+  const how = hows.find((h) => h === value.how);
+  return how === undefined ? undefined : { at: value.at, via: value.via, how };
+}
+
+/** Only an http(s) link is offered: the agent that asked chose it. */
+function helpLink(value: unknown): string | null {
+  return str(value) && /^https?:\/\//.test(value) ? value : null;
+}
+
+/** A secret request as the daemon saves it, or null if its body can't be read. */
+export function toSecret(
+  out: ItemOut,
+  base: ApprovalRequestBase,
+): SecretRequestItem | null {
+  const { name, why, unlocks, method } = out.body;
+  const state = askState(out.body.state);
+  const answer = secretAnswer(out.body.answer);
+  if (
+    !str(name) ||
+    !str(why) ||
+    !str(unlocks) ||
+    state === null ||
+    answer === undefined ||
+    !isBody(method) ||
+    (method.kind !== "paste" &&
+      !(method.kind === "connect" && str(method.provider)))
+  ) {
+    return null;
+  }
+  return {
+    ...base,
+    type: "secret_request",
+    agent_id: out.author,
+    name,
+    why,
+    unlocks,
+    help_url: helpLink(out.body.help_url),
+    act: out.body.act === true,
+    method:
+      method.kind === "paste"
+        ? { kind: "paste" }
+        : { kind: "connect", provider: String(method.provider) },
+    state: secretState(state, answer?.how ?? null),
+    answer,
+  };
 }

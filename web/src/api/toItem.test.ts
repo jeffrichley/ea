@@ -246,3 +246,80 @@ test("an item of a known type the PWA can't read is marked unreadable", () => {
 
   expect(odd).toMatchObject({ unreadable: true, gist: "a new kind" });
 });
+
+const secretBody = {
+  task_id: "k5",
+  state: "open",
+  name: "agentmail-api-key",
+  why: "Pepper's mailbox needs it",
+  unlocks: "Pepper's own mailbox",
+  help_url: "https://agentmail.to/keys",
+  act: true,
+  method: { kind: "paste" },
+  needed_by: null,
+  answer: null,
+};
+
+test("a secret request carries its name, why, unlocks and method", () => {
+  const item = toItem(
+    out({ type: "secret_request", author: "pepper", body: secretBody }),
+    "assistant",
+  );
+
+  expect(item).toMatchObject({
+    type: "secret_request",
+    agent_id: "pepper",
+    name: "agentmail-api-key",
+    unlocks: "Pepper's own mailbox",
+    help_url: "https://agentmail.to/keys",
+    act: true,
+    method: { kind: "paste" },
+    state: "open",
+    answer: null,
+  });
+});
+
+test("an answered secret request is supplied or declined by how it was answered", () => {
+  const answered = (how: string) =>
+    toItem(
+      out({
+        type: "secret_request",
+        body: {
+          ...secretBody,
+          state: "answered",
+          answer: {
+            by: "principal",
+            at: "2026-01-01T09:00:00+00:00",
+            via: "pwa",
+            how,
+          },
+        },
+      }),
+      "assistant",
+    );
+
+  expect(answered("supplied")).toMatchObject({
+    state: "supplied",
+    answer: { how: "supplied" },
+  });
+  expect(answered("declined")).toMatchObject({ state: "declined" });
+  expect(answered("linked")).toMatchObject({ state: "supplied" });
+});
+
+test("a help link that is not http(s) is dropped", () => {
+  const item = toItem(
+    out({
+      type: "secret_request",
+      body: { ...secretBody, help_url: "javascript:alert(1)" },
+    }),
+    "assistant",
+  );
+
+  expect(item).toMatchObject({ type: "secret_request", help_url: null });
+});
+
+test("a secret request whose body can't be read is drawn as its gist", () => {
+  const odd = toItem(out({ type: "secret_request", body: {} }), "assistant");
+
+  expect(odd).toMatchObject({ unreadable: true });
+});

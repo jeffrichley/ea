@@ -208,7 +208,7 @@ export interface SecretRequestItem extends ItemBase {
   act: boolean;
   /** "paste": a masked box; "connect": a Connect button for OAuth. */
   method: { kind: "paste" } | { kind: "connect"; provider: string };
-  state: "open" | "supplied" | "declined";
+  state: "open" | "supplied" | "declined" | "withdrawn";
   /** Never the value: it goes straight to the vault (#38, 9). */
   answer:
     | (Answered & { how: "supplied" | "linked" | "connected" | "declined" })

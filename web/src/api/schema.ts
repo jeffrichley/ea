@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/asks/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Secret */
+        post: operations["secret_agent_asks_secret_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/asks/{ref}/withdraw": {
         parameters: {
             query?: never;
@@ -874,6 +891,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/secrets/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Secret Agents */
+        get: operations["secret_agents_secrets_agents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/secrets/recover": {
         parameters: {
             query?: never;
@@ -886,6 +920,57 @@ export interface paths {
         /** Recover */
         post: operations["recover_secrets_recover_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/secrets/uses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Secret Uses */
+        get: operations["secret_uses_secrets_uses_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/secrets/{name}/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Grant Secret */
+        post: operations["grant_secret_secrets__name__grants_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/secrets/{name}/grants/{agent}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Secret */
+        delete: operations["revoke_secret_secrets__name__grants__agent__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1123,7 +1208,7 @@ export interface components {
         };
         /**
          * AnswerBody
-         * @description The principal's answer: a decision, an option, or something else.
+         * @description The principal's answer: a decision, an option, something else, or a secret.
          */
         AnswerBody: {
             /** Decision */
@@ -1134,6 +1219,8 @@ export interface components {
             option_id?: string | null;
             /** Something Else */
             something_else?: string | null;
+            /** Value */
+            value?: string | null;
             /**
              * Via
              * @default pwa
@@ -1493,6 +1580,14 @@ export interface components {
             message: string;
             /** Query */
             query: string;
+        };
+        /**
+         * GrantBody
+         * @description An agent to grant a secret to.
+         */
+        GrantBody: {
+            /** Agent */
+            agent: string;
         };
         /**
          * GraphOut
@@ -2059,14 +2154,40 @@ export interface components {
             turns: number;
         };
         /**
+         * SecretBody
+         * @description What `ea ask secret` sends.
+         */
+        SecretBody: {
+            /**
+             * Act
+             * @default false
+             */
+            act: boolean;
+            /** Help Url */
+            help_url?: string | null;
+            /** Name */
+            name: string;
+            /** Unlocks */
+            unlocks: string;
+            /** Why */
+            why: string;
+        };
+        /**
          * SecretOut
          * @description A secret's name and the agents it is granted to; never its value.
          */
         SecretOut: {
             /** Agents */
             agents: string[];
+            /** Last Used */
+            last_used?: string | null;
             /** Name */
             name: string;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
         };
         /**
          * Seen
@@ -2265,6 +2386,24 @@ export interface components {
             /** Updated At */
             updated_at: string;
         };
+        /**
+         * UseOut
+         * @description One use of a secret, or one refusal; never a value.
+         */
+        UseOut: {
+            /** Agent */
+            agent: string;
+            /** At */
+            at: string;
+            /** Outcome */
+            outcome: string;
+            /** Secret */
+            secret: string;
+            /** Tag */
+            tag: string;
+            /** Verb */
+            verb: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -2392,6 +2531,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ChoiceBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    secret_agent_asks_secret_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretBody"];
             };
         };
         responses: {
@@ -4114,6 +4288,37 @@ export interface operations {
             };
         };
     };
+    secret_agents_secrets_agents_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     recover_secrets_recover_post: {
         parameters: {
             query?: never;
@@ -4128,6 +4333,107 @@ export interface operations {
                 "application/json": components["schemas"]["Recover"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    secret_uses_secrets_uses_get: {
+        parameters: {
+            query?: {
+                agent?: string | null;
+                secret?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UseOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    grant_secret_secrets__name__grants_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_secret_secrets__name__grants__agent__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                name: string;
+                agent: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             204: {
@@ -4214,7 +4520,9 @@ export interface operations {
     answer_held_tasks__task_id__answer_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 task_id: string;
             };
@@ -4437,7 +4745,9 @@ export interface operations {
     answer_threads__thread_id__items__item_id__answer_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 thread_id: string;
                 item_id: string;
