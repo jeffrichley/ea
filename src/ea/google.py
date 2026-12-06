@@ -19,15 +19,16 @@ import hashlib
 import json
 import re
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlencode
 
 import httpx
 
 from ea.credentials import Credentials
+from ea.mail import ProviderError
 from ea.store import Store
 from ea.vault import VaultError
 
@@ -434,3 +435,118 @@ class Google:
 
 class _UnreachableError(GoogleError):
     """Google could not be reached or is down; the token is not at fault."""
+
+
+# -- calling Google's REST APIs (Gmail, Calendar, Drive) --------------------------
+
+_RATE_REASONS = frozenset(
+    {
+        "rateLimitExceeded",
+        "userRateLimitExceeded",
+        "dailyLimitExceeded",
+        "quotaExceeded",
+    }
+)
+_DISABLED_REASONS = frozenset({"accessNotConfigured", "SERVICE_DISABLED"})
+_MESSAGE_CAP = 200  # characters of Google's own error text we pass on
+
+
+def _google_error(response: httpx.Response) -> tuple[str, str]:
+    """(reason, message) in a Google error body: `{"error": {"message", "errors": [...]}}`."""
+    try:
+        error = response.json()["error"]
+        reasons = error.get("errors") or [{}]
+        reason = str(reasons[0].get("reason") or error.get("status") or "")
+        return reason, str(error.get("message", ""))[:_MESSAGE_CAP]
+    except (ValueError, KeyError, AttributeError, TypeError):
+        return "", ""
+
+
+class GoogleApi:
+    """Authorised calls to one Google REST API, over a handed-in `httpx.Client`.
+
+    The shared plumbing for the Gmail, Calendar and Drive adapters: every call carries
+    the bearer token inside the credential it is handed, and every failure becomes a
+    `ProviderError` whose kind says why (`auth`, `not_found`, `rate_limited`,
+    `unavailable`, `failed`). `service` ("Gmail", "Calendar", "Drive") names the API in
+    those messages, which never hold the credential.
+    """
+
+    def __init__(self, client: httpx.Client, service: str) -> None:
+        """Call `service`'s API through `client` (a test hands one over a replay)."""
+        self._client = client
+        self.service = service
+
+    def send(
+        self,
+        credential: str,
+        method: str,
+        url: str,
+        *,
+        params: Sequence[tuple[str, str]] | None = None,
+        json: object = None,
+    ) -> httpx.Response:
+        """Call `url` as the credential's account; the successful response, or a `ProviderError`."""
+        try:
+            token = access_token_of(credential)
+        except (ValueError, KeyError, TypeError):
+            raise ProviderError(
+                f"the stored {self.service} token is unreadable: ask the principal "
+                "to run `ea connect google`",
+                "auth",
+            ) from None
+        request = self._client.build_request(
+            method,
+            url,
+            params=tuple(params or ()),
+            json=json,
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        try:
+            response = self._client.send(request)
+        except httpx.HTTPError:
+            raise ProviderError(
+                f"{self.service} is unreachable", "unavailable"
+            ) from None
+        if response.is_success:
+            return response
+        raise self._failure(response)
+
+    def json(
+        self,
+        credential: str,
+        method: str,
+        url: str,
+        *,
+        params: Sequence[tuple[str, str]] | None = None,
+        json: object = None,
+    ) -> Any:  # noqa: ANN401 -- Google's JSON: an object, by route
+        """`send`, then the JSON in the answer (`{}` when it has none)."""
+        response = self.send(credential, method, url, params=params, json=json)
+        return response.json() if response.content else {}
+
+    def _failure(self, response: httpx.Response) -> ProviderError:
+        status = response.status_code
+        reason, message = _google_error(response)
+        service = self.service
+        if status == httpx.codes.NOT_FOUND:
+            return ProviderError(f"{service} has no such item", "not_found")
+        if status == httpx.codes.TOO_MANY_REQUESTS or reason in _RATE_REASONS:
+            wait = response.headers.get("retry-after")
+            after = f", retry in {wait}s" if wait and wait.isdigit() else ""
+            return ProviderError(
+                f"{service} is rate limiting this account{after}", "rate_limited"
+            )
+        if reason in _DISABLED_REASONS:
+            return ProviderError(
+                f"the {service} API is not switched on for the OAuth client's project: {message}"
+            )
+        if status in (httpx.codes.UNAUTHORIZED, httpx.codes.FORBIDDEN):
+            return ProviderError(
+                f"{service} refused the token ({reason or status}): ask the principal "
+                "to run `ea connect check`, then `ea connect google` if it says reconnect",
+                "auth",
+            )
+        if status >= httpx.codes.INTERNAL_SERVER_ERROR:
+            return ProviderError(f"{service} failed ({status})", "unavailable")
+        return ProviderError(f"{service} refused the call: {message or status}")
