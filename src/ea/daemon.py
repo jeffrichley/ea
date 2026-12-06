@@ -38,6 +38,7 @@ from ea.attachments_api import (
 )
 from ea.brief_api import brief_router
 from ea.calendar_api import calendar_router
+from ea.calendar_poll import CalendarPoller
 from ea.calendars import CalendarProvider
 from ea.commitment_api import commitment_router
 from ea.commitment_tasks import CommitmentTasks
@@ -491,6 +492,9 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         polling = asyncio.get_running_loop().create_task(
             app_.state.mail_poller.run_forever()
         )
+        polling_calendars = asyncio.get_running_loop().create_task(
+            app_.state.calendar_poller.run_forever()
+        )
         try:
             async with dispatching(app_):
                 yield
@@ -499,8 +503,14 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
             firing.cancel()
             refreshing.cancel()
             polling.cancel()
+            polling_calendars.cancel()
             await asyncio.gather(
-                housekeeping, firing, refreshing, polling, return_exceptions=True
+                housekeeping,
+                firing,
+                refreshing,
+                polling,
+                polling_calendars,
+                return_exceptions=True,
             )
 
     files = AttachmentStore(agents_root.parent / "attachments")
@@ -540,6 +550,9 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         store, signals, features, SearchSource(mail_routing.default, credentials)
     )
     app.state.mail_poller = mail_poller
+    app.state.calendar_poller = CalendarPoller(
+        store, signals, features, credentials, calendar_provider, routines
+    )
 
     def google_connected() -> None:
         for feature in GOOGLE_FEATURES:
