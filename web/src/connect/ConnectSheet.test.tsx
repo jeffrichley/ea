@@ -97,8 +97,13 @@ test("a recovery key the daemon returns is shown once, before going on", async (
   expect(screen.queryByText("word-word-word-word")).toBeNull();
 });
 
-test("from Settings the principal names the account, how far it reaches and who may use it", async () => {
+test("from Settings the principal names the account, how far it reaches and which of the daemon's agents may use it", async () => {
   connections(true);
+  server.use(
+    http.get("*/secrets/agents", () =>
+      HttpResponse.json(["assistant", "scout"]),
+    ),
+  );
   start.mockResolvedValue(undefined);
   render(
     <ConnectSheet
@@ -111,7 +116,9 @@ test("from Settings the principal names the account, how far it reaches and who 
   await userEvent.type(name, "work");
   await userEvent.click(screen.getByRole("checkbox", { name: /act too/ }));
   const agents = screen.getByRole("group", { name: "Agents" });
-  await userEvent.click(within(agents).getByRole("checkbox", { name: /./ }));
+  await userEvent.click(
+    await within(agents).findByRole("checkbox", { name: "scout" }),
+  );
   await userEvent.click(
     screen.getByRole("button", { name: "Continue to Google" }),
   );
@@ -119,7 +126,7 @@ test("from Settings the principal names the account, how far it reaches and who 
   expect(start).toHaveBeenLastCalledWith({
     account: "work",
     access: "act",
-    agents: ["assistant"],
+    agents: ["scout"],
     ask: null,
   });
 });

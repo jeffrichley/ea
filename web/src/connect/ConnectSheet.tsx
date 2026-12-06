@@ -4,13 +4,16 @@ import {
   type ReactNode,
   type SubmitEventHandler,
 } from "react";
-import { getConnections, type ConnectionsOut } from "../api/client";
+import {
+  getConnections,
+  listSecretAgents,
+  type ConnectionsOut,
+} from "../api/client";
 import { Button } from "../components/Button/Button";
 import { Checkbox } from "../components/Checkbox/Checkbox";
 import { Sheet } from "../components/Sheet/Sheet";
 import { TextInput } from "../components/TextField/TextInput";
 import type { SecretRequestItem } from "../items/types";
-import { team } from "../threads/assistant";
 import { ClientSetup } from "./ClientSetup";
 import { RecoveryKey } from "./RecoveryKey";
 import { redirectUri, startConsent, type AskRef } from "./flow";
@@ -48,7 +51,14 @@ type Stage =
 
 const ACCOUNT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-function Consent({ request }: { request: ConnectRequest }) {
+function Consent({
+  request,
+  homes,
+}: {
+  request: ConnectRequest;
+  /** The agents with a home: the ones a connection can be granted to. */
+  homes: string[];
+}) {
   const [account, setAccount] = useState(request.account ?? "me");
   const [act, setAct] = useState(false);
   const [agents, setAgents] = useState<string[]>([]);
@@ -101,16 +111,14 @@ function Consent({ request }: { request: ConnectRequest }) {
       {request.agents === null ? (
         <div className={styles.agents} role="group" aria-label="Agents">
           <p className={styles.note}>Which agents may use it (none is fine):</p>
-          {team.map((agent) => (
+          {homes.map((agent) => (
             <Checkbox
-              key={agent.id}
-              label={agent.name}
-              checked={agents.includes(agent.id)}
+              key={agent}
+              label={agent}
+              checked={agents.includes(agent)}
               onChange={(on) => {
                 setAgents(
-                  on
-                    ? [...agents, agent.id]
-                    : agents.filter((id) => id !== agent.id),
+                  on ? [...agents, agent] : agents.filter((id) => id !== agent),
                 );
               }}
             />
@@ -137,9 +145,13 @@ function Consent({ request }: { request: ConnectRequest }) {
 
 function Body({ request }: { request: ConnectRequest }) {
   const [stage, setStage] = useState<Stage>({ kind: "loading" });
+  const [homes, setHomes] = useState<string[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
+    if (request.agents === null) {
+      listSecretAgents(controller.signal).then(setHomes, () => undefined);
+    }
     getConnections(controller.signal).then(
       (connections) => {
         setStage(
@@ -155,7 +167,7 @@ function Body({ request }: { request: ConnectRequest }) {
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [request.agents]);
 
   switch (stage.kind) {
     case "loading":
@@ -186,7 +198,7 @@ function Body({ request }: { request: ConnectRequest }) {
         />
       );
     case "ready":
-      return <Consent request={request} />;
+      return <Consent request={request} homes={homes} />;
   }
 }
 
