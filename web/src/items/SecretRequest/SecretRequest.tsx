@@ -24,6 +24,7 @@ export interface SecretRequestProps {
 }
 
 function outcome(item: SecretRequestItem): string | null {
+  if (item.state === "withdrawn") return "The agent withdrew this request";
   if (item.answer === null) return null;
   const at = clockTime(item.answer.at);
   switch (item.answer.how) {

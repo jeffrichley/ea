@@ -335,7 +335,7 @@ SchemaState = Literal["missing", "outdated", "current"]
 
 ITEM_SCHEMA_VERSION = 1
 GIST_MAX = 200
-ASK_TYPES = ("approval_request", "choice")
+ASK_TYPES = ("approval_request", "choice", "secret_request")
 
 
 @dataclass(frozen=True)

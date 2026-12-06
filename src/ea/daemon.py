@@ -438,7 +438,15 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         failures,
         recaller,
     )
-    asks = AskService(store, ledger, sessions, workers, push)
+    install = EaHome.from_env()
+    credentials = Credentials(
+        Vault(
+            vault_path or install.vault,
+            keys or _default_keys(install),
+        ),
+        store,
+    )
+    asks = AskService(store, ledger, sessions, workers, push, credentials)
     routines = Routines(store, agents_root)
 
     def ensure_hygiene() -> None:
@@ -497,14 +505,6 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     app.state.sessions = sessions
     app.state.routines = routines
     app.state.routine_loop = routine_loop
-    install = EaHome.from_env()
-    credentials = Credentials(
-        Vault(
-            vault_path or install.vault,
-            keys or _default_keys(install),
-        ),
-        store,
-    )
     app.state.credentials = credentials
     mail_provider = mail or AgentMailProvider(httpx.Client(timeout=15))
     google = Google(
@@ -530,7 +530,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         principal_router(ledger, workers),
         commitment_router(commitments, workers, session_dependency(tokens)),
         ask_router(asks, session_dependency(tokens)),
-        answer_router(asks),
+        answer_router(asks, tokens),
         brief_router(store, ledger, presence),
         push_router(store, push),
         routine_router(routines, routine_loop, ledger, session_dependency(tokens)),

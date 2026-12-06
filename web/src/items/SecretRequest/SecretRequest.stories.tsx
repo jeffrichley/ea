@@ -109,6 +109,14 @@ export const Declined = meta.story({
   },
 });
 
+export const Withdrawn = meta.story({
+  args: { item: { ...paste, state: "withdrawn" } },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/withdrew this request/)).toBeVisible();
+    await expect(canvas.queryByRole("button")).toBeNull();
+  },
+});
+
 export const SuppliesAndForgets = meta.story({
   tags: ["!dev"],
   play: async ({ args, canvas, userEvent }) => {

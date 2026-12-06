@@ -50,7 +50,7 @@
         "type": "object"
       },
       "AnswerBody": {
-        "description": "The principal's answer: a decision, an option, or something else.",
+        "description": "The principal's answer: a decision, an option, something else, or a secret.",
         "properties": {
           "decision": {
             "anyOf": [
@@ -100,6 +100,20 @@
               }
             ],
             "title": "Something Else"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "format": "password",
+                "minLength": 1,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
           },
           "via": {
             "default": "pwa",
@@ -2526,6 +2540,50 @@
         "title": "RunOut",
         "type": "object"
       },
+      "SecretBody": {
+        "description": "What `ea ask secret` sends.",
+        "properties": {
+          "act": {
+            "default": false,
+            "title": "Act",
+            "type": "boolean"
+          },
+          "help_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Help Url"
+          },
+          "name": {
+            "maxLength": 64,
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "unlocks": {
+            "minLength": 1,
+            "title": "Unlocks",
+            "type": "string"
+          },
+          "why": {
+            "minLength": 1,
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "why",
+          "unlocks"
+        ],
+        "title": "SecretBody",
+        "type": "object"
+      },
       "SecretOut": {
         "description": "A secret's name and the agents it is granted to; never its value.",
         "properties": {
@@ -2595,7 +2653,7 @@
           },
           "name": {
             "maxLength": 64,
-            "pattern": "[a-z0-9][a-z0-9._-]*",
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
             "title": "Name",
             "type": "string"
           },
@@ -3434,6 +3492,62 @@
           }
         },
         "summary": "Choice"
+      }
+    },
+    "/agent/asks/secret": {
+      "post": {
+        "operationId": "secret_agent_asks_secret_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Secret"
       }
     },
     "/agent/asks/{ref}/withdraw": {
@@ -6522,6 +6636,22 @@
               "title": "Task Id",
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
           }
         ],
         "requestBody": {
@@ -6840,6 +6970,22 @@
             "schema": {
               "title": "Item Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
             }
           }
         ],
