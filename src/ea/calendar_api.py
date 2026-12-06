@@ -13,7 +13,13 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from ea.api_common import refuse
-from ea.calendars import RESPONSES, CalendarEvent, CalendarProvider
+from ea.calendars import (
+    RESPONSES,
+    CalendarEvent,
+    CalendarProvider,
+    EventChanges,
+    NewEvent,
+)
 from ea.credentials import Credentials
 from ea.features import Features
 from ea.google import Access, token_secret
@@ -216,7 +222,10 @@ def calendar_router(
             "act",
             "calendar create",
             lambda credential: provider.create(
-                credential, body.title, start, end, body.attendees, body.description
+                credential,
+                NewEvent(
+                    body.title, start, end, tuple(body.attendees), body.description
+                ),
             ),
         )
         return EventIdOut(id=made)
@@ -258,10 +267,9 @@ def calendar_router(
             lambda credential: provider.update(
                 credential,
                 body.event_id,
-                body.title,
-                changes["start"],
-                changes["end"],
-                body.description,
+                EventChanges(
+                    body.title, changes["start"], changes["end"], body.description
+                ),
             ),
         )
 

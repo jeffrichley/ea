@@ -39,6 +39,27 @@ class CalendarEvent:
     cancelled: bool = False
 
 
+@dataclass(frozen=True)
+class NewEvent:
+    """What `create` is given: an event's own fields."""
+
+    title: str
+    start: str
+    end: str
+    attendees: tuple[str, ...] = ()
+    description: str = ""
+
+
+@dataclass(frozen=True)
+class EventChanges:
+    """What `update` is given: the fields to change; None leaves one as it is."""
+
+    title: str | None = None
+    start: str | None = None
+    end: str | None = None
+    description: str | None = None
+
+
 class CalendarProvider(Protocol):
     """What every calendar provider does, for the credential it is handed.
 
@@ -55,31 +76,15 @@ class CalendarProvider(Protocol):
         """One event."""
         ...
 
-    def create(  # noqa: PLR0913, PLR0917 -- an event's own fields
-        self,
-        credential: str,
-        title: str,
-        start: str,
-        end: str,
-        attendees: list[str],
-        description: str,
-    ) -> str:
-        """Make an event, inviting `attendees`; return its id."""
+    def create(self, credential: str, event: NewEvent) -> str:
+        """Make an event, inviting its attendees; return its id."""
         ...
 
     def respond(self, credential: str, event_id: str, response: Response) -> None:
         """Answer an invitation as the account."""
         ...
 
-    def update(  # noqa: PLR0913, PLR0917 -- an event's own fields
-        self,
-        credential: str,
-        event_id: str,
-        title: str | None,
-        start: str | None,
-        end: str | None,
-        description: str | None,
-    ) -> None:
+    def update(self, credential: str, event_id: str, changes: EventChanges) -> None:
         """Change the fields that are not None."""
         ...
 
@@ -136,21 +141,19 @@ class FakeCalendarProvider:
         self._check(credential)
         return self.events[self._find(event_id)]
 
-    def create(  # noqa: PLR0913, PLR0917 -- an event's own fields
-        self,
-        credential: str,
-        title: str,
-        start: str,
-        end: str,
-        attendees: list[str],
-        description: str,
-    ) -> str:
+    def create(self, credential: str, event: NewEvent) -> str:
         """Keep a new event."""
         self._check(credential)
         made = f"evt-new-{len(self.events) + 1}"
         self.events.append(
             CalendarEvent(
-                made, title, start, end, tuple(attendees), description, response=None
+                made,
+                event.title,
+                event.start,
+                event.end,
+                event.attendees,
+                event.description,
+                response=None,
             )
         )
         return made
@@ -163,23 +166,19 @@ class FakeCalendarProvider:
             raise ProviderError("the account is not invited to this event")
         self.events[i] = replace(self.events[i], response=response)
 
-    def update(  # noqa: PLR0913, PLR0917 -- an event's own fields
-        self,
-        credential: str,
-        event_id: str,
-        title: str | None,
-        start: str | None,
-        end: str | None,
-        description: str | None,
-    ) -> None:
+    def update(self, credential: str, event_id: str, changes: EventChanges) -> None:
         """Change the fields given."""
         self._check(credential)
         i = self._find(event_id)
         event = self.events[i]
         self.events[i] = replace(
             event,
-            title=event.title if title is None else title,
-            start=event.start if start is None else start,
-            end=event.end if end is None else end,
-            description=event.description if description is None else description,
+            title=event.title if changes.title is None else changes.title,
+            start=event.start if changes.start is None else changes.start,
+            end=event.end if changes.end is None else changes.end,
+            description=(
+                event.description
+                if changes.description is None
+                else changes.description
+            ),
         )

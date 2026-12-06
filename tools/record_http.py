@@ -49,6 +49,7 @@ from pathlib import Path
 import httpx
 
 from ea.agentmail import AgentMailProvider
+from ea.calendars import EventChanges, NewEvent
 from ea.gcal import GoogleCalendarProvider
 from ea.gmail import GmailProvider
 from ea.google_drive import GoogleDriveProvider
@@ -227,20 +228,23 @@ def record_gcal(scenario: str, token: str) -> None:
             provider.get(secret, found[title].id)
         provider.create(
             secret,
-            "Lunch",
-            "2026-12-10T12:00:00-05:00",
-            "2026-12-10T13:00:00-05:00",
-            [FRIEND],
-            "Noon works.",
+            NewEvent(
+                "Lunch",
+                "2026-12-10T12:00:00-05:00",
+                "2026-12-10T13:00:00-05:00",
+                (FRIEND,),
+                "Noon works.",
+            ),
         )
         provider.respond(secret, found["Standup"].id, "accepted")
         provider.update(
             secret,
             found["Planning"].id,
-            "Planning v2",
-            "2026-12-09T11:00:00-05:00",
-            "2026-12-09T12:00:00-05:00",
-            None,
+            EventChanges(
+                "Planning v2",
+                "2026-12-09T11:00:00-05:00",
+                "2026-12-09T12:00:00-05:00",
+            ),
         )
     exchanges = json.loads(json.dumps(scrub(transport.exchanges, [token])))
     save(RECORDINGS / "gcal" / f"{scenario}.json", exchanges)

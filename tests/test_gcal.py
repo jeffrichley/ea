@@ -5,6 +5,7 @@ import json
 import httpx
 import pytest
 
+from ea.calendars import NewEvent
 from ea.gcal import GoogleCalendarProvider
 from ea.mail import ProviderError
 from ea.recordings import ReplayTransport, load
@@ -50,7 +51,9 @@ def test_a_date_is_sent_as_an_all_day_event():
         sent.append(json.loads(request.content))
         return httpx.Response(200, json={"id": "x"})
 
-    provider_over(handler).create(TOKEN, "Holiday", "2026-12-25", "2026-12-26", [], "")
+    provider_over(handler).create(
+        TOKEN, NewEvent("Holiday", "2026-12-25", "2026-12-26")
+    )
     assert sent == [
         {
             "summary": "Holiday",

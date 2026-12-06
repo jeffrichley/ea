@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 import httpx
 
-from ea.calendars import CalendarEvent, Response
+from ea.calendars import CalendarEvent, EventChanges, NewEvent, Response
 from ea.google import GoogleApi
 from ea.mail import ProviderError
 
@@ -93,25 +93,17 @@ class GoogleCalendarProvider:
         """One event."""
         return _event(self._api(credential, "GET", f"/{quote(event_id, safe='')}"))
 
-    def create(  # noqa: PLR0913, PLR0917 -- an event's own fields
-        self,
-        credential: str,
-        title: str,
-        start: str,
-        end: str,
-        attendees: list[str],
-        description: str,
-    ) -> str:
+    def create(self, credential: str, event: NewEvent) -> str:
         """Insert an event; Google mails the invitations."""
         body: dict[str, Any] = {
-            "summary": title,
-            "start": _time(start),
-            "end": _time(end),
+            "summary": event.title,
+            "start": _time(event.start),
+            "end": _time(event.end),
         }
-        if description:
-            body["description"] = description
-        if attendees:
-            body["attendees"] = [{"email": a} for a in attendees]
+        if event.description:
+            body["description"] = event.description
+        if event.attendees:
+            body["attendees"] = [{"email": a} for a in event.attendees]
         made = self._api(credential, "POST", params={"sendUpdates": "all"}, body=body)
         return str(made["id"])
 
@@ -132,25 +124,17 @@ class GoogleCalendarProvider:
             body={"attendees": attendees},
         )
 
-    def update(  # noqa: PLR0913, PLR0917 -- an event's own fields
-        self,
-        credential: str,
-        event_id: str,
-        title: str | None,
-        start: str | None,
-        end: str | None,
-        description: str | None,
-    ) -> None:
+    def update(self, credential: str, event_id: str, changes: EventChanges) -> None:
         """Patch the fields that are not None; attendees are told."""
         body: dict[str, Any] = {}
-        if title is not None:
-            body["summary"] = title
-        if start is not None:
-            body["start"] = _time(start)
-        if end is not None:
-            body["end"] = _time(end)
-        if description is not None:
-            body["description"] = description
+        if changes.title is not None:
+            body["summary"] = changes.title
+        if changes.start is not None:
+            body["start"] = _time(changes.start)
+        if changes.end is not None:
+            body["end"] = _time(changes.end)
+        if changes.description is not None:
+            body["description"] = changes.description
         self._api(
             credential,
             "PATCH",
