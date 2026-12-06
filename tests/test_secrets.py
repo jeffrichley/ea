@@ -7,6 +7,7 @@ import pytest
 from alembic import command
 
 from ea import drive_cli
+from ea.calendar_cli import calendar_app
 from ea.credentials import VERBS, Tag
 from ea.mail import FakeMailProvider, MailBody, MailMeta, MailProvider
 from ea.setup import assistant_settings
@@ -251,6 +252,7 @@ def test_the_value_appears_nowhere_ea_records(box):
 def test_every_provider_verb_is_tagged_in_one_place():
     verbs = {"mail " + name for name in vars(MailProvider) if not name.startswith("_")}
     verbs |= set(drive_cli.MAY)
+    verbs |= {f"calendar {c.name}" for c in calendar_app.registered_commands}
 
     assert verbs == set(VERBS)
     assert set(VERBS.values()) <= set(Tag)

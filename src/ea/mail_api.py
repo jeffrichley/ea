@@ -14,7 +14,8 @@ from pydantic import BaseModel
 
 from ea.credentials import Credentials
 from ea.features import Features
-from ea.mail import MailProvider, account_secret
+from ea.mail import MailProvider
+from ea.mail_routing import MailRouting
 from ea.provider_api import REFUSALS, refusal, safe_name, save_file, task_folder
 from ea.tokens import AgentSession
 from ea.untrusted import wrap_untrusted
@@ -83,7 +84,6 @@ class MailIdOut(BaseModel):
 def _write_routes(
     router: APIRouter,
     run: Callable[..., Any],
-    provider: MailProvider,
     session_dependency: Callable[..., AgentSession],
 ) -> None:
     """The routes that make something: draft, send, reply, label."""
@@ -97,7 +97,7 @@ def _write_routes(
             session,
             body.account,
             "mail draft",
-            lambda credential: provider.draft(
+            lambda provider, credential: provider.draft(
                 credential, body.to, body.subject, body.text
             ),
         )
@@ -112,7 +112,7 @@ def _write_routes(
             session,
             body.account,
             "mail send",
-            lambda credential: provider.send(
+            lambda provider, credential: provider.send(
                 credential, body.to, body.subject, body.text
             ),
         )
@@ -127,7 +127,9 @@ def _write_routes(
             session,
             body.account,
             "mail reply",
-            lambda credential: provider.reply(credential, body.message_id, body.text),
+            lambda provider, credential: provider.reply(
+                credential, body.message_id, body.text
+            ),
         )
         return MailIdOut(id=sent)
 
@@ -140,18 +142,20 @@ def _write_routes(
             session,
             body.account,
             "mail label",
-            lambda credential: provider.label(credential, body.message_id, body.label),
+            lambda provider, credential: provider.label(
+                credential, body.message_id, body.label
+            ),
         )
 
 
 def mail_router(
     credentials: Credentials,
-    provider: MailProvider,
+    routing: MailRouting,
     session_dependency: Callable[..., AgentSession],
     agents_root: Path,
     features: Features,
 ) -> APIRouter:
-    """Routes for `ea mail`, run through `provider`; attachments save under `agents_root`; refused while mail is not on."""
+    """Routes for `ea mail`, each account run through the provider `routing` picks; attachments save under `agents_root`; refused while mail is not on."""
     router = APIRouter(
         prefix="/agent/mail", dependencies=[Depends(features.gate("mail"))]
     )
@@ -163,15 +167,12 @@ def mail_router(
         query: str = "",
         limit: int = 20,
     ) -> list[MailMetaOut]:
-        try:
-            found = credentials.use(
-                session.agent,
-                account_secret(account),
-                "mail search",
-                lambda credential: provider.search(credential, query, limit),
-            )
-        except REFUSALS as error:
-            raise refusal(error) from error
+        found = run(
+            session,
+            account,
+            "mail search",
+            lambda provider, credential: provider.search(credential, query, limit),
+        )
         return [
             MailMetaOut(
                 id=m.id, sender=m.sender, subject=m.subject, date=m.date, size=m.size
@@ -188,15 +189,12 @@ def mail_router(
         offset: int = 0,
         save_attachments: bool = False,
     ) -> MailReadOut:
-        try:
-            message = credentials.use(
-                session.agent,
-                account_secret(account),
-                "mail read",
-                lambda credential: provider.read(credential, message_id),
-            )
-        except REFUSALS as error:
-            raise refusal(error) from error
+        message = run(
+            session,
+            account,
+            "mail read",
+            lambda provider, credential: provider.read(credential, message_id),
+        )
         source = f"mail {account} {message_id}"
         saved: dict[int, Path] = {}
         if save_attachments:
@@ -240,14 +238,20 @@ def mail_router(
         session: AgentSession,
         account: str,
         verb: str,
-        call: Callable[[str], T],
+        call: Callable[[MailProvider, str], T],
     ) -> T:
-        """`call` with the account's credential, refusals mapped to their routes' answers."""
+        """`call` with the account's provider and credential, refusals mapped to their answers."""
+        provider, secret = routing.pick(account, verb)
         try:
-            return credentials.use(session.agent, account_secret(account), verb, call)
+            return credentials.use(
+                session.agent,
+                secret,
+                verb,
+                lambda credential: call(provider, credential),
+            )
         except REFUSALS as error:
             raise refusal(error) from error
 
-    _write_routes(router, run, provider, session_dependency)
+    _write_routes(router, run, session_dependency)
 
     return router

@@ -420,3 +420,96 @@ def google_drive(scenario: str):
 
     transport = ReplayTransport(load(RECORDINGS / "google_drive" / f"{scenario}.json"))
     return GoogleDriveProvider(httpx.Client(transport=transport))
+
+
+def gmail_mailbox(scenario: str):
+    """The Gmail adapter over the real httpx client, replaying `scenario`."""
+    import httpx  # noqa: PLC0415
+
+    from ea.gmail import GmailProvider  # noqa: PLC0415
+    from ea.recordings import ReplayTransport, load  # noqa: PLC0415
+
+    transport = ReplayTransport(load(RECORDINGS / "gmail" / f"{scenario}.json"))
+    return GmailProvider(httpx.Client(transport=transport))
+
+
+# --- The calendar contract's world ------------------------------------------------
+# One calendar, built two ways: in memory for the fake provider, and as the recorded
+# Google Calendar API (`tests/recordings/gcal/<scenario>.json`) for the real adapter.
+# An event id is only ever taken from `list`, so each side may name them its own way.
+# Events: Standup (HTML description, invited), Planning (a long description), Offsite
+# (a description that tries to close its marker), in that order within the window below.
+
+CALENDAR_WINDOW = (
+    "--from",
+    "2026-12-07T00:00:00+00:00",
+    "--to",
+    "2026-12-14T00:00:00+00:00",
+)
+CALENDAR_NARROW = ("--from", CALENDAR_WINDOW[1], "--to", "2026-12-09T00:00:00+00:00")
+CALENDAR_SCENARIOS = (
+    "agenda",
+    "auth_failure",
+    "not_found",
+    "rate_limited",
+    "unavailable",
+)
+CALENDAR_HTML = "<p>Agenda: <b>roadmap</b></p><script>steal()</script>"
+
+
+def fake_calendar(scenario: str):
+    """The fake provider in the state `scenario` names (see `CALENDAR_SCENARIOS`)."""
+    from ea.calendars import (  # noqa: PLC0415 -- only this builder needs them
+        CalendarEvent,
+        FakeCalendarProvider,
+    )
+    from ea.mail import ProviderError  # noqa: PLC0415
+
+    invited = ("ada@example.com", "pepper@example.com")
+    world = [
+        CalendarEvent(
+            "e1",
+            "Standup",
+            "2026-12-08T09:00:00-05:00",
+            "2026-12-08T09:15:00-05:00",
+            invited,
+            CALENDAR_HTML,
+            response="needsAction",
+        ),
+        CalendarEvent(
+            "e2",
+            "Planning",
+            "2026-12-09T10:00:00-05:00",
+            "2026-12-09T11:00:00-05:00",
+            invited,
+            MAIL_WORLD_LONG,
+            response="needsAction",
+        ),
+        CalendarEvent(
+            "e3",
+            "Offsite",
+            "2026-12-11T09:00:00-05:00",
+            "2026-12-11T17:00:00-05:00",
+            invited,
+            MAIL_WORLD_TRAP,
+            response="needsAction",
+        ),
+    ]
+    if scenario == "agenda":
+        return FakeCalendarProvider(events=world)
+    if scenario == "auth_failure":
+        return FakeCalendarProvider(events=world, credential="another-token")
+    if scenario == "not_found":
+        return FakeCalendarProvider()
+    return FakeCalendarProvider(events=world, down=ProviderError("down", scenario))
+
+
+def gcal_calendar(scenario: str):
+    """The Google Calendar adapter over the real httpx client, replaying `scenario`."""
+    import httpx  # noqa: PLC0415
+
+    from ea.gcal import GoogleCalendarProvider  # noqa: PLC0415
+    from ea.recordings import ReplayTransport, load  # noqa: PLC0415
+
+    transport = ReplayTransport(load(RECORDINGS / "gcal" / f"{scenario}.json"))
+    return GoogleCalendarProvider(httpx.Client(transport=transport))

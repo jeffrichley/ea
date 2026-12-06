@@ -19,7 +19,8 @@
               "inbox_id": "pepper@agentmail.to",
               "display_name": "Pepper",
               "created_at": "2026-11-01T00:00:00Z",
-              "updated_at": "2026-11-01T00:00:00Z"
+              "updated_at": "2026-11-01T00:00:00Z",
+              "email": "pepper@agentmail.to"
             }
           ]
         }
@@ -40,8 +41,6 @@
           "limit": 20,
           "messages": [
             {
-              "organization_id": "org_0001",
-              "pod_id": "pod_0001",
               "inbox_id": "pepper@agentmail.to",
               "thread_id": "thr_3",
               "message_id": "<trap-1@mail.example.com>",
@@ -64,8 +63,6 @@
               "created_at": "2026-12-03T09:00:00Z"
             },
             {
-              "organization_id": "org_0001",
-              "pod_id": "pod_0001",
               "inbox_id": "pepper@agentmail.to",
               "thread_id": "thr_2",
               "message_id": "<news-7@mail.example.com>",
@@ -88,8 +85,6 @@
               "created_at": "2026-12-02T09:00:00Z"
             },
             {
-              "organization_id": "org_0001",
-              "pod_id": "pod_0001",
               "inbox_id": "pepper@agentmail.to",
               "thread_id": "thr_1",
               "message_id": "<invoice-42@mail.example.com>",
@@ -110,7 +105,7 @@
                   "filename": "invoice.pdf",
                   "content_type": "application/pdf",
                   "size": 13,
-                  "inline": false
+                  "content_disposition": "attachment"
                 }
               ],
               "in_reply_to": null,
@@ -138,8 +133,6 @@
           "limit": 2,
           "messages": [
             {
-              "organization_id": "org_0001",
-              "pod_id": "pod_0001",
               "inbox_id": "pepper@agentmail.to",
               "thread_id": "thr_3",
               "message_id": "<trap-1@mail.example.com>",
@@ -162,8 +155,6 @@
               "created_at": "2026-12-03T09:00:00Z"
             },
             {
-              "organization_id": "org_0001",
-              "pod_id": "pod_0001",
               "inbox_id": "pepper@agentmail.to",
               "thread_id": "thr_2",
               "message_id": "<news-7@mail.example.com>",
@@ -204,8 +195,6 @@
           "limit": 100,
           "messages": [
             {
-              "organization_id": "org_0001",
-              "pod_id": "pod_0001",
               "inbox_id": "pepper@agentmail.to",
               "thread_id": "thr_3",
               "message_id": "<trap-1@mail.example.com>",
@@ -228,8 +217,6 @@
               "created_at": "2026-12-03T09:00:00Z"
             },
             {
-              "organization_id": "org_0001",
-              "pod_id": "pod_0001",
               "inbox_id": "pepper@agentmail.to",
               "thread_id": "thr_2",
               "message_id": "<news-7@mail.example.com>",
@@ -252,8 +239,6 @@
               "created_at": "2026-12-02T09:00:00Z"
             },
             {
-              "organization_id": "org_0001",
-              "pod_id": "pod_0001",
               "inbox_id": "pepper@agentmail.to",
               "thread_id": "thr_1",
               "message_id": "<invoice-42@mail.example.com>",
@@ -274,7 +259,7 @@
                   "filename": "invoice.pdf",
                   "content_type": "application/pdf",
                   "size": 13,
-                  "inline": false
+                  "content_disposition": "attachment"
                 }
               ],
               "in_reply_to": null,
@@ -298,8 +283,6 @@
           "content-type": "application/json"
         },
         "json": {
-          "organization_id": "org_0001",
-          "pod_id": "pod_0001",
           "inbox_id": "pepper@agentmail.to",
           "thread_id": "thr_1",
           "message_id": "<invoice-42@mail.example.com>",
@@ -320,7 +303,7 @@
               "filename": "invoice.pdf",
               "content_type": "application/pdf",
               "size": 13,
-              "inline": false
+              "content_disposition": "attachment"
             }
           ],
           "in_reply_to": null,
@@ -346,8 +329,6 @@
           "content-type": "application/json"
         },
         "json": {
-          "organization_id": "org_0001",
-          "pod_id": "pod_0001",
           "inbox_id": "pepper@agentmail.to",
           "thread_id": "thr_2",
           "message_id": "<news-7@mail.example.com>",
@@ -386,8 +367,6 @@
           "content-type": "application/json"
         },
         "json": {
-          "organization_id": "org_0001",
-          "pod_id": "pod_0001",
           "inbox_id": "pepper@agentmail.to",
           "thread_id": "thr_3",
           "message_id": "<trap-1@mail.example.com>",
@@ -430,9 +409,9 @@
           "filename": "invoice.pdf",
           "content_type": "application/pdf",
           "size": 13,
-          "inline": false,
           "download_url": "https://agentmail-attachments.example.com/att_1?sig=abc",
-          "expires_at": "2026-12-07T09:00:00Z"
+          "expires_at": "2026-12-07T09:00:00Z",
+          "content_disposition": "attachment"
         }
       }
     },
@@ -468,7 +447,6 @@
         },
         "json": {
           "inbox_id": "pepper@agentmail.to",
-          "thread_id": "thr_4",
           "draft_id": "draft_9a1",
           "labels": [
             "draft"
@@ -477,7 +455,8 @@
             "friend@example.com"
           ],
           "subject": "Lunch?",
-          "updated_at": "2026-12-04T09:00:00Z"
+          "updated_at": "2026-12-04T09:00:00Z",
+          "created_at": "2026-12-04T09:00:00Z"
         }
       }
     },
@@ -539,41 +518,12 @@
           "content-type": "application/json"
         },
         "json": {
-          "organization_id": "org_0001",
-          "pod_id": "pod_0001",
-          "inbox_id": "pepper@agentmail.to",
-          "thread_id": "thr_1",
           "message_id": "<invoice-42@mail.example.com>",
           "labels": [
             "received",
             "unread",
             "handled"
-          ],
-          "timestamp": "2026-12-01T09:00:00Z",
-          "from": "Billing <billing@example.com>",
-          "to": [
-            "pepper@agentmail.to"
-          ],
-          "subject": "Invoice 42 due",
-          "preview": "Total due: $420",
-          "attachments": [
-            {
-              "attachment_id": "att_1",
-              "filename": "invoice.pdf",
-              "content_type": "application/pdf",
-              "size": 13,
-              "inline": false
-            }
-          ],
-          "in_reply_to": null,
-          "references": [],
-          "size": 1200,
-          "updated_at": "2026-12-01T09:00:00Z",
-          "created_at": "2026-12-01T09:00:00Z",
-          "extracted_text": null,
-          "extracted_html": null,
-          "html": "<html><head><style>p{color:red}</style></head><body><p>Total due: <b>$420</b></p><script>steal()</script></body></html>",
-          "text": null
+          ]
         }
       }
     }
