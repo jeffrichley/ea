@@ -2,10 +2,12 @@
 
 import json
 import re
+from importlib import resources
 
 import pytest
 
-from ea import signals
+from ea import cli, signals
+from ea.commands import FEATURE_COMMANDS
 from ea.mail import FakeMailProvider
 from ea.routine_jobs import RunJob
 from ea.routine_triggers import OnSignal
@@ -204,6 +206,29 @@ def test_off_leaves_the_verbs_out_of_whoami_and_help(box):
     assert "mail search" not in off_may
     assert not MAIL_ROW.search(off_help)
     assert "feature list" in off_may
+
+
+def test_what_an_agent_reads_at_session_start_names_no_feature_verb():
+    """Skills and CLAUDE.md files are static: they must not name verbs a feature owns.
+
+    A verb of a feature that is off is left out of help and `ea whoami`; text written
+    into a home would keep advertising it, so a feature's verbs stay out of it.
+    """
+    assert cli.app  # importing the CLI registers the commands, so the verbs are known
+    templates = resources.files("ea") / "templates"
+    texts = [
+        item.read_text()
+        for item in (
+            templates / "CLAUDE.md",
+            templates / "assistant" / "CLAUDE.md",
+            templates / "skills" / "ea" / "SKILL.md",
+            templates / "playbooks" / "memory-hygiene.md",
+        )
+    ]
+
+    assert FEATURE_COMMANDS  # the verbs of mail, calendar and drive are known
+    for verb in FEATURE_COMMANDS:
+        assert not [t for t in texts if re.search(rf"\bea {verb}\b", t)]
 
 
 def test_a_routine_needing_an_off_feature_pauses_and_resumes_when_it_is_on(box):
