@@ -9,12 +9,13 @@ line on stderr naming the next command.
 import json
 import os
 import sys
+from pathlib import Path
 from typing import Any, NoReturn
 
 import httpx
 import typer
 
-from ea import exitcodes
+from ea import exitcodes, guard
 from ea.home import EaHome
 
 STATUS_EXIT = {
@@ -40,7 +41,8 @@ def refuse_exit(message: str, code: int) -> NoReturn:
     raise typer.Exit(code)
 
 
-def _base_url() -> str:
+def base_url() -> str:
+    """The daemon's address: `EA_URL` in a session, else the running daemon's."""
     url = os.environ.get("EA_URL")
     if url:
         return url
@@ -66,7 +68,7 @@ def call(
     try:
         response = httpx.request(
             method,
-            f"{_base_url().rstrip('/')}{path}",
+            f"{base_url().rstrip('/')}{path}",
             headers={"Authorization": f"Bearer {token}"},
             timeout=TIMEOUT,
             json=body,
@@ -199,3 +201,57 @@ def hook_notices() -> None:
             }
         )
     )
+
+
+NOT_YET_IN_STORE = "Not yet in the Store:"  # the heading the summary ends with
+
+# An instruction to the compaction summarizer (PreCompact stdout steers it; the agent
+# cannot act on it). The agent saves the listed items when its session restarts.
+SAVE_PROMPT = (
+    f'End the summary with a section headed "{NOT_YET_IN_STORE}" listing every '
+    "person, fact and commitment learned in this session that was not written to the "
+    "agent's Store with `ea add` or `ea write`, each with its source. Facts only said "
+    "in chat are lost at compaction."
+)
+
+
+@hook_app.command("precompact")
+def hook_precompact() -> None:
+    """PreCompact hook: tell the agent to save what is not in its Store yet.
+
+    Needs no session and reads nothing: the prompt on stdout steers the compaction.
+    """
+    sys.stdin.read()
+    typer.echo(SAVE_PROMPT)
+
+
+@hook_app.command("guard")
+def hook_guard() -> None:
+    """PreToolUse hook: refuse writes of data files outside the home's allowed paths.
+
+    Needs no session: the home is the hook's working directory. Input it cannot read is
+    allowed through.
+    """
+    try:
+        event = json.loads(sys.stdin.read())
+        home = event["cwd"]
+        target = event["tool_input"].get("file_path") or event["tool_input"].get(
+            "notebook_path"
+        )
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return
+    if not target:
+        return
+    why = guard.refusal(Path(home), target)
+    if why:
+        typer.echo(
+            json.dumps(
+                {
+                    "hookSpecificOutput": {
+                        "hookEventName": "PreToolUse",
+                        "permissionDecision": "deny",
+                        "permissionDecisionReason": why,
+                    }
+                }
+            )
+        )

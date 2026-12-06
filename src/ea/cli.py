@@ -18,6 +18,7 @@ import typer
 from ea.agent_cli import hook_app, post_app, thread_app, whoami
 from ea.ask_cli import ask_app
 from ea.home import DaemonState, EaHome
+from ea.memory.cli import register as register_memory
 from ea.routine_cli import routine_app
 from ea.setup import (
     ASSISTANT,
@@ -47,6 +48,7 @@ app.add_typer(task_app, name="task")
 app.add_typer(ask_app, name="ask")
 app.add_typer(routine_app, name="routine")
 app.add_typer(hook_app, name="hook")
+register_memory(app)
 
 
 @app.callback()

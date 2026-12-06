@@ -1,0 +1,178 @@
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+
+.heading {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--text-2xl);
+  font-weight: 400;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text-mute);
+  font-size: var(--text-sm);
+}
+
+.problem {
+  margin: 0;
+  color: var(--color-danger-soft);
+}
+
+/* A phone stacks the picture over the card; a desktop sets them side by side. */
+.body {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (width >= 900px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+}
+
+.picture {
+  overflow: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  min-width: 360px;
+  height: auto;
+}
+
+.edge {
+  stroke: var(--color-line-strong);
+  stroke-width: 1.5;
+}
+
+.edge[data-type="supersedes"] {
+  stroke: var(--color-warning);
+  stroke-dasharray: 4 3;
+}
+
+.node {
+  cursor: pointer;
+  outline: none;
+}
+
+.hit {
+  fill: transparent;
+}
+
+.shape {
+  fill: var(--color-accent-strong);
+  stroke: var(--color-accent-soft);
+  stroke-width: 1.5;
+}
+
+.node[data-type="record"] .shape {
+  fill: var(--color-surface-raised);
+  stroke: var(--color-accent);
+}
+
+.node[data-current="false"] {
+  opacity: 0.45;
+}
+
+.node:focus-visible .hit,
+.node[data-selected="true"] .hit {
+  stroke: var(--color-accent-ink);
+  stroke-width: 2;
+}
+
+.label {
+  fill: var(--color-text-soft);
+  font-family: var(--font-sans);
+  font-size: 11px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-mute);
+}
+
+.card {
+  min-width: 0;
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.text {
+  margin: var(--space-2) 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-mute);
+  font-size: var(--text-sm);
+}
+
+.links {
+  margin-top: var(--space-3);
+}
+
+.sub {
+  margin: 0 0 var(--space-1);
+  color: var(--color-text-mute);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.linkList {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.edgeType {
+  color: var(--color-text-mute);
+}
+
+.jump {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent-ink);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

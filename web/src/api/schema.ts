@@ -55,6 +55,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/commitments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put */
+        put: operations["put_agent_commitments_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/commitments/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close */
+        post: operations["close_agent_commitments_close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/items": {
         parameters: {
             query?: never;
@@ -88,6 +122,57 @@ export interface paths {
          *     A worker session, or one whose agent does not hold the thread, gets none.
          */
         post: operations["take_notices_agent_notices_take_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/recall": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recall */
+        post: operations["recall_agent_recall_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/recall/followup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Follow Up */
+        post: operations["follow_up_agent_recall_followup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/recall/followups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Follow Ups */
+        get: operations["follow_ups_agent_recall_followups_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -455,6 +540,40 @@ export interface paths {
         };
         /** Health */
         get: operations["health_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/memory/commitments/{agent}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Principal Close */
+        post: operations["principal_close_memory_commitments__agent__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/memory/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Graph */
+        get: operations["graph_memory_graph_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -874,6 +993,20 @@ export interface components {
             wakes: components["schemas"]["WakeOut"][];
         };
         /**
+         * CardOut
+         * @description What a node's card shows.
+         */
+        CardOut: {
+            /** Last Confirmed */
+            last_confirmed: string;
+            /** Source */
+            source: string;
+            /** Text */
+            text: string;
+            /** Valid To */
+            valid_to?: string | null;
+        };
+        /**
          * CheckRun
          * @description How a routine's check last ended, and how many checks in a row ended in error.
          */
@@ -908,6 +1041,22 @@ export interface components {
             recommended: number;
         };
         /**
+         * CloseBody
+         * @description The record whose item to cancel.
+         */
+        CloseBody: {
+            /** Ref */
+            ref: string;
+        };
+        /**
+         * Closed
+         * @description Whether there was a live item to cancel.
+         */
+        Closed: {
+            /** Closed */
+            closed: boolean;
+        };
+        /**
          * DependBody
          * @description The task another task waits for.
          */
@@ -931,6 +1080,18 @@ export interface components {
             refs?: string[];
         };
         /**
+         * EdgeOut
+         * @description A link, between node ids.
+         */
+        EdgeOut: {
+            /** From */
+            from: string;
+            /** To */
+            to: string;
+            /** Type */
+            type: string;
+        };
+        /**
          * Endpoint
          * @description Names one device's subscription.
          */
@@ -952,6 +1113,48 @@ export interface components {
             task: components["schemas"]["TaskOut"];
             /** What */
             what: string;
+        };
+        /**
+         * FollowUpIn
+         * @description An `ea find` query.
+         */
+        FollowUpIn: {
+            /** Query */
+            query: string;
+        };
+        /**
+         * FollowUpOut
+         * @description Whether the find was linked to a recall.
+         */
+        FollowUpOut: {
+            /** Linked */
+            linked: boolean;
+        };
+        /**
+         * FollowUpTurn
+         * @description A turn whose recall an `ea find` followed.
+         */
+        FollowUpTurn: {
+            /** At */
+            at: string;
+            /** Injected */
+            injected: string[];
+            /** Message */
+            message: string;
+            /** Query */
+            query: string;
+        };
+        /**
+         * GraphOut
+         * @description Stores as a graph; `agents` lists every Store there is, whatever was asked.
+         */
+        GraphOut: {
+            /** Agents */
+            agents: string[];
+            /** Edges */
+            edges: components["schemas"]["EdgeOut"][];
+            /** Nodes */
+            nodes: components["schemas"]["NodeOut"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -986,6 +1189,14 @@ export interface components {
             routine_id?: string | null;
             /** Urgent */
             urgent: boolean;
+        };
+        /**
+         * Item
+         * @description The ledger task that is the commitment's item.
+         */
+        Item: {
+            /** Task Id */
+            task_id: string;
         };
         /**
          * ItemOut
@@ -1156,6 +1367,27 @@ export interface components {
             thread_id?: string | null;
         };
         /**
+         * NodeOut
+         * @description An entity or a record.
+         */
+        NodeOut: {
+            /** Agent */
+            agent: string;
+            card: components["schemas"]["CardOut"];
+            /** Current */
+            current: boolean;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /** Ref */
+            ref: string;
+            /** Type */
+            type: string;
+        };
+        /**
          * NoticeOut
          * @description A notice for a chat session's next turn.
          */
@@ -1202,6 +1434,20 @@ export interface components {
             public_key: string;
         };
         /**
+         * PutBody
+         * @description A commitment the principal owes: its record, title, due date and what it replaces.
+         */
+        PutBody: {
+            /** Due */
+            due: string;
+            /** Ref */
+            ref: string;
+            /** Replaces */
+            replaces?: string | null;
+            /** Title */
+            title: string;
+        };
+        /**
          * QuietHours
          * @description When pushes are held: `start` to `end` each day (may cross midnight), in `tz`.
          *
@@ -1220,6 +1466,24 @@ export interface components {
             start: string;
             /** Tz */
             tz?: string | null;
+        };
+        /**
+         * RecallIn
+         * @description The message to recall for.
+         */
+        RecallIn: {
+            /** Message */
+            message: string;
+        };
+        /**
+         * RecallOut
+         * @description What to inject (empty for nothing) and the cards' refs.
+         */
+        RecallOut: {
+            /** Context */
+            context: string;
+            /** Refs */
+            refs: string[];
         };
         /**
          * RoutineDetail
@@ -1728,6 +1992,76 @@ export interface operations {
             };
         };
     };
+    put_agent_commitments_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_agent_commitments_close_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Closed"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     post_item_agent_items_post: {
         parameters: {
             query?: never;
@@ -1781,6 +2115,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoticeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recall_agent_recall_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecallIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecallOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    follow_up_agent_recall_followup_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowUpIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUpOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    follow_ups_agent_recall_followups_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUpTurn"][];
                 };
             };
             /** @description Validation Error */
@@ -2563,6 +2998,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    principal_close_memory_commitments__agent__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Closed"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    graph_memory_graph_get: {
+        parameters: {
+            query?: {
+                agent?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
