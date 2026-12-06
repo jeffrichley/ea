@@ -65,3 +65,11 @@ def create_command(  # noqa: PLR0913, PLR0917 -- the verb's own flags
             reason=reason,
         )
     typer.echo(f"kind {created}")
+
+
+MAY = ["kind list|create"]
+
+
+def register(app: typer.Typer) -> None:
+    """Add `kind` to the `ea` app."""
+    app.add_typer(kind_app, name="kind")

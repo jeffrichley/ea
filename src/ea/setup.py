@@ -93,8 +93,25 @@ def pdf_reader_warning() -> str | None:
     )
 
 
-# Raw sqlite on a store is refused: the Store's verbs are the only way in.
-DENY_RULES = ("Bash(sqlite3:*)", "Bash(*sqlite3 *)", "Read(**/stores/*.db*)")
+# Raw sqlite on a store is refused: the Store's verbs are the only way in. So is
+# anything that reaches a secret (ADR 0005): the vault file, its key (the OS keyring,
+# or a key file), and environment dumps.
+DENY_RULES = (
+    "Bash(sqlite3:*)",
+    "Bash(*sqlite3 *)",
+    "Read(**/stores/*.db*)",
+    "Read(**/vault.enc*)",
+    "Read(**/vault.key*)",
+    "Bash(*vault.enc*)",
+    "Bash(*vault.key*)",
+    "Bash(security:*)",
+    "Bash(secret-tool:*)",
+    "Bash(keyring:*)",
+    "Bash(env:*)",
+    "Bash(printenv:*)",
+    "Bash(*/proc/*/environ*)",
+    "Read(/proc/*/environ)",
+)
 
 
 def assistant_settings() -> dict[str, object]:
@@ -171,12 +188,41 @@ def _merge_settings(path: Path) -> bool:
     return changed
 
 
+def _merge_deny_rules(path: Path) -> bool:
+    """Make sure the settings file at `path` denies `DENY_RULES`; True if it changed.
+
+    For a home ea did not lay out itself: only the fence (ADR 0005) is added, the rest
+    of the file, or the whole of a missing one, is the principal's.
+    """
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps({"permissions": {"deny": list(DENY_RULES)}}, indent=2) + "\n"
+        )
+        return True
+    try:
+        settings = json.loads(path.read_text())
+    except ValueError as error:
+        raise SetupError(
+            f"{path} is not valid JSON: fix or delete it, then run `ea setup` again"
+        ) from error
+    deny = settings.setdefault("permissions", {}).setdefault("deny", [])
+    missing = [rule for rule in DENY_RULES if rule not in deny]
+    deny.extend(missing)
+    if missing:
+        path.write_text(json.dumps(settings, indent=2) + "\n")
+    return bool(missing)
+
+
 def _template(name: str) -> str:
     return (resources.files("ea") / "templates" / name).read_text()
 
 
 def create_homes(files: Path) -> list[str]:
     """Lay out `files` (`~/ea/`): the install CLAUDE.md and the Assistant's home.
+
+    Every other agent's home under `agents/` gets the deny rules too, so no home is
+    left open to the vault, its key or an environment dump.
 
     Returns what was created this time; empty on a re-run.
     """
@@ -199,6 +245,10 @@ def create_homes(files: Path) -> list[str]:
             made.append(str(path))
         elif path.name == "settings.json" and _merge_settings(path):
             made.append(f"{path} (merged)")
+    for other in sorted((files / "agents").iterdir()):
+        settings = other / ".claude" / "settings.json"
+        if other != home and other.is_dir() and _merge_deny_rules(settings):
+            made.append(f"{settings} (deny rules)")
     if not (home / ".git").exists():
         subprocess.run(
             ["git", "init", "--quiet", str(home)],

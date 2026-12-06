@@ -1,0 +1,30 @@
+{
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=2026-12-07T00%3A00%3A00%2B00%3A00&timeMax=2026-12-14T00%3A00%3A00%2B00%3A00&singleEvents=true&orderBy=startTime&maxResults=20"
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "content-type": "application/json; charset=UTF-8"
+        },
+        "json": {
+          "error": {
+            "code": 403,
+            "message": "Rate Limit Exceeded",
+            "errors": [
+              {
+                "message": "Rate Limit Exceeded",
+                "domain": "global",
+                "reason": "rateLimitExceeded"
+              }
+            ],
+            "status": "RESOURCE_EXHAUSTED"
+          }
+        }
+      }
+    }
+  ]
+}

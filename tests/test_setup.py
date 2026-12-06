@@ -6,6 +6,7 @@ from pathlib import Path
 
 from ea.home import EaHome
 from ea.hooks import CATALOGUE
+from ea.setup import DENY_RULES
 from ea.store import schema_state
 
 EXIT_FAILED = 1
@@ -52,6 +53,35 @@ def test_the_stores_live_apart_from_the_homes(setup, ea_home, files):
 
     assert (ea_home / "ea.db").is_file()
     assert not (files / "ea.db").exists()
+
+
+def test_setup_puts_the_deny_rules_in_every_agents_home_keeping_their_own_settings(
+    setup, files
+):
+    scout = files / "agents" / "scout"
+    (scout / ".claude").mkdir(parents=True)
+    (scout / ".claude" / "settings.json").write_text(
+        json.dumps({"permissions": {"deny": ["Bash(rm:*)"]}, "model": "opus"})
+    )
+    (files / "agents" / "ada").mkdir()  # a home with no settings yet
+
+    setup()
+
+    denied = {
+        "assistant": assistant_settings(files)["permissions"]["deny"],
+        "scout": json.loads((scout / ".claude" / "settings.json").read_text())[
+            "permissions"
+        ]["deny"],
+        "ada": json.loads(
+            (files / "agents" / "ada" / ".claude" / "settings.json").read_text()
+        )["permissions"]["deny"],
+    }
+    for rules in denied.values():
+        assert set(DENY_RULES) <= set(rules)
+    assert "Bash(rm:*)" in denied["scout"]
+    scout_settings = json.loads((scout / ".claude" / "settings.json").read_text())
+    assert scout_settings["model"] == "opus"
+    assert "defaultMode" not in scout_settings["permissions"]  # only the fence, no more
 
 
 def test_setup_is_safe_to_re_run_and_keeps_the_principals_edits(setup, files):
@@ -192,3 +222,55 @@ def test_setup_says_nothing_of_poppler_when_pdfs_can_be_read(setup):
 
     assert result.exit_code == 0, result.output
     assert "poppler" not in result.output
+
+
+def test_setup_checks_gh_and_goes_on_when_it_is_logged_in(setup):
+    result = setup()
+
+    assert result.exit_code == 0, result.output
+    assert "warning" not in result.output
+
+
+def test_setup_names_the_next_step_when_gh_is_not_logged_in_and_still_finishes(
+    setup, fake_gh, files
+):
+    fake_gh(logged_in=False)
+
+    result = setup()
+
+    assert result.exit_code == 0, result.output
+    assert "gh auth login" in result.output
+    assert (files / "agents" / "assistant").is_dir()
+
+
+def test_setup_names_the_next_step_when_gh_is_not_installed(setup, fake_gh):
+    fake_gh(installed=False)
+
+    result = setup()
+
+    assert result.exit_code == 0, result.output
+    assert "install" in result.output
+
+
+def test_setup_offers_each_feature_and_a_yes_turns_it_on_a_no_leaves_it_off(setup, cli):
+    result = setup(input="n\nn\nn\ny\n")
+
+    assert result.exit_code == 0, result.output
+    states = {
+        f["name"]: f["state"]
+        for f in json.loads(cli("feature", "list", "--json").output)
+    }
+    assert states == {
+        "mail": "off",
+        "calendar": "off",
+        "drive": "off",
+        "offsite-backup": "pending",
+    }
+
+
+def test_setup_with_no_one_to_answer_leaves_every_feature_off(setup, cli):
+    result = setup()
+
+    assert result.exit_code == 0, result.output
+    states = {f["state"] for f in json.loads(cli("feature", "list", "--json").output)}
+    assert states == {"off"}

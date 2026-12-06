@@ -10,8 +10,11 @@ import { HandoffItem } from "../HandoffItem/HandoffItem";
 import { MentionAnswerItem } from "../MentionAnswerItem/MentionAnswerItem";
 import { MessageItem } from "../MessageItem/MessageItem";
 import { ProgressItem } from "../ProgressItem/ProgressItem";
-import { SecretRequest } from "../SecretRequest/SecretRequest";
-import type { Item, ItemType, UnknownItem } from "../types";
+import {
+  SecretRequest,
+  type SecretChoices,
+} from "../SecretRequest/SecretRequest";
+import type { Item, ItemType, SecretRequestItem, UnknownItem } from "../types";
 
 /** The newest schema version of each type this PWA draws. */
 const drawn: Record<ItemType, number> = {
@@ -36,8 +39,11 @@ export interface ThreadItemProps {
   item: Item | UnknownItem;
   onApprovalAnswer?: (itemId: string, decision: ApprovalDecision) => void;
   onChoiceAnswer?: (itemId: string, decision: ChoiceDecision) => void;
-  onSecretSupply?: (itemId: string, value: string) => void;
-  onSecretConnect?: (itemId: string) => void;
+  onSecretSupply?: (itemId: string, value: string, alsoGrant: string[]) => void;
+  onSecretLink?: (itemId: string, secret: string, alsoGrant: string[]) => void;
+  /** What the secret card offers: every agent, and the names already in the vault. */
+  secretChoices?: SecretChoices;
+  onSecretConnect?: (item: SecretRequestItem) => void;
   onSecretDecline?: (itemId: string) => void;
 }
 
@@ -50,6 +56,8 @@ export function ThreadItem({
   onApprovalAnswer,
   onChoiceAnswer,
   onSecretSupply,
+  onSecretLink,
+  secretChoices,
   onSecretConnect,
   onSecretDecline,
 }: ThreadItemProps) {
@@ -83,8 +91,15 @@ export function ThreadItem({
       return (
         <SecretRequest
           item={item}
-          onSupply={(value) => onSecretSupply?.(item.id, value)}
-          onConnect={() => onSecretConnect?.(item.id)}
+          agents={secretChoices?.agents ?? []}
+          vaultSecrets={secretChoices?.secrets ?? []}
+          onSupply={(value, alsoGrant) =>
+            onSecretSupply?.(item.id, value, alsoGrant)
+          }
+          onLink={(secret, alsoGrant) =>
+            onSecretLink?.(item.id, secret, alsoGrant)
+          }
+          onConnect={() => onSecretConnect?.(item)}
           onDecline={() => onSecretDecline?.(item.id)}
         />
       );

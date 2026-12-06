@@ -30,7 +30,12 @@ const connect: SecretRequestItem = {
   why: "I want to put bill due dates on your calendar.",
   unlocks: "reading and adding events on your Google calendar",
   help_url: null,
-  method: { kind: "connect", provider: "Google" },
+  method: {
+    kind: "connect",
+    provider: "Google",
+    account: "me",
+    access: "read",
+  },
 };
 
 const answered = { at: "2026-12-03T09:20:00Z", via: "pwa" };
@@ -43,6 +48,7 @@ const meta = preview.meta({
   args: {
     item: paste,
     onSupply: fn(),
+    onLink: fn(),
     onConnect: fn(),
     onDecline: fn(),
   },
@@ -109,6 +115,14 @@ export const Declined = meta.story({
   },
 });
 
+export const Withdrawn = meta.story({
+  args: { item: { ...paste, state: "withdrawn" } },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/withdrew this request/)).toBeVisible();
+    await expect(canvas.queryByRole("button")).toBeNull();
+  },
+});
+
 export const SuppliesAndForgets = meta.story({
   tags: ["!dev"],
   play: async ({ args, canvas, userEvent }) => {
@@ -117,7 +131,7 @@ export const SuppliesAndForgets = meta.story({
     await userEvent.click(
       canvas.getByRole("button", { name: "Save to vault" }),
     );
-    await expect(args.onSupply).toHaveBeenCalledWith("am_live_123");
+    await expect(args.onSupply).toHaveBeenCalledWith("am_live_123", []);
     await expect(box).toHaveValue("");
   },
 });
@@ -128,6 +142,83 @@ export const EmptyCannotBeSaved = meta.story({
     await expect(
       canvas.getByRole("button", { name: "Save to vault" }),
     ).toBeDisabled();
+  },
+});
+
+export const WidensTheGrant = meta.story({
+  tags: ["!dev"],
+  args: { agents: ["pepper", "juno", "wren"] },
+  play: async ({ args, canvas, userEvent }) => {
+    // The asking agent already has it: only the others are offered.
+    await expect(canvas.queryByRole("checkbox", { name: "Pepper" })).toBeNull();
+    await userEvent.type(
+      canvas.getByLabelText("agentmail_api_key"),
+      "am_live_1",
+    );
+    await userEvent.click(canvas.getByLabelText("Juno"));
+    await userEvent.click(canvas.getByLabelText("Wren"));
+    await userEvent.click(canvas.getByLabelText("Wren"));
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Save to vault" }),
+    );
+    await expect(args.onSupply).toHaveBeenCalledWith("am_live_1", ["juno"]);
+  },
+});
+
+export const OffersAgentsToWiden = meta.story({
+  args: { agents: ["pepper", "juno", "wren"] },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("group", { name: "Also let these agents use it" }),
+    ).toBeVisible();
+    await expect(canvas.getByLabelText("Juno")).not.toBeChecked();
+  },
+});
+
+export const OffersToLink = meta.story({
+  args: { vaultSecrets: ["github_token", "shared_mail_key"] },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("radiogroup", { name: "Where the secret comes from" }),
+    ).toBeVisible();
+    await expect(canvas.getByLabelText("agentmail_api_key")).toBeVisible();
+  },
+});
+
+export const LinksAnExistingSecret = meta.story({
+  tags: ["!dev"],
+  args: {
+    agents: ["pepper", "juno"],
+    vaultSecrets: ["github_token", "shared_mail_key"],
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByLabelText("Use one in the vault"));
+    // No masked box while linking: there is no value to type, and none is shown.
+    await expect(canvas.queryByLabelText("agentmail_api_key")).toBeNull();
+    const link = canvas.getByRole("button", { name: "Link it" });
+    await expect(link).toBeDisabled();
+    await userEvent.selectOptions(
+      canvas.getByLabelText("Secret in the vault"),
+      "shared_mail_key",
+    );
+    await userEvent.click(canvas.getByLabelText("Juno"));
+    await userEvent.click(link);
+    await expect(args.onLink).toHaveBeenCalledWith("shared_mail_key", ["juno"]);
+    await expect(args.onSupply).not.toHaveBeenCalled();
+  },
+});
+
+export const Linked = meta.story({
+  args: {
+    item: {
+      ...paste,
+      state: "supplied",
+      answer: { ...answered, how: "linked" },
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/You linked a secret/)).toBeVisible();
+    await expect(canvas.queryByRole("button")).toBeNull();
   },
 });
 

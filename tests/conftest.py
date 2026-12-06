@@ -15,6 +15,7 @@ from typer.testing import CliRunner
 
 from ea.cli import app
 from ea.daemon import create_app
+from ea.gmail import GmailProvider
 from ea.home import EaHome
 from ea.launcher import FakeLauncher
 from ea.ledger import Ledger
@@ -29,7 +30,7 @@ from ea.setup import create_homes
 from ea.store import Store, migrate
 from ea.tokens import TokenRegistry
 from ea.workers import WorkerManager
-from helpers import ManualClock, fixed_clock, free_port
+from helpers import FakeKeyStore, ManualClock, fixed_clock, free_port, google_token
 
 # Output reads the same on a laptop and in CI. Typer forces colour when any of these is
 # set (GITHUB_ACTIONS is, on CI) and reads them once, at import, so they go before any
@@ -151,11 +152,39 @@ class RunningDaemon:
 
 
 @pytest.fixture
-def setup(cli, fake_claude, pdf_reader):
+def fake_gh(tmp_path, monkeypatch):
+    """A `gh` stand-in named by EA_GH; `fake_gh(logged_in=False)` fails `auth status`.
+
+    `fake_gh(installed=False)` makes `gh` absent.
+    """
+    script = tmp_path / "fake-gh"
+
+    def configure(logged_in: bool = True, installed: bool = True) -> None:
+        if not installed:
+            monkeypatch.setenv("EA_GH", str(tmp_path / "no-such-gh"))
+            return
+        script.write_text(f"#!/bin/sh\nexit {0 if logged_in else 1}\n")
+        script.chmod(0o755)
+        monkeypatch.setenv("EA_GH", str(script))
+
+    configure()
+    return configure
+
+
+@pytest.fixture
+def setup(cli, fake_claude, pdf_reader, fake_gh):
     """Run `ea setup` on a free port with the fake launcher."""
 
-    def run(*extra: str):
-        return cli("setup", "--port", str(free_port()), "--launcher", "fake", *extra)
+    def run(*extra: str, input: str | None = None):  # noqa: A002 - CliRunner's name
+        return cli(
+            "setup",
+            "--port",
+            str(free_port()),
+            "--launcher",
+            "fake",
+            *extra,
+            input=input,
+        )
 
     return run
 
@@ -180,6 +209,8 @@ def make_daemon(tmp_path):
         sock.bind(("127.0.0.1", 0))
         url = f"http://127.0.0.1:{sock.getsockname()[1]}"
         sender = FakePushSender()
+        app_options.setdefault("keys", FakeKeyStore())  # never the real keyring
+        app_options.setdefault("vault_path", tmp_path / "ea-home" / "vault.enc")
         app = create_app(
             store,
             launcher,
@@ -419,3 +450,146 @@ def memory_ea(daemon, agent_cli):
 def memory_db(ea_home):
     """Where the Assistant's Store file lives in this test's install."""
     return EaHome.from_env().store_path("assistant")
+
+
+@pytest.fixture
+def mail_box(make_daemon, agent_cli, tmp_path):
+    """`mail_box(provider)`: a daemon with mail on, `pepper`'s key granted to the Assistant.
+
+    The box runs `ea mail ...` as the Assistant (`box.run(...)`, JSON parsed) and keeps
+    its agents' homes in `box.agents`.
+    """
+
+    def build(provider, key="the-pepper-key-9f2c"):
+        (tmp_path / "agents" / "assistant").mkdir(parents=True, exist_ok=True)
+        google = isinstance(provider, GmailProvider)
+        daemon = make_daemon(
+            **({"gmail": provider} if google else {"mail": provider}),
+            keys=FakeKeyStore(),
+        )
+        features = daemon.app.state.features
+        features.verifiers["mail"] = lambda: None  # these tests are not about set-up
+        features.turn_on("mail")
+        # AgentMail holds one pasted key; a Google account holds a read and an act token.
+        token = json.dumps({"access_token": key})
+        for name, value in (
+            [(f"google-pepper-{a}", token) for a in ("read", "act")]
+            if google
+            else [("mail-pepper", key)]
+        ):
+            agent_cli(daemon)(
+                "secret", "set", name, "--for", "assistant", input=value + "\n"
+            )
+
+        class Box:
+            agents = tmp_path / "agents"
+
+            def run(self, *args, agent="assistant"):
+                thread = daemon.store.create_thread("t", "assistant").id
+                session = daemon.tokens.issue(agent, thread, None)
+                return agent_cli(daemon, session)("mail", *args, "--account", "pepper")
+
+            def uses(self):
+                return daemon.app.state.credentials.uses()
+
+        return Box()
+
+    return build
+
+
+@pytest.fixture
+def drive_box(make_daemon, agent_cli, tmp_path):
+    """`drive_box(provider)`: a daemon with drive on, `pepper`'s Google tokens granted to the Assistant.
+
+    The box runs `ea drive ...` as the Assistant (`box.run(...)`) and keeps its agents'
+    homes in `box.agents`. It holds a read token and an act token, both granted.
+    """
+
+    def build(provider, token="ya29.the-pepper-token-9f2c", act=True, act_token=None):
+        (tmp_path / "agents" / "assistant").mkdir(parents=True, exist_ok=True)
+        daemon = make_daemon(drive=provider, keys=FakeKeyStore())
+        flags = daemon.app.state.features
+        flags.verifiers["drive"] = lambda: None  # these tests are not about set-up
+        flags.turn_on("drive")
+        owner = agent_cli(daemon)
+        tokens = {"read": token, "act": act_token or token}
+        for access in ("read", "act")[: 2 if act else 1]:
+            owner(
+                "secret",
+                "set",
+                f"google-pepper-{access}",
+                "--for",
+                "assistant",
+                input=google_token(tokens[access]) + "\n",
+            )
+
+        class Box:
+            agents = tmp_path / "agents"
+            features = flags
+            principal = staticmethod(owner)
+
+            def agent_cli(self, agent="assistant"):
+                thread = daemon.store.create_thread("t", "assistant").id
+                return agent_cli(daemon, daemon.tokens.issue(agent, thread, None))
+
+            def run(self, *args, agent="assistant"):
+                return self.agent_cli(agent)("drive", *args, "--account", "pepper")
+
+            def uses(self):
+                return daemon.app.state.credentials.uses()
+
+        return Box()
+
+    return build
+
+
+@pytest.fixture
+def calendar_box(make_daemon, agent_cli, tmp_path):
+    """`calendar_box(provider)`: a daemon with calendar on, `pepper`'s Google tokens granted.
+
+    The Assistant holds both the read and the act token; `scout` only the read one. The
+    box runs `ea calendar ...` (`box.run(...)`, as the Assistant unless `agent=` says so)
+    and `box.daemon` is the running daemon.
+    """
+
+    def build(provider, token="the-pepper-token-7d1e"):
+        (tmp_path / "agents" / "assistant").mkdir(parents=True, exist_ok=True)
+        (tmp_path / "agents" / "scout").mkdir(parents=True, exist_ok=True)
+        daemon = make_daemon(calendar=provider, keys=FakeKeyStore())
+        features = daemon.app.state.features
+        features.verifiers["calendar"] = lambda: (
+            None
+        )  # these tests are not about set-up
+        features.turn_on("calendar")
+        value = json.dumps({"access_token": token, "refresh_token": "r"})
+        for access, agents in (
+            ("read", ("assistant", "scout")),
+            ("act", ("assistant",)),
+        ):
+            args = [x for a in agents for x in ("--for", a)]
+            agent_cli(daemon)(
+                "secret", "set", f"google-pepper-{access}", *args, input=value + "\n"
+            )
+
+        class Box:
+            def run(self, *args, agent="assistant"):
+                thread = daemon.store.create_thread("t", "assistant").id
+                session = daemon.tokens.issue(agent, thread, None)
+                return agent_cli(daemon, session)(
+                    "calendar", *args, "--account", "pepper"
+                )
+
+            def uses(self):
+                return daemon.app.state.credentials.uses()
+
+            def may(self):
+                """What `ea whoami` says the Assistant may do."""
+                thread = daemon.store.create_thread("t", "assistant").id
+                session = daemon.tokens.issue("assistant", thread, None)
+                out = agent_cli(daemon, session)("whoami", "--json").output
+                return json.loads(out)["may"]
+
+        Box.daemon = daemon
+        return Box()
+
+    return build

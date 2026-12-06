@@ -340,3 +340,8 @@ def run(routine: str = typer.Argument(..., help="Id or name.")) -> None:
     """Fire a routine now; its next scheduled fire stays. Refused if paused, skipped if running."""
     fired = call("POST", f"/agent/routines/{routine}/run")
     typer.echo(f"ran {fired['id']}")
+
+
+def register(app: typer.Typer) -> None:
+    """Add `routine` to the `ea` app."""
+    app.add_typer(routine_app, name="routine")

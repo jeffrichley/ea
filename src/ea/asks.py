@@ -1,23 +1,29 @@
-"""Approval requests and choices: an agent asks, the principal answers, work carries on.
+"""Approval requests, choices and secret requests: an agent asks, the principal answers.
 
-An ask is a task on the ledger assigned to the principal (kind `approval` or `choice`)
+An ask is a task on the ledger assigned to the principal (kind `approval`, `choice` or
+`secret`)
 and, when the filing session has a thread, an item in it whose body holds the ask and
 its state: `open`, then `answered` or `withdrawn`, or `overdue` once past its needed-by
 (still answerable, and the agent gets a notice). An answer is final. Answering closes the
 task; an approval or a pick then starts a new worker session for the requester that
 carries the exact approved payload (or the pick); a decline only tells the requester;
-"something else" goes to the thread's holder as a message from the principal.
+"something else" goes to the thread's holder as a message from the principal. A secret
+request is answered by supplying the value, which goes straight to the vault granted to
+the requester (the item records only `how`, never the value), or by declining; either
+way a new worker session carries on, told which.
 
 A session with no thread files its ask into `held_asks` instead: Home shows it like a
 thread's ask and the principal answers it by its task id.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
 from ea.api_common import refuse
+from ea.credentials import Credentials
+from ea.google import parse_token_name
 from ea.ledger import (
     ASK_KINDS,
     CLOSED,
@@ -30,6 +36,7 @@ from ea.push import PushService
 from ea.sessions import SessionManager
 from ea.store import ASK_TYPES, HELD_THREAD, Item, Store, make_gist
 from ea.tokens import AgentSession
+from ea.vault import VaultError
 from ea.workers import WorkerManager
 
 DEFAULT_DUE = timedelta(days=3)
@@ -62,6 +69,17 @@ class ChoiceAsk:
 
 
 @dataclass(frozen=True)
+class SecretAsk:
+    """What `ea ask secret` sends: a vault name, why, and what it unlocks."""
+
+    name: str
+    why: str
+    unlocks: str
+    help_url: str | None
+    act: bool
+
+
+@dataclass(frozen=True)
 class Answer:
     """What the principal sent to answer one ask."""
 
@@ -70,6 +88,9 @@ class Answer:
     option_id: str | None = None
     something_else: str | None = None
     via: str = "pwa"
+    value: str | None = field(default=None, repr=False)  # a secret's value, never shown
+    link: str | None = None  # a secret already in the vault, given to the asker
+    also_grant: tuple[str, ...] = ()  # agents besides the asker that get the secret
 
 
 @dataclass(frozen=True)
@@ -83,13 +104,14 @@ class Filed:
 class AskService:
     """Files, withdraws and answers asks, and marks the overdue ones."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913, PLR0917 -- the service is wired over these parts
         self,
         store: Store,
         ledger: Ledger,
         sessions: SessionManager,
         workers: WorkerManager,
         push: PushService | None = None,
+        credentials: Credentials | None = None,
     ) -> None:
         """Wire the service over the store, the ledger and the session managers."""
         self._store = store
@@ -97,6 +119,7 @@ class AskService:
         self._sessions = sessions
         self._workers = workers
         self._push = push
+        self._credentials = credentials
 
     # --- filing ---------------------------------------------------------------
 
@@ -153,6 +176,78 @@ class AskService:
             session, "choice", "choice", ask.question, ask.question, None, body
         )
 
+    def file_secret(self, session: AgentSession, ask: SecretAsk) -> Filed:
+        """File a secret request: a principal task, and an item in the thread."""
+        credentials = self._require_credentials()
+        if ask.help_url is not None and not ask.help_url.startswith(
+            ("http://", "https://")
+        ):
+            raise refuse(422, "--help-url is a web link: start it with https://")
+        try:
+            granted = credentials.grants()
+        except VaultError as error:
+            raise refuse(503, str(error)) from error
+        if session.agent in granted.get(ask.name, []):
+            raise refuse(
+                409,
+                f"{ask.name} is already granted to you: "
+                f"`ea secret list` shows it, use the verb that needs it",
+            )
+        for open_ask in self._open_secret_asks():
+            body = open_ask.body
+            task = self._ledger.require(body["task_id"])
+            if body["name"] == ask.name and task.requester == session.agent:
+                raise refuse(
+                    409,
+                    f"you already asked for {ask.name} and it waits on the "
+                    f"principal: end your turn, or `ea ask withdraw {task.name}`",
+                )
+        body = {
+            "name": ask.name,
+            "why": ask.why,
+            "unlocks": ask.unlocks,
+            "help_url": ask.help_url,
+            "act": ask.act,
+            "method": self._method(ask.name),
+            "needed_by": None,
+        }
+        return self._file(
+            session,
+            "secret",
+            "secret_request",
+            f"Secret: {ask.name}",
+            f"{ask.why}\n\nIt unlocks: {ask.unlocks}",
+            None,
+            body,
+        )
+
+    @staticmethod
+    def _method(name: str) -> dict[str, str]:
+        """How the principal supplies it: connect Google for a token's name, else paste."""
+        token = parse_token_name(name)
+        if token is None:
+            return {"kind": "paste"}
+        account, access = token
+        return {
+            "kind": "connect",
+            "provider": "Google",
+            "account": account,
+            "access": access,
+        }
+
+    def _open_secret_asks(self) -> list[Item]:
+        held = self._store.waiting_held_asks()
+        return [
+            i
+            for i in [*self._store.waiting_asks(), *held]
+            if i.type == "secret_request"
+        ]
+
+    def _require_credentials(self) -> Credentials:
+        if self._credentials is None:
+            raise refuse(503, "this daemon has no vault: run `ea status`")
+        return self._credentials
+
     def _file(  # noqa: PLR0913, PLR0917 -- an ask is these parts
         self,
         session: AgentSession,
@@ -206,7 +301,7 @@ class AskService:
         if task.kind not in ASK_KINDS:
             raise refuse(
                 422,
-                f"{task.name} is not an approval or choice: `ea task cancel` ends it",
+                f"{task.name} is not an ask: `ea task cancel` ends it",
             )
         if task.requester != session.agent:
             raise refuse(
@@ -258,6 +353,8 @@ class AskService:
     ) -> Item:
         task = self._ledger.require(item.body["task_id"])
         recorded, result, follow_up = self._decide(item, task, answer)
+        if item.type == "secret_request":
+            self._give_secret(item, task, answer)
         saved = revise(
             item,
             {
@@ -281,7 +378,113 @@ class AskService:
         """Check the answer fits the item: what to record, the task's result, the brief."""
         if item.type == "approval_request":
             return self._decide_approval(item, task, answer)
+        if item.type == "secret_request":
+            if answer.decision == "connected":
+                return self._decide_connected(item, task, answer)
+            return self._decide_secret(item, answer)
         return self._decide_choice(item, answer)
+
+    def _decide_secret(
+        self, item: Item, answer: Answer
+    ) -> tuple[dict[str, Any], str, str | None]:
+        name = item.body["name"]
+        supplied = answer.value is not None
+        linked = answer.link is not None
+        declined = answer.decision == "declined"
+        if supplied and item.body["method"]["kind"] == "connect":
+            raise refuse(
+                422, "connect Google for this request: it takes no pasted value"
+            )
+        if (
+            answer.option_id
+            or answer.something_else
+            or answer.edited_payload
+            or (supplied + linked + declined != 1)
+            or (declined and answer.also_grant)
+            or answer.decision == "approved"
+            or (supplied and not answer.value)
+        ):
+            raise refuse(
+                422,
+                "answer a secret request with the value, a link to a secret in the "
+                "vault, or with decision declined",
+            )
+        if declined:
+            brief = (
+                f"The principal declined to give you {name}. You still can't use "
+                f"it. Carry on without it, or say what you can't do."
+            )
+            return {"how": "declined"}, f"Declined: {name}", brief
+        unlocks = item.body["unlocks"]
+        if answer.link is not None:
+            self._require_stored(answer.link)
+            brief = (
+                f"Secret ready: you asked for {name}; the principal granted you "
+                f"{answer.link}, already in the vault, instead. Use it through the "
+                f"`ea` verb that needs it, by that name; you never see its value. "
+                f"Carry on with the work it unlocks: {unlocks}."
+            )
+            return (
+                {"how": "linked", "linked": answer.link},
+                f"Linked: {answer.link} for {name}",
+                brief,
+            )
+        brief = (
+            f"Secret ready: {name} is now in the vault and granted to you. Use "
+            f"it through the `ea` verb that needs it; you never see its value. "
+            f"Carry on with the work it unlocks: {unlocks}."
+        )
+        return {"how": "supplied"}, f"Supplied: {name}", brief
+
+    def _decide_connected(
+        self, item: Item, task: Task, answer: Answer
+    ) -> tuple[dict[str, Any], str, str | None]:
+        """The principal connected Google: the token is in the vault, granted to the asker."""
+        name = item.body["name"]
+        if item.body["method"]["kind"] != "connect" or (
+            answer.value is not None
+            or answer.link is not None
+            or answer.option_id
+            or answer.something_else
+        ):
+            raise refuse(422, "this secret request is answered with the value")
+        try:
+            granted = self._require_credentials().grants().get(name)
+        except VaultError as error:
+            raise refuse(503, str(error)) from error
+        if granted is None or task.requester not in granted:
+            raise refuse(
+                409,
+                f"{name} is not in the vault for {task.requester} yet: "
+                f"connect Google first, then answer",
+            )
+        brief = (
+            f"Google is connected: {name} is now in the vault and granted to you. "
+            f"Use it through the `ea` verb that needs it; you never see the token. "
+            f"Carry on with the work it unlocks: {item.body['unlocks']}."
+        )
+        return {"how": "connected"}, f"Connected: {name}", brief
+
+    def _require_stored(self, name: str) -> None:
+        try:
+            stored = self._require_credentials().names()
+        except VaultError as error:
+            raise refuse(503, str(error)) from error
+        if name not in stored:
+            raise refuse(422, f"no secret {name} in the vault: pick one it holds")
+
+    def _give_secret(self, item: Item, task: Task, answer: Answer) -> None:
+        """Store the supplied value or link the chosen secret, and grant the agents."""
+        agents = [task.requester, *answer.also_grant]
+        credentials = self._require_credentials()
+        try:
+            if answer.value is not None:
+                credentials.set_secret(item.body["name"], answer.value, agents)
+            elif answer.link is not None:
+                for agent in agents:
+                    credentials.grant(answer.link, agent)
+        except VaultError as error:
+            raise refuse(503, str(error)) from error
 
     @staticmethod
     def _decide_approval(

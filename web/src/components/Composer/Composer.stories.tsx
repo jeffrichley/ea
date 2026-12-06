@@ -131,7 +131,9 @@ export const GrowsAsLinesWrapThenScrolls = meta.story({
     const wrapped = box.getBoundingClientRect().height;
     await expect(wrapped).toBeGreaterThan(oneLine * 1.5);
 
-    await userEvent.type(box, "word ".repeat(400));
+    // Pasted, not typed: 2,000 keystrokes outrun the story timeout on CI.
+    await userEvent.click(box);
+    await userEvent.paste("word ".repeat(400));
     const capped = box.getBoundingClientRect().height;
     await expect(capped).toBeLessThan(oneLine * 7);
     await expect(box.scrollHeight).toBeGreaterThan(box.clientHeight);
