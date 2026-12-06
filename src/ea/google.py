@@ -143,6 +143,10 @@ class Google:
         self._clock = clock
         self._pending: dict[str, _Pending] = {}
         self.on_connected: Callable[[], None] = lambda: None
+        # Called with (account, needs_reconnect) when an account starts or stops
+        # needing a reconnect: the daemon raises or clears the Needs-you card.
+        self.on_reconnect: Callable[[str, bool], None] = lambda _a, _n: None
+        credentials.holds = self.reconnect_hold
 
     # -- the client ---------------------------------------------------------
 
@@ -320,6 +324,9 @@ class Google:
                     name, lambda v: json.loads(v)["expires_at"]
                 )
             )
+            standing = self._standing(name)
+            if standing is not None and standing.state == "reconnect":
+                continue  # only a new consent mends it; asking Google again is noise
             if expires - now < REFRESH_WITHIN and self._refresh(name) == "ok":
                 refreshed.append(name)
         return refreshed
@@ -337,11 +344,36 @@ class Google:
     # -- standing -----------------------------------------------------------
 
     def _record(self, name: str, state: State, detail: str | None) -> None:
+        match = _TOKEN_NAME.fullmatch(name)
+        account = match["account"] if match else None
+        before = account is not None and self.needs_reconnect(account)
         self._store.set_setting(
             f"google.state.{name}",
             json.dumps(
                 {"state": state, "at": self._clock().isoformat(), "detail": detail}
             ),
+        )
+        if account is not None and self.needs_reconnect(account) != before:
+            self.on_reconnect(account, not before)
+
+    def needs_reconnect(self, account: str) -> bool:
+        """Whether Google refused one of the account's tokens: only the principal can fix it."""
+        return any(
+            standing is not None and standing.state == "reconnect"
+            for standing in (self._standing(token_secret(account, a)) for a in ACCESSES)
+        )
+
+    def reconnect_hold(self, secret: str) -> str | None:
+        """Why a Google token secret may not be used now, or None when it may."""
+        match = _TOKEN_NAME.fullmatch(secret)
+        if match is None:
+            return None
+        standing = self._standing(secret)
+        if standing is None or standing.state != "reconnect":
+            return None
+        return (
+            f"Google no longer accepts {secret}: ask the principal to reconnect "
+            f"account {match['account']} with `ea connect google`"
         )
 
     def _standing(self, name: str) -> TokenStanding | None:

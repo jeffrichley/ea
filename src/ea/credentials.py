@@ -18,7 +18,7 @@ import sqlalchemy as sa
 from ea.store import Store, secret_grants_table, secret_uses_table
 from ea.vault import Vault
 
-Outcome = Literal["ok", "failed", "ungranted", "missing"]
+Outcome = Literal["ok", "failed", "ungranted", "missing", "reconnect"]
 
 
 class Tag(StrEnum):
@@ -44,7 +44,7 @@ class SecretRefusedError(Exception):
     """A secret was not used; `outcome` says why and the message names the next step."""
 
     def __init__(self, outcome: Outcome, message: str) -> None:
-        """Refuse with `outcome` (ungranted or missing) and a one-line `message`."""
+        """Refuse with `outcome` (ungranted, missing or reconnect) and a one-line `message`."""
         super().__init__(message)
         self.outcome = outcome
 
@@ -56,6 +56,9 @@ class Credentials:
         """Keep values in `vault`; grants and the usage log in `store`."""
         self._vault = vault
         self._store = store
+        # A secret whose connection is broken: the message to refuse its use with
+        # (Google sets this: a revoked token needs the principal to reconnect).
+        self.holds: Callable[[str], str | None] = lambda _secret: None
 
     def set_secret(self, name: str, value: str, agents: list[str]) -> str | None:
         """Store `name`, and grant it to `agents` (grants already made stay).
@@ -114,6 +117,10 @@ class Credentials:
                 f"{secret} is not granted to {agent}: ask the principal to run "
                 f"`ea secret set {secret} --for {agent}`",
             )
+        held = self.holds(secret)
+        if held is not None:
+            self._log(agent, secret, verb, tag, "reconnect")
+            raise SecretRefusedError("reconnect", held)
         value = self._vault.value(secret)
         assert value is not None  # named above, and the vault only grows
         try:
