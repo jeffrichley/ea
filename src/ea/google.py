@@ -22,12 +22,14 @@ import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Literal
+from http import HTTPStatus
+from typing import Any, Literal
 from urllib.parse import urlencode
 
 import httpx
 
 from ea.credentials import Credentials
+from ea.mail import ProviderError
 from ea.store import Store
 from ea.vault import VaultError
 
@@ -434,3 +436,106 @@ class Google:
 
 class _UnreachableError(GoogleError):
     """Google could not be reached or is down; the token is not at fault."""
+
+
+_RATE_REASONS = frozenset(
+    {
+        "rateLimitExceeded",
+        "userRateLimitExceeded",
+        "dailyLimitExceeded",
+        "sharingRateLimitExceeded",
+        "quotaExceeded",
+    }
+)
+_AUTH_REASONS = frozenset({"authError", "insufficientPermissions", "forbidden"})
+_MESSAGE_CAP = 200  # characters of Google's own error text we pass on
+
+
+def _google_error(response: httpx.Response) -> tuple[str, str]:
+    """The `reason` and `message` in Google's error body (`{"error": {...}}`), if any."""
+    try:
+        error = response.json()["error"]
+        reason = (error.get("errors") or [{}])[0].get("reason") or ""
+        return str(reason), str(error.get("message") or "")[:_MESSAGE_CAP]
+    except (ValueError, KeyError, AttributeError, TypeError, IndexError):
+        return "", ""
+
+
+class GoogleRest:
+    """Authorised calls to one Google REST API, for the providers behind it.
+
+    Gives a provider what every Google adapter needs: the bearer out of a token
+    secret's value, one place that turns a Google error into a `ProviderError` (its kind
+    says `auth`, `not_found`, `rate_limited`, `unavailable` or `failed`), and nothing
+    that keeps or prints the credential. `product` names the API in messages.
+    """
+
+    def __init__(self, client: httpx.Client, product: str) -> None:
+        """Make every call through `client` (a test hands one over a replay transport)."""
+        self._client = client
+        self._product = product
+
+    def request(  # noqa: PLR0913, PLR0917 -- the pieces of one HTTP request
+        self,
+        credential: str,
+        method: str,
+        url: str,
+        params: dict[str, str] | None = None,
+        body: dict[str, Any] | None = None,
+        content: bytes | None = None,
+        content_type: str | None = None,
+    ) -> httpx.Response:
+        """Call `url` as the token's owner; the response, or a `ProviderError`."""
+        try:
+            bearer = access_token_of(credential)
+        except (ValueError, KeyError, TypeError):
+            raise ProviderError(
+                f"the {self._product} token is unreadable: reconnect with "
+                "`ea connect google`",
+                "auth",
+            ) from None
+        headers = {"Authorization": f"Bearer {bearer}"}
+        if content_type:
+            headers["Content-Type"] = content_type
+        try:
+            response = self._client.send(
+                self._client.build_request(
+                    method,
+                    url,
+                    params=params,
+                    json=body,
+                    content=content,
+                    headers=headers,
+                )
+            )
+        except httpx.HTTPError:
+            raise ProviderError(
+                f"{self._product} is unreachable", "unavailable"
+            ) from None
+        if response.is_success:
+            return response
+        raise self._failure(response)
+
+    def _failure(self, response: httpx.Response) -> ProviderError:
+        """The `ProviderError` for a refused call."""
+        status = response.status_code
+        reason, message = _google_error(response)
+        if status == HTTPStatus.UNAUTHORIZED or reason in _AUTH_REASONS:
+            return ProviderError(
+                f"Google refused the {self._product} token: the principal may need "
+                "to run `ea connect google` again",
+                "auth",
+            )
+        if status == HTTPStatus.NOT_FOUND:
+            return ProviderError(f"{self._product} has no such item", "not_found")
+        if status == HTTPStatus.TOO_MANY_REQUESTS or reason in _RATE_REASONS:
+            wait = response.headers.get("retry-after")
+            after = f", retry in {wait}s" if wait and wait.isdigit() else ""
+            return ProviderError(
+                f"Google is rate limiting {self._product}{after}", "rate_limited"
+            )
+        if status >= HTTPStatus.INTERNAL_SERVER_ERROR:
+            return ProviderError(f"{self._product} failed ({status})", "unavailable")
+        return ProviderError(
+            f"{self._product} refused the call: {message or reason or status}"
+        )
