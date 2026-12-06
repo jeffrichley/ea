@@ -18,7 +18,8 @@ from ea.credentials import Credentials
 from ea.tokens import AgentSession, TokenRegistry
 from ea.vault import VaultError
 
-NAME = re.compile(r"[a-z0-9][a-z0-9._-]*")
+# Anchored: pydantic searches a pattern, so an unanchored one accepts "Not A Name".
+NAME = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 
 SecretName = Annotated[str, StringConstraints(pattern=NAME.pattern, max_length=64)]
 

@@ -1,23 +1,28 @@
-"""Approval requests and choices: an agent asks, the principal answers, work carries on.
+"""Approval requests, choices and secret requests: an agent asks, the principal answers.
 
-An ask is a task on the ledger assigned to the principal (kind `approval` or `choice`)
+An ask is a task on the ledger assigned to the principal (kind `approval`, `choice` or
+`secret`)
 and, when the filing session has a thread, an item in it whose body holds the ask and
 its state: `open`, then `answered` or `withdrawn`, or `overdue` once past its needed-by
 (still answerable, and the agent gets a notice). An answer is final. Answering closes the
 task; an approval or a pick then starts a new worker session for the requester that
 carries the exact approved payload (or the pick); a decline only tells the requester;
-"something else" goes to the thread's holder as a message from the principal.
+"something else" goes to the thread's holder as a message from the principal. A secret
+request is answered by supplying the value, which goes straight to the vault granted to
+the requester (the item records only `how`, never the value), or by declining; either
+way a new worker session carries on, told which.
 
 A session with no thread files its ask into `held_asks` instead: Home shows it like a
 thread's ask and the principal answers it by its task id.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
 from ea.api_common import refuse
+from ea.credentials import Credentials
 from ea.ledger import (
     ASK_KINDS,
     CLOSED,
@@ -30,6 +35,7 @@ from ea.push import PushService
 from ea.sessions import SessionManager
 from ea.store import ASK_TYPES, HELD_THREAD, Item, Store, make_gist
 from ea.tokens import AgentSession
+from ea.vault import VaultError
 from ea.workers import WorkerManager
 
 DEFAULT_DUE = timedelta(days=3)
@@ -62,6 +68,17 @@ class ChoiceAsk:
 
 
 @dataclass(frozen=True)
+class SecretAsk:
+    """What `ea ask secret` sends: a vault name, why, and what it unlocks."""
+
+    name: str
+    why: str
+    unlocks: str
+    help_url: str | None
+    act: bool
+
+
+@dataclass(frozen=True)
 class Answer:
     """What the principal sent to answer one ask."""
 
@@ -70,6 +87,7 @@ class Answer:
     option_id: str | None = None
     something_else: str | None = None
     via: str = "pwa"
+    value: str | None = field(default=None, repr=False)  # a secret's value, never shown
 
 
 @dataclass(frozen=True)
@@ -83,13 +101,14 @@ class Filed:
 class AskService:
     """Files, withdraws and answers asks, and marks the overdue ones."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913, PLR0917 -- the service is wired over these parts
         self,
         store: Store,
         ledger: Ledger,
         sessions: SessionManager,
         workers: WorkerManager,
         push: PushService | None = None,
+        credentials: Credentials | None = None,
     ) -> None:
         """Wire the service over the store, the ledger and the session managers."""
         self._store = store
@@ -97,6 +116,7 @@ class AskService:
         self._sessions = sessions
         self._workers = workers
         self._push = push
+        self._credentials = credentials
 
     # --- filing ---------------------------------------------------------------
 
@@ -153,6 +173,60 @@ class AskService:
             session, "choice", "choice", ask.question, ask.question, None, body
         )
 
+    def file_secret(self, session: AgentSession, ask: SecretAsk) -> Filed:
+        """File a secret request: a principal task, and an item in the thread."""
+        credentials = self._require_credentials()
+        try:
+            granted = credentials.grants()
+        except VaultError as error:
+            raise refuse(503, str(error)) from error
+        if session.agent in granted.get(ask.name, []):
+            raise refuse(
+                409,
+                f"{ask.name} is already granted to you: "
+                f"`ea secret list` shows it, use the verb that needs it",
+            )
+        for open_ask in self._open_secret_asks():
+            body = open_ask.body
+            task = self._ledger.require(body["task_id"])
+            if body["name"] == ask.name and task.requester == session.agent:
+                raise refuse(
+                    409,
+                    f"you already asked for {ask.name} and it waits on the "
+                    f"principal: end your turn, or `ea ask withdraw {task.name}`",
+                )
+        body = {
+            "name": ask.name,
+            "why": ask.why,
+            "unlocks": ask.unlocks,
+            "help_url": ask.help_url,
+            "act": ask.act,
+            "method": {"kind": "paste"},
+            "needed_by": None,
+        }
+        return self._file(
+            session,
+            "secret",
+            "secret_request",
+            f"Secret: {ask.name}",
+            f"{ask.why}\n\nIt unlocks: {ask.unlocks}",
+            None,
+            body,
+        )
+
+    def _open_secret_asks(self) -> list[Item]:
+        held = self._store.waiting_held_asks()
+        return [
+            i
+            for i in [*self._store.waiting_asks(), *held]
+            if i.type == "secret_request"
+        ]
+
+    def _require_credentials(self) -> Credentials:
+        if self._credentials is None:
+            raise refuse(503, "this daemon has no vault: run `ea status`")
+        return self._credentials
+
     def _file(  # noqa: PLR0913, PLR0917 -- an ask is these parts
         self,
         session: AgentSession,
@@ -206,7 +280,7 @@ class AskService:
         if task.kind not in ASK_KINDS:
             raise refuse(
                 422,
-                f"{task.name} is not an approval or choice: `ea task cancel` ends it",
+                f"{task.name} is not an ask: `ea task cancel` ends it",
             )
         if task.requester != session.agent:
             raise refuse(
@@ -258,6 +332,8 @@ class AskService:
     ) -> Item:
         task = self._ledger.require(item.body["task_id"])
         recorded, result, follow_up = self._decide(item, task, answer)
+        if item.type == "secret_request" and answer.value is not None:
+            self._store_secret(item, task, answer.value)
         saved = revise(
             item,
             {
@@ -281,7 +357,48 @@ class AskService:
         """Check the answer fits the item: what to record, the task's result, the brief."""
         if item.type == "approval_request":
             return self._decide_approval(item, task, answer)
+        if item.type == "secret_request":
+            return self._decide_secret(item, answer)
         return self._decide_choice(item, answer)
+
+    @staticmethod
+    def _decide_secret(
+        item: Item, answer: Answer
+    ) -> tuple[dict[str, Any], str, str | None]:
+        name = item.body["name"]
+        supplied = answer.value is not None
+        if (
+            answer.option_id
+            or answer.something_else
+            or answer.edited_payload
+            or (supplied == (answer.decision == "declined"))
+            or answer.decision == "approved"
+            or (supplied and not answer.value)
+        ):
+            raise refuse(
+                422,
+                "answer a secret request with the value, or with decision declined",
+            )
+        if not supplied:
+            brief = (
+                f"The principal declined to give you {name}. You still can't use "
+                f"it. Carry on without it, or say what you can't do."
+            )
+            return {"how": "declined"}, f"Declined: {name}", brief
+        brief = (
+            f"Secret ready: {name} is now in the vault and granted to you. Use "
+            f"it through the `ea` verb that needs it; you never see its value. "
+            f"Carry on with the work it unlocks: {item.body['unlocks']}."
+        )
+        return {"how": "supplied"}, f"Supplied: {name}", brief
+
+    def _store_secret(self, item: Item, task: Task, value: str) -> None:
+        try:
+            self._require_credentials().set_secret(
+                item.body["name"], value, [task.requester]
+            )
+        except VaultError as error:
+            raise refuse(503, str(error)) from error
 
     @staticmethod
     def _decide_approval(

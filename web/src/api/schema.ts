@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/asks/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Secret */
+        post: operations["secret_agent_asks_secret_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/asks/{ref}/withdraw": {
         parameters: {
             query?: never;
@@ -924,7 +941,7 @@ export interface components {
     schemas: {
         /**
          * AnswerBody
-         * @description The principal's answer: a decision, an option, or something else.
+         * @description The principal's answer: a decision, an option, something else, or a secret.
          */
         AnswerBody: {
             /** Decision */
@@ -935,6 +952,8 @@ export interface components {
             option_id?: string | null;
             /** Something Else */
             something_else?: string | null;
+            /** Value */
+            value?: string | null;
             /**
              * Via
              * @default pwa
@@ -1718,6 +1737,25 @@ export interface components {
             turns: number;
         };
         /**
+         * SecretBody
+         * @description What `ea ask secret` sends.
+         */
+        SecretBody: {
+            /**
+             * Act
+             * @default false
+             */
+            act: boolean;
+            /** Help Url */
+            help_url?: string | null;
+            /** Name */
+            name: string;
+            /** Unlocks */
+            unlocks: string;
+            /** Why */
+            why: string;
+        };
+        /**
          * SecretOut
          * @description A secret's name and the agents it is granted to; never its value.
          */
@@ -2029,6 +2067,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ChoiceBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    secret_agent_asks_secret_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretBody"];
             };
         };
         responses: {
@@ -3504,7 +3577,9 @@ export interface operations {
     answer_held_tasks__task_id__answer_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 task_id: string;
             };
@@ -3727,7 +3802,9 @@ export interface operations {
     answer_threads__thread_id__items__item_id__answer_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 thread_id: string;
                 item_id: string;
