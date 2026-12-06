@@ -59,6 +59,7 @@ def _meta(raw: dict[str, Any]) -> MailMeta:
         subject=headers.get("subject", ""),
         date=_date(raw),
         size=int(raw.get("sizeEstimate") or 0),
+        labels=tuple(raw.get("labelIds") or ()),
     )
 
 
@@ -136,6 +137,49 @@ class GmailProvider:
         return [
             _meta(self._metadata(credential, i, _META_HEADERS)) for i in ids[:limit]
         ]
+
+    def history_id(self, credential: str) -> str:
+        """The mailbox's current history id: where a poll's cursor starts."""
+        profile = self._get(credential, "/profile", [])
+        return str(profile["historyId"])
+
+    def added_since(
+        self, credential: str, start: str
+    ) -> tuple[list[tuple[str, str]], str]:
+        """Messages added after history id `start`, and the history id to continue from.
+
+        The messages are (history record id, message id) pairs, oldest first.
+
+        An id Gmail no longer keeps (about a week) is a `not_found` ProviderError.
+        """
+        found: list[tuple[str, str]] = []
+        token: str | None = None
+        while True:
+            params = [
+                ("startHistoryId", start),
+                ("historyTypes", "messageAdded"),
+                ("maxResults", "500"),
+            ]
+            if token:
+                params.append(("pageToken", token))
+            page = self._get(credential, "/history", params)
+            for record in page.get("history") or []:
+                found.extend(
+                    (str(record["id"]), added["message"]["id"])
+                    for added in record.get("messagesAdded") or []
+                )
+            token = page.get("nextPageToken")
+            if not token:
+                return found, str(page.get("historyId") or start)
+
+    def meta(self, credential: str, message_id: str) -> MailMeta | None:
+        """One message's metadata; None when it is gone (deleted since it arrived)."""
+        try:
+            return _meta(self._metadata(credential, message_id, _META_HEADERS))
+        except ProviderError as error:
+            if error.kind == "not_found":
+                return None
+            raise
 
     def read(self, credential: str, message_id: str) -> MailBody:
         """One message in full: its text (or its HTML, stripped later) and attachments."""
