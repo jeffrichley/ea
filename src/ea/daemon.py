@@ -39,6 +39,8 @@ from ea.commitment_api import commitment_router
 from ea.commitment_tasks import CommitmentTasks
 from ea.credentials import Credentials
 from ea.demo import demo_script
+from ea.features import FEATURES, Features, Verifier
+from ea.features_api import features_router
 from ea.graph_api import graph_router
 from ea.home import DaemonState, EaHome
 from ea.hygiene_routine import ensure_hygiene_routines
@@ -65,7 +67,7 @@ from ea.signals import Signals, set_acting
 from ea.store import Item, Store, Thread, make_gist, migrate
 from ea.task_api import principal_router, task_router
 from ea.tokens import TokenRegistry
-from ea.vault import KeyringKeyStore, KeyStore, Vault
+from ea.vault import KeyringKeyStore, KeyStore, Vault, VaultError
 from ea.workers import DISPATCH_EVERY_SECONDS, WorkerManager
 
 KEEPALIVE_SECONDS = 15
@@ -299,6 +301,20 @@ def _mark_actor(tokens: TokenRegistry) -> Callable[..., Any]:
     return mark
 
 
+def _verifiers(credentials: Credentials) -> dict[str, Verifier]:
+    """How each feature's connection is checked; a feature with none stays pending."""
+
+    def mail() -> str | None:
+        try:
+            if any(name.startswith("mail-") for name in credentials.names()):
+                return None
+        except VaultError as error:
+            return str(error)
+        return FEATURES["mail"]
+
+    return {"mail": mail}
+
+
 def _dispatching(workers: WorkerManager, every: float | None) -> Any:  # noqa: ANN401 -- FastAPI's lifespan type
     """A lifespan that dispatches worker sessions at start and then on a timer."""
 
@@ -460,6 +476,8 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     )
     app.state.credentials = credentials
     mail_provider = mail or FakeMailProvider()
+    features = Features(store, signals, routines, _verifiers(credentials))
+    app.state.features = features
     for router in (
         agent_router(store, sessions, tokens, ledger, workers),
         attachments_router(store, files),
@@ -475,7 +493,8 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         graph_router(),
         recall_router(recaller, session_dependency(tokens)),
         secret_router(credentials, tokens, session_dependency(tokens), agents_root),
-        mail_router(credentials, mail_provider, session_dependency(tokens)),
+        features_router(features, tokens),
+        mail_router(credentials, mail_provider, session_dependency(tokens), features),
     ):
         app.include_router(router)
 

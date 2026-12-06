@@ -34,6 +34,7 @@ def search(
         typer.echo(f"{m['id']} {m['date']} {m['sender']} {m['size']}b {m['subject']}")
 
 
+FEATURE = "mail"
 MAY = ["mail search"]
 
 
