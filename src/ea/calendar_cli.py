@@ -7,6 +7,7 @@ wrapped as untrusted.
 """
 
 import json
+from typing import Any
 
 import typer
 
@@ -19,8 +20,8 @@ JSON = typer.Option(False, "--json", help="Print JSON.")
 ATTENDEE = typer.Option([], "--attendee", help="Invite this address (repeat for more).")
 
 
-def _line(e: dict[str, object]) -> str:
-    who = f" with {', '.join(e['attendees'])}" if e["attendees"] else ""  # type: ignore[arg-type]
+def _line(e: dict[str, Any]) -> str:
+    who = f" with {', '.join(e['attendees'])}" if e["attendees"] else ""
     mine = f" [{e['response']}]" if e["response"] else ""
     return f"{e['id']} {e['start']} to {e['end']} {e['title']}{who}{mine}"
 

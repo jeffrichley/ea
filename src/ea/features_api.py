@@ -56,7 +56,7 @@ def features_router(features: Features, tokens: TokenRegistry) -> APIRouter:
 
     @router.get("/log", response_model=list[FlipOut])
     def log() -> list[FlipOut]:
-        return [FlipOut(**f) for f in features.flips()]  # type: ignore[arg-type]
+        return [FlipOut(**f._asdict()) for f in features.flips()]
 
     @router.post("/{name}/on", response_model=FeatureOut)
     def turn_on(

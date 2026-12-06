@@ -13,10 +13,26 @@ import threading
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.parse import parse_qsl
 
+import httpx
 from cryptography.fernet import Fernet
 
+from ea.agentmail import AgentMailProvider
+from ea.calendars import CalendarEvent, FakeCalendarProvider
+from ea.drive import DriveFile, DriveMeta, FakeDriveProvider
+from ea.gcal import GoogleCalendarProvider
+from ea.gmail import GmailProvider
+from ea.google_drive import GoogleDriveProvider
 from ea.launcher import StartRequest, TextDelta
+from ea.mail import (
+    FakeMailProvider,
+    MailAttachment,
+    MailBody,
+    MailMeta,
+    ProviderError,
+)
+from ea.recordings import ReplayTransport, load
 
 
 def fixed_clock():
@@ -222,7 +238,6 @@ class FakeGoogle:
     """
 
     def __init__(self) -> None:
-        import httpx  # noqa: PLC0415 -- only the double needs it
 
         self.requests: list[httpx.Request] = []
         self.grant: list[str] | None = None
@@ -236,7 +251,6 @@ class FakeGoogle:
 
     def forms(self, url_end: str = "/token") -> list[dict[str, str]]:
         """The form bodies posted to the token endpoint, oldest first."""
-        from urllib.parse import parse_qsl  # noqa: PLC0415
 
         return [
             dict(parse_qsl(r.content.decode()))
@@ -245,7 +259,6 @@ class FakeGoogle:
         ]
 
     def _handle(self, request):
-        import httpx  # noqa: PLC0415
 
         self.requests.append(request)
         if request.url.path.endswith("/userinfo"):
@@ -292,13 +305,6 @@ MAIL_SCENARIOS = ("inbox", "auth_failure", "not_found", "rate_limited", "unavail
 
 def fake_mailbox(scenario: str):
     """The fake provider in the state `scenario` names (see `MAIL_SCENARIOS`)."""
-    from ea.mail import (  # noqa: PLC0415 -- only this builder needs them
-        FakeMailProvider,
-        MailAttachment,
-        MailBody,
-        MailMeta,
-        ProviderError,
-    )
 
     def message(mid, sender, subject, date, text, files=()):
         return MailBody(
@@ -331,10 +337,6 @@ def fake_mailbox(scenario: str):
 
 def agentmail_mailbox(scenario: str):
     """The AgentMail adapter over the real httpx client, replaying `scenario`."""
-    import httpx  # noqa: PLC0415
-
-    from ea.agentmail import AgentMailProvider  # noqa: PLC0415
-    from ea.recordings import ReplayTransport, load  # noqa: PLC0415
 
     transport = ReplayTransport(load(RECORDINGS / "agentmail" / f"{scenario}.json"))
     return AgentMailProvider(httpx.Client(transport=transport))
@@ -356,12 +358,6 @@ def google_token(access_token: str) -> str:
 
 def fake_drive(scenario: str):
     """The fake provider in the state `scenario` names (see `DRIVE_SCENARIOS`)."""
-    from ea.drive import (  # noqa: PLC0415 -- only this builder needs them
-        DriveFile,
-        DriveMeta,
-        FakeDriveProvider,
-    )
-    from ea.mail import ProviderError  # noqa: PLC0415
 
     def file(fid, name, mime, modified, data, exported=None):
         shown = exported or (mime, name)
@@ -414,10 +410,6 @@ def fake_drive(scenario: str):
 
 def google_drive(scenario: str):
     """The Google Drive adapter over the real httpx client, replaying `scenario`."""
-    import httpx  # noqa: PLC0415
-
-    from ea.google_drive import GoogleDriveProvider  # noqa: PLC0415
-    from ea.recordings import ReplayTransport, load  # noqa: PLC0415
 
     transport = ReplayTransport(load(RECORDINGS / "google_drive" / f"{scenario}.json"))
     return GoogleDriveProvider(httpx.Client(transport=transport))
@@ -425,10 +417,6 @@ def google_drive(scenario: str):
 
 def gmail_mailbox(scenario: str):
     """The Gmail adapter over the real httpx client, replaying `scenario`."""
-    import httpx  # noqa: PLC0415
-
-    from ea.gmail import GmailProvider  # noqa: PLC0415
-    from ea.recordings import ReplayTransport, load  # noqa: PLC0415
 
     transport = ReplayTransport(load(RECORDINGS / "gmail" / f"{scenario}.json"))
     return GmailProvider(httpx.Client(transport=transport))
@@ -460,11 +448,6 @@ CALENDAR_HTML = "<p>Agenda: <b>roadmap</b></p><script>steal()</script>"
 
 def fake_calendar(scenario: str):
     """The fake provider in the state `scenario` names (see `CALENDAR_SCENARIOS`)."""
-    from ea.calendars import (  # noqa: PLC0415 -- only this builder needs them
-        CalendarEvent,
-        FakeCalendarProvider,
-    )
-    from ea.mail import ProviderError  # noqa: PLC0415
 
     invited = ("ada@example.com", "pepper@example.com")
     world = [
@@ -507,10 +490,6 @@ def fake_calendar(scenario: str):
 
 def gcal_calendar(scenario: str):
     """The Google Calendar adapter over the real httpx client, replaying `scenario`."""
-    import httpx  # noqa: PLC0415
-
-    from ea.gcal import GoogleCalendarProvider  # noqa: PLC0415
-    from ea.recordings import ReplayTransport, load  # noqa: PLC0415
 
     transport = ReplayTransport(load(RECORDINGS / "gcal" / f"{scenario}.json"))
     return GoogleCalendarProvider(httpx.Client(transport=transport))

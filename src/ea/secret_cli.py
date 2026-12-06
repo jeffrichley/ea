@@ -161,9 +161,12 @@ def import_keepass(
 
 def _secrets() -> list[dict[str, Any]]:
     """Every secret with its grants: all of them for the principal, an agent's own."""
-    if os.environ.get("EA_TOKEN"):
-        return call("GET", "/agent/secrets")  # type: ignore[no-any-return]
-    return call("GET", "/secrets", principal=True)  # type: ignore[no-any-return]
+    secrets: list[dict[str, Any]] = (
+        call("GET", "/agent/secrets")
+        if os.environ.get("EA_TOKEN")
+        else call("GET", "/secrets", principal=True)
+    )
+    return secrets
 
 
 @secret_app.command("list")

@@ -19,7 +19,7 @@ the daemon's settings (`feature.<name>`); every change of state is logged in
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Literal, NamedTuple, cast
 
 import sqlalchemy as sa
 
@@ -78,6 +78,16 @@ def routine_needs(routine: "Routine") -> set[str]:
             if trigger.on.startswith(prefix)
         }
     return set()
+
+
+class Flip(NamedTuple):
+    """One logged flip of a feature."""
+
+    feature: str
+    state: str
+    missing: str | None
+    by: str
+    at: str
 
 
 class Features:
@@ -209,20 +219,14 @@ class Features:
 
         return gated
 
-    def flips(self, feature: str | None = None) -> list[dict[str, str | None]]:
+    def flips(self, feature: str | None = None) -> list["Flip"]:
         """The log of flips, oldest first."""
         stmt = sa.select(feature_flips_table).order_by(feature_flips_table.c.id)
         if feature is not None:
             stmt = stmt.where(feature_flips_table.c.feature == feature)
         with self._store.engine.connect() as conn:
             return [
-                {
-                    "feature": r.feature,
-                    "state": r.state,
-                    "missing": r.missing,
-                    "by": r.by,
-                    "at": r.at,
-                }
+                Flip(r.feature, r.state, r.missing, r.by, r.at)
                 for r in conn.execute(stmt)
             ]
 

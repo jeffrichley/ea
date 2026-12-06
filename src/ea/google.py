@@ -15,6 +15,7 @@ for an outage). `status` and `check` show those standings and never a value.
 """
 
 import base64
+import contextlib
 import hashlib
 import json
 import re
@@ -390,7 +391,6 @@ class Google:
     async def run_forever(self, every: float) -> None:  # pragma: no cover -- the timer
         """Refresh what is due now and every `every` seconds, for the daemon's life."""
         import asyncio  # noqa: PLC0415 -- only the timer needs it
-        import contextlib  # noqa: PLC0415
 
         while True:
             with contextlib.suppress(Exception):  # one bad pass must not end the timer

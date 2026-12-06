@@ -84,7 +84,7 @@ class _Landing(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b"ea is connected to Google. You can close this tab.")
 
-    def log_message(self, format: str, *args: Any) -> None:  # noqa: ANN401
+    def log_message(self, format: str, *args: object) -> None:
         """Keep the terminal quiet."""
 
 
