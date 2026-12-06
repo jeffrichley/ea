@@ -2,7 +2,7 @@
 
 A thin client over the daemon's `/agent/mail` API: the credentialed call runs in the
 daemon, which checks the grant, so the session never holds the account's secret.
-Metadata comes first; the verbs beyond `search` come with their own tickets.
+Metadata comes first; a body only with `read --body`, wrapped as untrusted.
 """
 
 import json
@@ -77,8 +77,87 @@ def read(  # noqa: PLR0913, PLR0917 -- one option per flag
         typer.echo(message["body"])
 
 
+ACCOUNT = typer.Option(..., "--account", help="The mailbox, like `pepper`.")
+JSON = typer.Option(False, "--json", help="Print JSON.")
+
+
+def _say_id(made: dict[str, str], as_json: bool) -> None:
+    typer.echo(json.dumps(made) if as_json else made["id"])
+
+
+@mail_app.command("draft")
+def draft(
+    to: str = typer.Argument(..., help="The recipient's address."),
+    subject: str = typer.Argument(..., help="The subject line."),
+    text: str = typer.Argument(..., help="The message, as plain text."),
+    account: str = ACCOUNT,
+    as_json: bool = JSON,
+) -> None:
+    """Save a draft in the mailbox; prints its id. Nothing is sent."""
+    made = call(
+        "POST",
+        "/agent/mail/draft",
+        {"account": account, "to": to, "subject": subject, "text": text},
+    )
+    _say_id(made, as_json)
+
+
+@mail_app.command("send")
+def send(
+    to: str = typer.Argument(..., help="The recipient's address."),
+    subject: str = typer.Argument(..., help="The subject line."),
+    text: str = typer.Argument(..., help="The message, as plain text."),
+    account: str = ACCOUNT,
+    as_json: bool = JSON,
+) -> None:
+    """Send a message from the mailbox; prints its id. It goes out at once."""
+    made = call(
+        "POST",
+        "/agent/mail/send",
+        {"account": account, "to": to, "subject": subject, "text": text},
+    )
+    _say_id(made, as_json)
+
+
+@mail_app.command("reply")
+def reply(
+    message_id: str = typer.Argument(..., help="The message to answer."),
+    text: str = typer.Argument(..., help="The reply, as plain text."),
+    account: str = ACCOUNT,
+    as_json: bool = JSON,
+) -> None:
+    """Reply to a message; prints the reply's id. It goes out at once."""
+    made = call(
+        "POST",
+        "/agent/mail/reply",
+        {"account": account, "message_id": message_id, "text": text},
+    )
+    _say_id(made, as_json)
+
+
+@mail_app.command("label")
+def label(
+    message_id: str = typer.Argument(..., help="The message to label."),
+    label_name: str = typer.Argument(..., metavar="LABEL", help="The label to add."),
+    account: str = ACCOUNT,
+) -> None:
+    """Put a label on a message."""
+    call(
+        "POST",
+        "/agent/mail/label",
+        {"account": account, "message_id": message_id, "label": label_name},
+    )
+
+
 FEATURE = "mail"
-MAY = ["mail search", "mail read"]
+MAY = [
+    "mail search",
+    "mail read",
+    "mail draft",
+    "mail send",
+    "mail reply",
+    "mail label",
+]
 
 
 def register(app: typer.Typer) -> None:

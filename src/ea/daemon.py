@@ -24,6 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, model_validator
 
 from ea.agent_api import agent_router, session_dependency
+from ea.agentmail import AgentMailProvider
 from ea.api_common import ItemOut, require_thread
 from ea.asks import AskService
 from ea.asks_api import answer_router, ask_router
@@ -51,7 +52,7 @@ from ea.hygiene_routine import ensure_hygiene_routines
 from ea.launcher import FakeLauncher, Launcher
 from ea.ledger import ASSISTANT, BLOCKED, CANCELLED, DONE, PRINCIPAL, Ledger, Task
 from ea.limits import UsageLimits
-from ea.mail import FakeMailProvider, MailProvider
+from ea.mail import MailProvider
 from ea.mail_api import mail_router
 from ea.memory.stores import MemoryStores
 from ea.push import FakePushSender, Presence, PushSender, PushService, WebPushSender
@@ -385,7 +386,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     agents' Stores (`EaHome.stores` when None), reached on `app.state.memory`.
     `vault_path` is the encrypted vault file (`vault.enc` in the data dir when None),
     opened with the key `keys` holds (the OS keyring's when None). `mail` is the mail
-    provider credentialed verbs call (the fake one until a real provider lands).
+    provider credentialed verbs call (AgentMail when None).
     `google_transport` carries the daemon's calls to Google's OAuth endpoints (the real
     network when None).
     `hygiene_routines` gives every home its weekly memory-hygiene routine now and on
@@ -437,7 +438,15 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         failures,
         recaller,
     )
-    asks = AskService(store, ledger, sessions, workers, push)
+    install = EaHome.from_env()
+    credentials = Credentials(
+        Vault(
+            vault_path or install.vault,
+            keys or _default_keys(install),
+        ),
+        store,
+    )
+    asks = AskService(store, ledger, sessions, workers, push, credentials)
     routines = Routines(store, agents_root)
 
     def ensure_hygiene() -> None:
@@ -496,16 +505,8 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     app.state.sessions = sessions
     app.state.routines = routines
     app.state.routine_loop = routine_loop
-    install = EaHome.from_env()
-    credentials = Credentials(
-        Vault(
-            vault_path or install.vault,
-            keys or _default_keys(install),
-        ),
-        store,
-    )
     app.state.credentials = credentials
-    mail_provider = mail or FakeMailProvider()
+    mail_provider = mail or AgentMailProvider(httpx.Client(timeout=15))
     google = Google(
         credentials,
         store,
@@ -521,6 +522,21 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
             features.connected(feature)
 
     google.on_connected = google_connected
+
+    def google_reconnect(account: str, needed: bool) -> None:
+        card = f"google:{account}"
+        if needed:
+            ledger.raise_routine_card(
+                ASSISTANT,
+                card,
+                make_gist(f"Reconnect Google: account {account} was disconnected"),
+                1,
+                kind="reconnect",
+            )
+        else:
+            ledger.dismiss_routine_cards(card)
+
+    google.on_reconnect = google_reconnect
     for router in (
         agent_router(store, sessions, tokens, ledger, workers),
         attachments_router(store, files),
@@ -529,7 +545,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         principal_router(ledger, workers),
         commitment_router(commitments, workers, session_dependency(tokens)),
         ask_router(asks, session_dependency(tokens)),
-        answer_router(asks),
+        answer_router(asks, tokens),
         brief_router(store, ledger, presence),
         push_router(store, push),
         routine_router(routines, routine_loop, ledger, session_dependency(tokens)),

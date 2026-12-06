@@ -449,3 +449,37 @@ def memory_ea(daemon, agent_cli):
 def memory_db(ea_home):
     """Where the Assistant's Store file lives in this test's install."""
     return EaHome.from_env().store_path("assistant")
+
+
+@pytest.fixture
+def mail_box(make_daemon, agent_cli, tmp_path):
+    """`mail_box(provider)`: a daemon with mail on, `pepper`'s key granted to the Assistant.
+
+    The box runs `ea mail ...` as the Assistant (`box.run(...)`, JSON parsed) and keeps
+    its agents' homes in `box.agents`.
+    """
+
+    def build(provider, key="the-pepper-key-9f2c"):
+        (tmp_path / "agents" / "assistant").mkdir(parents=True, exist_ok=True)
+        daemon = make_daemon(mail=provider, keys=FakeKeyStore())
+        features = daemon.app.state.features
+        features.verifiers["mail"] = lambda: None  # these tests are not about set-up
+        features.turn_on("mail")
+        agent_cli(daemon)(
+            "secret", "set", "mail-pepper", "--for", "assistant", input=key + "\n"
+        )
+
+        class Box:
+            agents = tmp_path / "agents"
+
+            def run(self, *args, agent="assistant"):
+                thread = daemon.store.create_thread("t", "assistant").id
+                session = daemon.tokens.issue(agent, thread, None)
+                return agent_cli(daemon, session)("mail", *args, "--account", "pepper")
+
+            def uses(self):
+                return daemon.app.state.credentials.uses()
+
+        return Box()
+
+    return build

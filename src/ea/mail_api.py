@@ -8,7 +8,7 @@ The pattern every credentialed verb follows: name the verb (tagged in
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -53,6 +53,37 @@ class MailReadOut(BaseModel):
     next_offset: int | None = None
 
 
+class MailDraftIn(BaseModel):
+    """A new message to draft or send."""
+
+    account: str
+    to: str
+    subject: str
+    text: str
+
+
+class MailReplyIn(BaseModel):
+    """A reply to message `message_id`."""
+
+    account: str
+    message_id: str
+    text: str
+
+
+class MailLabelIn(BaseModel):
+    """`label` for message `message_id`."""
+
+    account: str
+    message_id: str
+    label: str
+
+
+class MailIdOut(BaseModel):
+    """The id of what was made: a draft, a sent message, a reply."""
+
+    id: str
+
+
 _REFUSALS = (SecretRefusedError, VaultError, ProviderError)
 
 
@@ -88,6 +119,70 @@ def _task_folder(agents_root: Path, session: AgentSession) -> Path:
     """The folder this session's mail attachments go in: its task's, else its thread's."""
     key = session.task_id or f"thread-{session.thread_id or 'none'}"
     return agents_root / session.agent / INBOX_DIR / key
+
+
+def _write_routes(
+    router: APIRouter,
+    run: Callable[..., Any],
+    provider: MailProvider,
+    session_dependency: Callable[..., AgentSession],
+) -> None:
+    """The routes that make something: draft, send, reply, label."""
+
+    @router.post("/draft", response_model=MailIdOut)
+    def draft(
+        body: MailDraftIn,
+        session: Annotated[AgentSession, Depends(session_dependency)],
+    ) -> MailIdOut:
+        made = run(
+            session,
+            body.account,
+            "mail draft",
+            lambda credential: provider.draft(
+                credential, body.to, body.subject, body.text
+            ),
+        )
+        return MailIdOut(id=made)
+
+    @router.post("/send", response_model=MailIdOut)
+    def send(
+        body: MailDraftIn,
+        session: Annotated[AgentSession, Depends(session_dependency)],
+    ) -> MailIdOut:
+        sent = run(
+            session,
+            body.account,
+            "mail send",
+            lambda credential: provider.send(
+                credential, body.to, body.subject, body.text
+            ),
+        )
+        return MailIdOut(id=sent)
+
+    @router.post("/reply", response_model=MailIdOut)
+    def reply(
+        body: MailReplyIn,
+        session: Annotated[AgentSession, Depends(session_dependency)],
+    ) -> MailIdOut:
+        sent = run(
+            session,
+            body.account,
+            "mail reply",
+            lambda credential: provider.reply(credential, body.message_id, body.text),
+        )
+        return MailIdOut(id=sent)
+
+    @router.post("/label", status_code=204)
+    def label(
+        body: MailLabelIn,
+        session: Annotated[AgentSession, Depends(session_dependency)],
+    ) -> None:
+        run(
+            session,
+            body.account,
+            "mail label",
+            lambda credential: provider.label(credential, body.message_id, body.label),
+        )
 
 
 def mail_router(
@@ -178,5 +273,19 @@ def mail_router(
             out.body = wrapped.text
             out.next_offset = wrapped.next_offset
         return out
+
+    def run[T](
+        session: AgentSession,
+        account: str,
+        verb: str,
+        call: Callable[[str], T],
+    ) -> T:
+        """`call` with the account's credential, refusals mapped to their routes' answers."""
+        try:
+            return credentials.use(session.agent, account_secret(account), verb, call)
+        except _REFUSALS as error:
+            raise _refusal(error) from error
+
+    _write_routes(router, run, provider, session_dependency)
 
     return router

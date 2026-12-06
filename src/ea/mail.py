@@ -10,7 +10,17 @@ from typing import Protocol
 
 
 class ProviderError(Exception):
-    """The provider could not do the call (a rejected credential, an outage)."""
+    """The provider could not do the call (a rejected credential, an outage).
+
+    `kind` says which, for a caller that cares: `auth` (the credential was refused),
+    `not_found`, `rate_limited`, `unavailable` (an outage or no route to it), or
+    `failed` (anything else). The message is for people.
+    """
+
+    def __init__(self, message: str, kind: str = "failed") -> None:
+        """Fail with `message`; `kind` is one of those above."""
+        super().__init__(message)
+        self.kind = kind
 
 
 @dataclass(frozen=True)
@@ -87,11 +97,14 @@ class FakeMailProvider:
     sent: list[tuple[str, str, str]] = field(default_factory=list)
     drafts: list[tuple[str, str, str]] = field(default_factory=list)
     labels: list[tuple[str, str]] = field(default_factory=list)
+    down: ProviderError | None = None  # when set, every call fails with it
 
     def _check(self, credential: str) -> None:
         self.seen.append(credential)
+        if self.down is not None:
+            raise self.down
         if self.credential is not None and credential != self.credential:
-            raise ProviderError("the provider rejected the credential")
+            raise ProviderError("the provider rejected the credential", "auth")
 
     def search(self, credential: str, query: str, limit: int) -> list[MailMeta]:
         """Messages whose sender or subject contains `query`."""
@@ -110,7 +123,7 @@ class FakeMailProvider:
         for message in self.messages:
             if message.meta.id == message_id:
                 return message
-        raise ProviderError(f"no message {message_id}")
+        raise ProviderError(f"no message {message_id}", "not_found")
 
     def draft(self, credential: str, to: str, subject: str, text: str) -> str:
         """Keep a draft."""
