@@ -14,7 +14,7 @@ from urllib.parse import quote
 import httpx
 
 from ea.calendars import CalendarEvent, Response
-from ea.google import api_call
+from ea.google import GoogleApi
 from ea.mail import ProviderError
 
 BASE = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
@@ -52,7 +52,7 @@ class GoogleCalendarProvider:
 
     def __init__(self, client: httpx.Client) -> None:
         """Make every call through `client` (a test hands one over a replay transport)."""
-        self._client = client
+        self._google = GoogleApi(client, "Calendar")
 
     def _api(
         self,
@@ -62,7 +62,13 @@ class GoogleCalendarProvider:
         params: dict[str, str] | None = None,
         body: dict[str, Any] | None = None,
     ) -> Any:  # noqa: ANN401 -- Google's JSON: an object, by route
-        return api_call(self._client, credential, method, BASE + path, params, body)
+        return self._google.json(
+            credential,
+            method,
+            BASE + path,
+            params=list((params or {}).items()),
+            json=body,
+        )
 
     def list_events(
         self, credential: str, start: str, end: str, limit: int

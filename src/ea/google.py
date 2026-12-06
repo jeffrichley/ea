@@ -22,7 +22,6 @@ import secrets
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from http import HTTPStatus
 from typing import Any, Literal
 from urllib.parse import urlencode
 
@@ -585,7 +584,7 @@ class GoogleApi:
         status = response.status_code
         reason, message = _google_error(response)
         service = self.service
-        if status == httpx.codes.NOT_FOUND:
+        if status in (httpx.codes.NOT_FOUND, httpx.codes.GONE):
             return ProviderError(f"{service} has no such item", "not_found")
         if status == httpx.codes.TOO_MANY_REQUESTS or reason in _RATE_REASONS:
             wait = response.headers.get("retry-after")
@@ -606,77 +605,3 @@ class GoogleApi:
         if status >= httpx.codes.INTERNAL_SERVER_ERROR:
             return ProviderError(f"{service} failed ({status})", "unavailable")
         return ProviderError(f"{service} refused the call: {message or status}")
-
-
-_ERROR_CAP = _MESSAGE_CAP
-
-
-def _google_reason(response: httpx.Response) -> tuple[str, str]:
-    """(reason, message) from Google's `{"error": {"errors": [...], "message": ...}}`."""
-    try:
-        error = response.json()["error"]
-        reason = (error.get("errors") or [{}])[0].get("reason", "")
-        return str(reason), str(error.get("message", response.status_code))[:_ERROR_CAP]
-    except (ValueError, KeyError, AttributeError, TypeError, IndexError):
-        return "", str(response.status_code)
-
-
-def api_error(response: httpx.Response) -> ProviderError:
-    """The `ProviderError` for a failed Google API response; never holds the token."""
-    status = response.status_code
-    reason, message = _google_reason(response)
-    if status == HTTPStatus.TOO_MANY_REQUESTS or (
-        status == HTTPStatus.FORBIDDEN and reason in _RATE_REASONS
-    ):
-        wait = response.headers.get("retry-after")
-        after = f", retry in {wait}s" if wait and wait.isdigit() else ""
-        return ProviderError(
-            f"Google is rate limiting this account{after}", "rate_limited"
-        )
-    if status in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
-        return ProviderError(
-            "Google refused the account's token: ask the principal to run "
-            "`ea connect google`",
-            "auth",
-        )
-    if status in (HTTPStatus.NOT_FOUND, HTTPStatus.GONE):
-        return ProviderError("Google has no such item", "not_found")
-    if status >= HTTPStatus.INTERNAL_SERVER_ERROR:
-        return ProviderError(f"Google failed ({status})", "unavailable")
-    return ProviderError(f"Google refused the call: {message}")
-
-
-def api_call(  # noqa: PLR0913, PLR0917 -- one HTTP call's parts
-    client: httpx.Client,
-    credential: str,
-    method: str,
-    url: str,
-    params: dict[str, str] | None = None,
-    body: dict[str, Any] | None = None,
-) -> Any:  # noqa: ANN401 -- Google's JSON: an object, by endpoint
-    """Call a Google REST `url` as the token secret `credential`'s account.
-
-    Returns the JSON answer (None for no content). A failure is a `ProviderError`
-    (kinds `auth`, `not_found`, `rate_limited`, `unavailable`, `failed`).
-    """
-    try:
-        token = access_token_of(credential)
-    except (ValueError, KeyError, TypeError):
-        raise ProviderError(
-            "the account's Google token is unreadable: ask the principal to run "
-            "`ea connect google`",
-            "auth",
-        ) from None
-    try:
-        response = client.request(
-            method,
-            url,
-            params=params,
-            json=body,
-            headers={"Authorization": f"Bearer {token}"},
-        )
-    except httpx.HTTPError:
-        raise ProviderError("Google is unreachable", "unavailable") from None
-    if not response.is_success:
-        raise api_error(response)
-    return response.json() if response.content else None
