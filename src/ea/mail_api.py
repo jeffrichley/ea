@@ -5,23 +5,19 @@ The pattern every credentialed verb follows: name the verb (tagged in
 `Credentials.use` hand the value to the provider call alone.
 """
 
-import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from ea.api_common import refuse
-from ea.credentials import Credentials, SecretRefusedError
+from ea.credentials import Credentials
 from ea.features import Features
-from ea.mail import MailAttachment, MailProvider, ProviderError, account_secret
+from ea.mail import MailProvider, account_secret
+from ea.provider_api import REFUSALS, refusal, safe_name, save_file, task_folder
 from ea.tokens import AgentSession
 from ea.untrusted import wrap_untrusted
-from ea.vault import VaultError
-
-INBOX_DIR = "inbox"  # under an agent's home: one folder per task
 
 
 class MailMetaOut(BaseModel):
@@ -82,43 +78,6 @@ class MailIdOut(BaseModel):
     """The id of what was made: a draft, a sent message, a reply."""
 
     id: str
-
-
-_REFUSALS = (SecretRefusedError, VaultError, ProviderError)
-
-
-def _refusal(error: Exception) -> HTTPException:
-    """The answer for a call that did not happen: 403 refused, 503 no vault, 502 provider."""
-    if isinstance(error, SecretRefusedError):
-        return refuse(403, str(error))
-    if isinstance(error, VaultError):
-        return refuse(503, str(error))
-    return refuse(502, str(error))
-
-
-def _safe_name(name: str) -> str:
-    """A file name that can't leave its folder."""
-    base = re.sub(r"[^\w.\- ]", "_", Path(name.replace("\\", "/")).name).strip(" .")
-    return base or "attachment"
-
-
-def _save(folder: Path, attachment: MailAttachment) -> Path:
-    """Write `attachment` into `folder` without replacing a file already there."""
-    folder.mkdir(parents=True, exist_ok=True)
-    name = _safe_name(attachment.name)
-    target = folder / name
-    n = 1
-    while target.exists():
-        n += 1
-        target = folder / f"{Path(name).stem}-{n}{Path(name).suffix}"
-    target.write_bytes(attachment.data)
-    return target
-
-
-def _task_folder(agents_root: Path, session: AgentSession) -> Path:
-    """The folder this session's mail attachments go in: its task's, else its thread's."""
-    key = session.task_id or f"thread-{session.thread_id or 'none'}"
-    return agents_root / session.agent / INBOX_DIR / key
 
 
 def _write_routes(
@@ -211,8 +170,8 @@ def mail_router(
                 "mail search",
                 lambda credential: provider.search(credential, query, limit),
             )
-        except _REFUSALS as error:
-            raise _refusal(error) from error
+        except REFUSALS as error:
+            raise refusal(error) from error
         return [
             MailMetaOut(
                 id=m.id, sender=m.sender, subject=m.subject, date=m.date, size=m.size
@@ -236,13 +195,16 @@ def mail_router(
                 "mail read",
                 lambda credential: provider.read(credential, message_id),
             )
-        except _REFUSALS as error:
-            raise _refusal(error) from error
+        except REFUSALS as error:
+            raise refusal(error) from error
         source = f"mail {account} {message_id}"
         saved: dict[int, Path] = {}
         if save_attachments:
-            folder = _task_folder(agents_root, session)
-            saved = {i: _save(folder, a) for i, a in enumerate(message.attachments)}
+            folder = task_folder(agents_root, session)
+            saved = {
+                i: save_file(folder, a.name, a.data)
+                for i, a in enumerate(message.attachments)
+            }
         out = MailReadOut(
             meta=MailMetaOut(
                 id=message.meta.id,
@@ -253,7 +215,7 @@ def mail_router(
             ),
             attachments=[
                 MailAttachmentOut(
-                    name=_safe_name(a.name),
+                    name=safe_name(a.name),
                     size=len(a.data),
                     source=f"{source} attachment",
                     path=str(saved[i]) if i in saved else None,
@@ -283,8 +245,8 @@ def mail_router(
         """`call` with the account's credential, refusals mapped to their routes' answers."""
         try:
             return credentials.use(session.agent, account_secret(account), verb, call)
-        except _REFUSALS as error:
-            raise _refusal(error) from error
+        except REFUSALS as error:
+            raise refusal(error) from error
 
     _write_routes(router, run, provider, session_dependency)
 
