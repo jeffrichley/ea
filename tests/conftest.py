@@ -29,7 +29,7 @@ from ea.setup import create_homes
 from ea.store import Store, migrate
 from ea.tokens import TokenRegistry
 from ea.workers import WorkerManager
-from helpers import FakeKeyStore, ManualClock, fixed_clock, free_port
+from helpers import FakeKeyStore, ManualClock, fixed_clock, free_port, google_token
 
 # Output reads the same on a laptop and in CI. Typer forces colour when any of these is
 # set (GITHUB_ACTIONS is, on CI) and reads them once, at import, so they go before any
@@ -448,6 +448,52 @@ def mail_box(make_daemon, agent_cli, tmp_path):
                 thread = daemon.store.create_thread("t", "assistant").id
                 session = daemon.tokens.issue(agent, thread, None)
                 return agent_cli(daemon, session)("mail", *args, "--account", "pepper")
+
+            def uses(self):
+                return daemon.app.state.credentials.uses()
+
+        return Box()
+
+    return build
+
+
+@pytest.fixture
+def drive_box(make_daemon, agent_cli, tmp_path):
+    """`drive_box(provider)`: a daemon with drive on, `pepper`'s Google tokens granted to the Assistant.
+
+    The box runs `ea drive ...` as the Assistant (`box.run(...)`) and keeps its agents'
+    homes in `box.agents`. It holds a read token and an act token, both granted.
+    """
+
+    def build(provider, token="ya29.the-pepper-token-9f2c", act=True, act_token=None):
+        (tmp_path / "agents" / "assistant").mkdir(parents=True, exist_ok=True)
+        daemon = make_daemon(drive=provider, keys=FakeKeyStore())
+        flags = daemon.app.state.features
+        flags.verifiers["drive"] = lambda: None  # these tests are not about set-up
+        flags.turn_on("drive")
+        owner = agent_cli(daemon)
+        tokens = {"read": token, "act": act_token or token}
+        for access in ("read", "act")[: 2 if act else 1]:
+            owner(
+                "secret",
+                "set",
+                f"google-pepper-{access}",
+                "--for",
+                "assistant",
+                input=google_token(tokens[access]) + "\n",
+            )
+
+        class Box:
+            agents = tmp_path / "agents"
+            features = flags
+            principal = staticmethod(owner)
+
+            def agent_cli(self, agent="assistant"):
+                thread = daemon.store.create_thread("t", "assistant").id
+                return agent_cli(daemon, daemon.tokens.issue(agent, thread, None))
+
+            def run(self, *args, agent="assistant"):
+                return self.agent_cli(agent)("drive", *args, "--account", "pepper")
 
             def uses(self):
                 return daemon.app.state.credentials.uses()

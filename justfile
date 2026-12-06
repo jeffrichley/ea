@@ -92,7 +92,8 @@ frontier *args:
     @sh tools/frontier.sh {{args}}
 
 # Refresh recordings by hand; never run in CI. `just record agentmail [scenario...]`
-# re-records the AgentMail API into tests/recordings/agentmail (needs AGENTMAIL_API_KEY,
+# re-records the AgentMail API into tests/recordings/agentmail (needs AGENTMAIL_API_KEY),
+# and `just record drive` the Google Drive API (needs GOOGLE_ACCESS_TOKEN,
 # see tools/record_http.py). Anything else is a launcher scenario recorded against real
 # Claude (cheap model) into tests/cassettes: `just record reply tool_use error`, which
 # spends the subscription. Read what changed before committing it.
@@ -100,7 +101,7 @@ record +names:
     #!/usr/bin/env sh
     set -eu
     case "{{names}}" in
-        agentmail*) exec uv run python tools/record_http.py {{names}} ;;
+        agentmail*|drive*) exec uv run python tools/record_http.py {{names}} ;;
         *) exec uv run python tools/record_launcher.py {{names}} ;;
     esac
 

@@ -337,3 +337,86 @@ def agentmail_mailbox(scenario: str):
 
     transport = ReplayTransport(load(RECORDINGS / "agentmail" / f"{scenario}.json"))
     return AgentMailProvider(httpx.Client(transport=transport))
+
+
+# --- The drive contract's world ---------------------------------------------------
+# One drive, built two ways: in memory for the fake provider, and as the recorded Drive
+# v3 API (`tests/recordings/google_drive/<scenario>.json`) for the Google adapter. A file
+# id is only ever taken from `find`. Newest first: Meeting notes (a native document,
+# exported as text), Long report.txt, budget.pdf (bytes), Invoice.html.
+DRIVE_SCENARIOS = ("drive", "auth_failure", "not_found", "rate_limited", "unavailable")
+DRIVE_PDF = b"%PDF-1.4 fake"
+
+
+def google_token(access_token: str) -> str:
+    """The value of a Google token secret holding `access_token`, as `ea secret set` takes it."""
+    return json.dumps({"access_token": access_token, "refresh_token": "r-1"})
+
+
+def fake_drive(scenario: str):
+    """The fake provider in the state `scenario` names (see `DRIVE_SCENARIOS`)."""
+    from ea.drive import (  # noqa: PLC0415 -- only this builder needs them
+        DriveFile,
+        DriveMeta,
+        FakeDriveProvider,
+    )
+    from ea.mail import ProviderError  # noqa: PLC0415
+
+    def file(fid, name, mime, modified, data, exported=None):
+        shown = exported or (mime, name)
+        return DriveFile(
+            DriveMeta(fid, name, mime, modified, 0 if exported else len(data)),
+            shown[1],
+            shown[0],
+            data,
+        )
+
+    world = [
+        file(
+            "d4",
+            "Meeting notes",
+            "application/vnd.google-apps.document",
+            "2026-12-03T09:00:00.000Z",
+            MAIL_WORLD_TRAP.encode(),
+            ("text/plain", "Meeting notes.txt"),
+        ),
+        file(
+            "d3",
+            "Long report.txt",
+            "text/plain",
+            "2026-12-02T09:00:00.000Z",
+            MAIL_WORLD_LONG.encode(),
+        ),
+        file(
+            "d2",
+            "budget.pdf",
+            "application/pdf",
+            "2026-12-01T09:00:00.000Z",
+            DRIVE_PDF,
+        ),
+        file(
+            "d1",
+            "Invoice.html",
+            "text/html",
+            "2026-11-30T09:00:00.000Z",
+            MAIL_WORLD_HTML.encode(),
+        ),
+    ]
+    if scenario == "drive":
+        return FakeDriveProvider(files=world)
+    if scenario == "auth_failure":
+        return FakeDriveProvider(files=world, credential="another-token")
+    if scenario == "not_found":
+        return FakeDriveProvider()
+    return FakeDriveProvider(files=world, down=ProviderError("down", scenario))
+
+
+def google_drive(scenario: str):
+    """The Google Drive adapter over the real httpx client, replaying `scenario`."""
+    import httpx  # noqa: PLC0415
+
+    from ea.google_drive import GoogleDriveProvider  # noqa: PLC0415
+    from ea.recordings import ReplayTransport, load  # noqa: PLC0415
+
+    transport = ReplayTransport(load(RECORDINGS / "google_drive" / f"{scenario}.json"))
+    return GoogleDriveProvider(httpx.Client(transport=transport))

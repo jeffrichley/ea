@@ -45,6 +45,9 @@ VERBS: dict[str, Tag] = {
     "mail label": Tag.CHANGE,
     "mail send": Tag.OUTBOUND,
     "mail reply": Tag.OUTBOUND,
+    "drive find": Tag.READ,
+    "drive read": Tag.READ,
+    "drive upload": Tag.OWN,
 }
 
 

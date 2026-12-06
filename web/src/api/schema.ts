@@ -106,6 +106,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/drive/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Find */
+        get: operations["find_agent_drive_find_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/drive/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read */
+        get: operations["read_agent_drive_read_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/drive/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload */
+        post: operations["upload_agent_drive_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/items": {
         parameters: {
             query?: never;
@@ -1547,6 +1598,80 @@ export interface components {
             refs?: string[];
         };
         /**
+         * DriveDownloadOut
+         * @description A file saved to this task's folder: untrusted, from `source`.
+         */
+        DriveDownloadOut: {
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Size */
+            size: number;
+            /** Source */
+            source: string;
+            /**
+             * Untrusted
+             * @default true
+             */
+            untrusted: boolean;
+        };
+        /**
+         * DriveIdOut
+         * @description The id of the file that was made.
+         */
+        DriveIdOut: {
+            /** Id */
+            id: string;
+        };
+        /**
+         * DriveMetaOut
+         * @description A file's metadata.
+         */
+        DriveMetaOut: {
+            /** Id */
+            id: string;
+            /** Mime Type */
+            mime_type: string;
+            /** Modified */
+            modified: string;
+            /** Name */
+            name: string;
+            /** Size */
+            size: number;
+        };
+        /**
+         * DriveReadOut
+         * @description A file read: metadata always; wrapped contents and a saved copy only when asked.
+         */
+        DriveReadOut: {
+            /** Body */
+            body?: string | null;
+            download?: components["schemas"]["DriveDownloadOut"] | null;
+            meta: components["schemas"]["DriveMetaOut"];
+            /** Next Offset */
+            next_offset?: number | null;
+        };
+        /**
+         * DriveUploadIn
+         * @description A new file: its bytes as base64, under 5 MB.
+         */
+        DriveUploadIn: {
+            /** Account */
+            account: string;
+            /** Content */
+            content: string;
+            /** Folder */
+            folder?: string | null;
+            /**
+             * Mime Type
+             * @default application/octet-stream
+             */
+            mime_type: string;
+            /** Name */
+            name: string;
+        };
+        /**
          * EdgeOut
          * @description A link, between node ids.
          */
@@ -2793,6 +2918,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Closed"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    find_agent_drive_find_get: {
+        parameters: {
+            query: {
+                account: string;
+                query?: string;
+                limit?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveMetaOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_agent_drive_read_get: {
+        parameters: {
+            query: {
+                account: string;
+                file_id: string;
+                body?: boolean;
+                offset?: number;
+                download?: boolean;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveReadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_agent_drive_upload_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DriveUploadIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveIdOut"];
                 };
             };
             /** @description Validation Error */
