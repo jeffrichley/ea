@@ -152,6 +152,8 @@ notices_table = sa.Table(
     sa.Column("routine_id", sa.String),
     sa.Column("count", sa.Integer, nullable=False, server_default="1"),
     sa.Column("kind", sa.String, nullable=False, server_default="failure"),
+    # What else a card is about when it is not a routine's: `google:<account>`.
+    sa.Column("card_key", sa.String),
 )
 
 rate_limits_table = sa.Table(

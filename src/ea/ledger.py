@@ -145,6 +145,7 @@ class Notice:
     routine_id: str | None = None
     count: int = 1
     kind: str = "failure"
+    card_key: str | None = None
 
 
 @dataclass(frozen=True)
@@ -902,12 +903,38 @@ class Ledger:
         has its own card. An unseen card of the routine and kind takes the new gist and count and is raised to
         the top again; with none (never made, or Jeff dismissed it) a new one is made.
         """
+        return self._raise_card(
+            agent, notices_table.c.routine_id, routine_id, gist, count, run_id, kind
+        )
+
+    def raise_keyed_card(
+        self, agent: str, card_key: str, gist: str, *, kind: str
+    ) -> Notice:
+        """Show a card on Home about something that is not a routine, found by `card_key`.
+
+        Like a routine's card: one per key and kind, an unseen one is updated in place,
+        and one the principal dismissed stays dismissed until this makes a new one.
+        """
+        return self._raise_card(
+            agent, notices_table.c.card_key, card_key, gist, 1, None, kind
+        )
+
+    def _raise_card(  # noqa: PLR0913, PLR0917 -- a card is these fields
+        self,
+        agent: str,
+        column: sa.Column[str],
+        key: str,
+        gist: str,
+        count: int,
+        run_id: str | None,
+        kind: str,
+    ) -> Notice:
         now = self._now()
         with self._engine.begin() as conn:
             open_card = conn.execute(
                 sa.select(notices_table.c.id)
                 .where(
-                    notices_table.c.routine_id == routine_id,
+                    column == key,
                     notices_table.c.kind == kind,
                     notices_table.c.thread_id.is_(None),
                     notices_table.c.delivered_at.is_(None),
@@ -930,9 +957,9 @@ class Ledger:
                     gist=gist,
                     urgent=False,
                     created_at=now,
-                    routine_id=routine_id,
                     count=count,
                     kind=kind,
+                    **{column.name: key},
                 )
             )
             return self._notice_in(conn, card_id)
@@ -951,6 +978,18 @@ class Ledger:
                 sa.update(notices_table)
                 .where(
                     notices_table.c.routine_id == routine_id,
+                    notices_table.c.delivered_at.is_(None),
+                )
+                .values(delivered_at=self._now())
+            )
+
+    def dismiss_keyed_cards(self, card_key: str) -> None:
+        """Mark the cards of `card_key` seen: what they said no longer holds."""
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.update(notices_table)
+                .where(
+                    notices_table.c.card_key == card_key,
                     notices_table.c.delivered_at.is_(None),
                 )
                 .values(delivered_at=self._now())

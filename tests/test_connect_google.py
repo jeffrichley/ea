@@ -3,15 +3,18 @@
 import base64
 import hashlib
 import json
+import sqlite3
 import threading
 import webbrowser
 from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
+from alembic import command
 
 from ea import connect_cli
 from ea.credentials import SecretRefusedError
+from ea.store import alembic_config, migrate
 from helpers import FakeGoogle, ManualClock
 
 # Enter x4 for the client steps, then the client, the account, who reads, no act, no more.
@@ -461,7 +464,8 @@ def test_a_revoked_account_raises_one_reconnect_card(box, clock):
     _revoke(box, clock)
 
     [card] = _cards(box)
-    assert card.routine_id == "google:me"
+    assert card.card_key == "google:me"
+    assert card.routine_id is None  # not a routine's card
     assert card.kind == "reconnect"
 
 
@@ -518,7 +522,7 @@ def test_two_accounts_get_a_card_each(box, google, clock):
     clock.advance(3500)
     box.oauth.refresh_due()
 
-    assert {c.routine_id for c in _cards(box)} == {"google:me", "google:you"}
+    assert {c.card_key for c in _cards(box)} == {"google:me", "google:you"}
 
 
 def test_a_call_on_a_revoked_secret_is_refused_naming_the_reconnect_and_logged(
@@ -599,3 +603,27 @@ def test_the_card_and_the_refusal_show_no_token(box, clock):
 
     shown = [str(refused.value), *(c.gist for c in _cards(box))]
     assert not any(s in text for s in SECRETS for text in shown)
+
+
+def test_a_reconnect_card_made_before_it_had_its_own_key_moves_to_it(tmp_path):
+    """The store upgrades from 0021, where the card key rode in the routine_id column."""
+    db = tmp_path / "ea.db"
+    command.upgrade(alembic_config(db), "0021")
+    with sqlite3.connect(db) as conn:
+        conn.executemany(
+            "INSERT INTO notices (id, agent, gist, urgent, created_at, routine_id, count, kind)"
+            " VALUES (?, 'assistant', 'g', 0, 't', ?, 1, ?)",
+            [
+                ("c1", "google:me", "reconnect"),
+                ("c2", "routine-1", "failure"),
+            ],
+        )
+
+    migrate(db)
+
+    with sqlite3.connect(db) as conn:
+        rows = conn.execute(
+            "SELECT id, routine_id, card_key FROM notices ORDER BY id"
+        ).fetchall()
+    assert rows == [("c1", None, "google:me"), ("c2", "routine-1", None)]
+    command.check(alembic_config(db))
