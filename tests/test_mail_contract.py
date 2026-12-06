@@ -1,7 +1,7 @@
 """The mail contract: what `ea mail` does for any provider behind it.
 
-One suite, run against the fake provider and the AgentMail adapter alike (the adapter on
-replayed HTTP recordings over the real httpx client). A provider that passes this is a
+One suite, run against the fake provider and the AgentMail and Gmail adapters alike (the
+adapters on replayed HTTP recordings over the real httpx client). A provider that passes this is a
 mail provider: adding one means writing its adapter, its recordings, and one line in
 `BACKENDS`. Every test drives the CLI and takes message ids from `search`.
 """
@@ -12,9 +12,13 @@ import pytest
 
 from ea import exitcodes
 from ea.untrusted import CAP
-from helpers import agentmail_mailbox, fake_mailbox
+from helpers import agentmail_mailbox, fake_mailbox, gmail_mailbox
 
-BACKENDS = {"fake": fake_mailbox, "agentmail": agentmail_mailbox}
+BACKENDS = {
+    "fake": fake_mailbox,
+    "agentmail": agentmail_mailbox,
+    "gmail": gmail_mailbox,
+}
 PEPPER_KEY = "the-pepper-key-9f2c"
 
 

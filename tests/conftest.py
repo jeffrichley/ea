@@ -15,6 +15,7 @@ from typer.testing import CliRunner
 
 from ea.cli import app
 from ea.daemon import create_app
+from ea.gmail import GmailProvider
 from ea.home import EaHome
 from ea.launcher import FakeLauncher
 from ea.ledger import Ledger
@@ -433,13 +434,24 @@ def mail_box(make_daemon, agent_cli, tmp_path):
 
     def build(provider, key="the-pepper-key-9f2c"):
         (tmp_path / "agents" / "assistant").mkdir(parents=True, exist_ok=True)
-        daemon = make_daemon(mail=provider, keys=FakeKeyStore())
+        google = isinstance(provider, GmailProvider)
+        daemon = make_daemon(
+            **({"gmail": provider} if google else {"mail": provider}),
+            keys=FakeKeyStore(),
+        )
         features = daemon.app.state.features
         features.verifiers["mail"] = lambda: None  # these tests are not about set-up
         features.turn_on("mail")
-        agent_cli(daemon)(
-            "secret", "set", "mail-pepper", "--for", "assistant", input=key + "\n"
-        )
+        # AgentMail holds one pasted key; a Google account holds a read and an act token.
+        token = json.dumps({"access_token": key})
+        for name, value in (
+            [(f"google-pepper-{a}", token) for a in ("read", "act")]
+            if google
+            else [("mail-pepper", key)]
+        ):
+            agent_cli(daemon)(
+                "secret", "set", name, "--for", "assistant", input=value + "\n"
+            )
 
         class Box:
             agents = tmp_path / "agents"

@@ -337,3 +337,14 @@ def agentmail_mailbox(scenario: str):
 
     transport = ReplayTransport(load(RECORDINGS / "agentmail" / f"{scenario}.json"))
     return AgentMailProvider(httpx.Client(transport=transport))
+
+
+def gmail_mailbox(scenario: str):
+    """The Gmail adapter over the real httpx client, replaying `scenario`."""
+    import httpx  # noqa: PLC0415
+
+    from ea.gmail import GmailProvider  # noqa: PLC0415
+    from ea.recordings import ReplayTransport, load  # noqa: PLC0415
+
+    transport = ReplayTransport(load(RECORDINGS / "gmail" / f"{scenario}.json"))
+    return GmailProvider(httpx.Client(transport=transport))

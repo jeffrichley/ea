@@ -44,6 +44,7 @@ from ea.credentials import Credentials
 from ea.demo import demo_script
 from ea.features import FEATURES, Features, Verifier
 from ea.features_api import features_router
+from ea.gmail import GmailProvider
 from ea.google import FEATURES as GOOGLE_FEATURES
 from ea.google import Google
 from ea.graph_api import graph_router
@@ -54,6 +55,7 @@ from ea.ledger import ASSISTANT, BLOCKED, CANCELLED, DONE, PRINCIPAL, Ledger, Ta
 from ea.limits import UsageLimits
 from ea.mail import MailProvider
 from ea.mail_api import mail_router
+from ea.mail_routing import MailRouting
 from ea.memory.stores import MemoryStores
 from ea.push import FakePushSender, Presence, PushSender, PushService, WebPushSender
 from ea.push_api import push_router
@@ -372,6 +374,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     vault_path: Path | None = None,
     keys: KeyStore | None = None,
     mail: MailProvider | None = None,
+    gmail: MailProvider | None = None,
     google_transport: httpx.BaseTransport | None = None,
 ) -> FastAPI:
     """Build the daemon's app over `store`, running sessions through `launcher`.
@@ -386,7 +389,8 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     agents' Stores (`EaHome.stores` when None), reached on `app.state.memory`.
     `vault_path` is the encrypted vault file (`vault.enc` in the data dir when None),
     opened with the key `keys` holds (the OS keyring's when None). `mail` is the mail
-    provider credentialed verbs call (AgentMail when None).
+    provider for `mail-<account>` secrets (AgentMail when None); `gmail` is the one for
+    Google accounts (Gmail when None); an account's secrets say which it is.
     `google_transport` carries the daemon's calls to Google's OAuth endpoints (the real
     network when None).
     `hygiene_routines` gives every home its weekly memory-hygiene routine now and on
@@ -506,7 +510,11 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     app.state.routines = routines
     app.state.routine_loop = routine_loop
     app.state.credentials = credentials
-    mail_provider = mail or AgentMailProvider(httpx.Client(timeout=15))
+    mail_routing = MailRouting(
+        mail or AgentMailProvider(httpx.Client(timeout=15)),
+        gmail or GmailProvider(httpx.Client(timeout=15)),
+        credentials.names,
+    )
     google = Google(
         credentials,
         store,
@@ -555,7 +563,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         features_router(features, tokens),
         mail_router(
             credentials,
-            mail_provider,
+            mail_routing,
             session_dependency(tokens),
             agents_root,
             features,
