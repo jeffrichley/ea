@@ -39,6 +39,7 @@ def _event(raw: dict[str, Any]) -> CalendarEvent:
         location=raw.get("location") or "",
         response=mine.get("responseStatus") if mine else None,
         updated=raw.get("updated") or "",
+        cancelled=raw.get("status") == "cancelled",
     )
 
 

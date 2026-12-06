@@ -212,6 +212,11 @@ def record_gcal(scenario: str, token: str) -> None:
     elif scenario == "not_found":
         with contextlib.suppress(ProviderError):
             provider.get(secret, "missing")
+    elif scenario == "cancelled":
+        sys.exit(
+            "gcal/cancelled.json is written from the Calendar v3 docs (events.get of a "
+            "deleted event answers status cancelled); edit it by hand"
+        )
     else:
         found = {e.title: e for e in provider.list_events(secret, *GCAL_WINDOW, 20)}
         provider.list_events(secret, *GCAL_WINDOW, 2)

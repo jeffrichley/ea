@@ -110,3 +110,11 @@ def test_an_unreadable_token_secret_is_an_auth_failure_naming_the_reconnect():
     with pytest.raises(ProviderError) as raised:
         provider.get("not json", "x")
     assert raised.value.kind == "auth"
+
+
+def test_a_deleted_event_reads_back_as_cancelled_and_a_live_one_does_not():
+    transport = ReplayTransport(load(RECORDINGS / "gcal" / "cancelled.json"))
+    provider = GoogleCalendarProvider(httpx.Client(transport=transport))
+
+    assert provider.get(TOKEN, "evt_deleted").cancelled
+    assert not provider.get(TOKEN, "evt_moved").cancelled

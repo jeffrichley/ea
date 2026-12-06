@@ -108,6 +108,30 @@ def test_an_event_that_leaves_before_it_ends_is_cancelled(box):
     assert subject["title"] == "Before ea"
 
 
+def test_an_event_the_provider_calls_cancelled_is_cancelled_though_it_can_still_be_read(
+    box,
+):
+    box.poller.poll()
+    box.change(
+        "old", cancelled=True
+    )  # as Google keeps a deleted event: status cancelled
+
+    assert box.poller.poll() == 1
+
+    [subject] = box.signals(CANCELLED)
+    assert subject["event"] == "old"
+
+
+def test_an_event_rescheduled_out_of_the_window_is_not_cancelled(box):
+    box.poller.poll()
+    box.change(
+        "old", start="2026-03-01T10:00:00+00:00", end="2026-03-01T11:00:00+00:00"
+    )
+
+    assert box.poller.poll() == 0
+    assert box.signals(CANCELLED) == []
+
+
 def test_an_event_that_simply_ended_is_not_cancelled(box):
     box.poller.poll()
     box.clock.advance(12 * 3600)  # it ended an hour ago, and drops out of the window

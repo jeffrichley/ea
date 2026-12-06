@@ -9,8 +9,9 @@ Signals (what an `on calendar.<x>` routine filters on; every subject has `accoun
 
 - `calendar.added`: an event appeared in the window.
 - `calendar.changed`: an event's `updated` stamp moved.
-- `calendar.cancelled`: an event that had not ended left the window. An event that
-  was rescheduled past the window looks the same; one that merely ended does not.
+- `calendar.cancelled`: an event that had not ended left the window, and the provider
+  says it was deleted (it reads back as cancelled, or not at all). One rescheduled past
+  the window still reads back, so it is not cancelled; one that merely ended is not asked.
 - `calendar.starting`: an event is about to start. A routine asks by filtering on
   `minutes`, as in `--filter minutes=10`: it hears one signal when the event is that
   many minutes away. Only the minutes some active routine asks for are announced. The
@@ -184,11 +185,28 @@ class CalendarPoller:
                 elif before[event.id][0] != event.updated:
                     count += self._record(CHANGED, account, event, "Changed event")
             for event_id, (_, start, end, title) in before.items():
-                if event_id not in current and _instant(end) > now:
+                if (
+                    event_id not in current
+                    and _instant(end) > now
+                    and self._deleted(account, event_id)
+                ):
                     gone = CalendarEvent(event_id, title, start, end)
                     count += self._record(CANCELLED, account, gone, "Cancelled event")
         self._store.set_setting(CURSOR_KEY.format(account), json.dumps(current))
         return count
+
+    def _deleted(self, account: str, event_id: str) -> bool:
+        """Whether the provider says `event_id` was deleted: cancelled, or gone."""
+        try:
+            event = self._credentials.with_value(
+                token_secret(account, "read"),
+                lambda token: self._provider.get(token, event_id),
+            )
+        except ProviderError as error:
+            if error.kind == "not_found":
+                return True
+            raise
+        return event.cancelled
 
     def _record(self, type_: str, account: str, event: CalendarEvent, what: str) -> int:
         subject = {"account": account, "event": event.id, "title": event.title}

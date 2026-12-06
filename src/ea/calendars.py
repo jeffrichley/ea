@@ -22,7 +22,9 @@ class CalendarEvent:
 
     `response` is the account's own answer to an invitation (`needsAction`, `accepted`,
     `declined`, `tentative`), None when the account was not invited. `updated` changes
-    whenever the event does, for a poller (#152) to tell what is new.
+    whenever the event does, for a poller (#152) to tell what is new. `cancelled` is the
+    provider's own word that the event was deleted: `get` still answers for it (Google
+    keeps a deleted event as `status: "cancelled"`), `list_events` leaves it out.
     """
 
     id: str
@@ -34,6 +36,7 @@ class CalendarEvent:
     location: str = ""
     response: str | None = None
     updated: str = ""
+    cancelled: bool = False
 
 
 class CalendarProvider(Protocol):
@@ -121,7 +124,9 @@ class FakeCalendarProvider:
         self._check(credential)
         lo, hi = _instant(start), _instant(end)
         inside = [
-            e for e in self.events if _instant(e.start) < hi and _instant(e.end) > lo
+            e
+            for e in self.events
+            if _instant(e.start) < hi and _instant(e.end) > lo and not e.cancelled
         ]
         inside.sort(key=lambda e: _instant(e.start))
         return inside[:limit]
