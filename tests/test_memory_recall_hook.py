@@ -8,7 +8,7 @@ Internals, with reason: `auto_recall` is called directly for the budget and time
 which need an injected clock and matcher the CLI cannot take."""
 
 import json
-import time
+import threading
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -27,6 +27,10 @@ from ea.memory.store import MemoryStore
 from ea.memory.write import add_entity
 from ea.workers import SAVE_AT_END, SAVE_BEFORE_CLOSE
 from helpers import memory_add, wait_for
+
+# A loaded machine must not turn a content test into a timeout test: only the tests of
+# the timeout itself run on the (200 ms) default.
+NO_HURRY = 60_000
 
 
 def prompt(text: str) -> str:
@@ -47,9 +51,9 @@ def cards(context: str) -> list[str]:
 
 
 def settings(**recall):
-    EaHome.from_env().settings_file.write_text(
-        json.dumps({"memory": {"recall": recall}})
-    )
+    file = EaHome.from_env().settings_file
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(json.dumps({"memory": {"recall": recall}}))
 
 
 def log_rows(daemon):
@@ -88,6 +92,7 @@ def test_the_recall_hook_is_catalogued_on_user_prompt_submit_and_named_by_homes(
 
 
 def test_a_message_about_a_known_person_gets_their_card(ea):
+    settings(timeout_ms=NO_HURRY)
     context = injected(ea("hook", "recall", input=prompt("did Dana Reyes call back?")))
 
     assert HEADER in context
@@ -140,6 +145,7 @@ def test_at_most_five_cards_are_injected(memory_ea):
 
 
 def test_the_injection_stays_within_the_default_character_budget(memory_ea):
+    settings(timeout_ms=NO_HURRY)
     long_gist = "word " * 27  # a gist cap is 140
     for number in range(8):
         memory_add(memory_ea, "person", f"Dana Number{number}", long_gist)
@@ -202,17 +208,20 @@ def test_a_match_inside_the_timeout_is_injected(tmp_path):
 def test_a_slow_daemon_costs_the_prompt_nothing(ea, monkeypatch):
     settings(timeout_ms=50)
 
+    release = threading.Event()
+
     def slow(*_args, **_kwargs):
-        time.sleep(0.4)
+        release.wait(30)  # held until the test is done: no sleep to race
         return []
 
     monkeypatch.setattr("ea.recaller.auto_recall", slow)
-    started = time.perf_counter()
+    try:
+        context = injected(ea("hook", "recall", input=prompt("Dana Reyes")))
 
-    context = injected(ea("hook", "recall", input=prompt("Dana Reyes")))
-
-    assert context == ""
-    assert time.perf_counter() - started < 0.3  # the hook gave up, not waited
+        assert context == ""
+        assert not release.is_set()  # the hook gave up while the daemon still held it
+    finally:
+        release.set()
 
 
 def test_the_hook_waits_for_its_own_agents_timeout_not_the_install_level_one(
@@ -230,17 +239,20 @@ def test_the_hook_waits_for_its_own_agents_timeout_not_the_install_level_one(
         )
     )
 
+    release = threading.Event()
+
     def slow(*_args, **_kwargs):
-        time.sleep(0.4)
+        release.wait(30)  # held until the test is done: no sleep to race
         return Injection(ran=True)
 
     monkeypatch.setattr("ea.recaller.auto_recall", slow)
-    started = time.perf_counter()
+    try:
+        context = injected(ea("hook", "recall", input=prompt("Dana Reyes")))
 
-    context = injected(ea("hook", "recall", input=prompt("Dana Reyes")))
-
-    assert context == ""
-    assert time.perf_counter() - started < 0.3
+        assert context == ""
+        assert not release.is_set()  # the hook gave up while the daemon still held it
+    finally:
+        release.set()
 
 
 # --- the log ------------------------------------------------------------------

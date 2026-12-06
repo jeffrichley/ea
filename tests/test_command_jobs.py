@@ -13,6 +13,7 @@ from ea.launcher import FakeLauncher
 from ea.routine_jobs import CommandJob
 from ea.routine_triggers import AtTrigger
 from ea.routines import NewRoutine
+from ea.store import ACTIVE
 from helpers import ManualClock, script, wait_for
 
 OWNER = "researcher"
@@ -192,8 +193,13 @@ def test_a_failing_command_routine_shows_on_homes_brief_through_the_daemon(
     daemon.app.state.routine_loop.wake()
 
     for ran, minutes in enumerate((1, 5, 15), start=1):  # the retries, then a card
+        # The count is written before the retry is scheduled (from the clock's time
+        # then): wait for the retry, or the clock moves under it.
         wait_for(
-            lambda ran=ran: routines.require(routine_id).consecutive_failures == ran
+            lambda ran=ran: (
+                (r := routines.require(routine_id)).consecutive_failures == ran
+                and r.state == ACTIVE
+            )
         )
         clock.advance(minutes * 60)
         daemon.app.state.routine_loop.wake()
