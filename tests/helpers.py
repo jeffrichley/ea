@@ -209,3 +209,66 @@ def today():
 def memory_add(ea, kind, name, gist="a thing"):
     """`ea add` an entity, asserting it worked."""
     assert ea("add", kind, name, "--gist", gist, *SOURCE).exit_code == 0
+
+
+class FakeGoogle:
+    """Google's OAuth endpoints over `httpx.MockTransport`: no network, every call recorded.
+
+    `transport` goes to `make_daemon(google_transport=...)`. The knobs a test turns:
+    `grant` (the scopes it says were granted; None grants those asked for),
+    `refresh_token` (what a code trade returns; None sends none), `revoked` (refresh
+    refused as invalid_grant), `down` (answers 503), `email`.
+    """
+
+    def __init__(self) -> None:
+        import httpx  # noqa: PLC0415 -- only the double needs it
+
+        self.requests: list[httpx.Request] = []
+        self.grant: list[str] | None = None
+        self.refresh_token: str | None = "refresh-0"
+        self.revoked = False
+        self.down = False
+        self.email = "ada@example.com"
+        self.issued = 0
+        self._asked: list[str] = []
+        self.transport = httpx.MockTransport(self._handle)
+
+    def forms(self, url_end: str = "/token") -> list[dict[str, str]]:
+        """The form bodies posted to the token endpoint, oldest first."""
+        from urllib.parse import parse_qsl  # noqa: PLC0415
+
+        return [
+            dict(parse_qsl(r.content.decode()))
+            for r in self.requests
+            if r.url.path.endswith(url_end) and r.method == "POST"
+        ]
+
+    def _handle(self, request):
+        import httpx  # noqa: PLC0415
+
+        self.requests.append(request)
+        if request.url.path.endswith("/userinfo"):
+            return httpx.Response(200, json={"email": self.email})
+        if self.down:
+            return httpx.Response(503, json={"error": "unavailable"})
+        form = self.forms()[-1]
+        if form["grant_type"] == "refresh_token":
+            if self.revoked:
+                return httpx.Response(400, json={"error": "invalid_grant"})
+            self.issued += 1
+            return httpx.Response(
+                200, json={"access_token": f"access-{self.issued}", "expires_in": 3600}
+            )
+        self.issued += 1
+        body = {
+            "access_token": f"access-{self.issued}",
+            "expires_in": 3600,
+            "scope": " ".join(self.grant if self.grant is not None else self._asked),
+        }
+        if self.refresh_token:
+            body["refresh_token"] = self.refresh_token
+        return httpx.Response(200, json=body)
+
+    def asked(self, scopes: str) -> None:
+        """Note the scopes the consent just asked for (what a code trade then grants)."""
+        self._asked = scopes.split()

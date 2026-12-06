@@ -1,6 +1,54 @@
 {
   "components": {
     "schemas": {
+      "AccountOut": {
+        "description": "An account's connection.",
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "act": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StandingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "read": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StandingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "account",
+          "email",
+          "read",
+          "act"
+        ],
+        "title": "AccountOut",
+        "type": "object"
+      },
       "AnswerBody": {
         "description": "The principal's answer: a decision, an option, or something else.",
         "properties": {
@@ -210,6 +258,61 @@
         "title": "AttachmentOut",
         "type": "object"
       },
+      "BeginIn": {
+        "description": "One consent to start: for whom, how far, and where Google sends the code.",
+        "properties": {
+          "access": {
+            "enum": [
+              "read",
+              "act"
+            ],
+            "title": "Access",
+            "type": "string"
+          },
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "agents": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Agents",
+            "type": "array"
+          },
+          "redirect_uri": {
+            "title": "Redirect Uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account",
+          "access",
+          "redirect_uri"
+        ],
+        "title": "BeginIn",
+        "type": "object"
+      },
+      "BeginOut": {
+        "description": "Where to send the principal, and the state that comes back with the code.",
+        "properties": {
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "state"
+        ],
+        "title": "BeginOut",
+        "type": "object"
+      },
       "BlockBody": {
         "description": "Why a task stops, and optionally the task it waits for.",
         "properties": {
@@ -364,6 +467,24 @@
         "title": "CardOut",
         "type": "object"
       },
+      "CheckIn": {
+        "description": "Check one account, or every one when `account` is None.",
+        "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account"
+          }
+        },
+        "title": "CheckIn",
+        "type": "object"
+      },
       "CheckRun": {
         "description": "How a routine's check last ended, and how many checks in a row ended in error.",
         "properties": {
@@ -433,6 +554,27 @@
         "title": "ChoiceBody",
         "type": "object"
       },
+      "ClientIn": {
+        "description": "The principal's OAuth client.",
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_secret": {
+            "format": "password",
+            "title": "Client Secret",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "client_id",
+          "client_secret"
+        ],
+        "title": "ClientIn",
+        "type": "object"
+      },
       "CloseBody": {
         "description": "The record whose item to cancel.",
         "properties": {
@@ -460,6 +602,28 @@
           "closed"
         ],
         "title": "Closed",
+        "type": "object"
+      },
+      "ConnectionsOut": {
+        "description": "Whether the OAuth client is set, and each connected account.",
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/AccountOut"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
+          "client": {
+            "title": "Client",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "client",
+          "accounts"
+        ],
+        "title": "ConnectionsOut",
         "type": "object"
       },
       "DependBody": {
@@ -601,6 +765,25 @@
           "state"
         ],
         "title": "FeatureOut",
+        "type": "object"
+      },
+      "FinishIn": {
+        "description": "The consent's code, with the state `begin` gave.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "code"
+        ],
+        "title": "FinishIn",
         "type": "object"
       },
       "FlipOut": {
@@ -2357,6 +2540,42 @@
           "reason"
         ],
         "title": "Skip",
+        "type": "object"
+      },
+      "StandingOut": {
+        "description": "A token's standing; never its value.",
+        "properties": {
+          "access": {
+            "title": "Access",
+            "type": "string"
+          },
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "access",
+          "state",
+          "at",
+          "detail"
+        ],
+        "title": "StandingOut",
         "type": "object"
       },
       "Stopped": {
@@ -5035,6 +5254,273 @@
           }
         },
         "summary": "Stream"
+      }
+    },
+    "/connect/google": {
+      "get": {
+        "operationId": "connections_connect_google_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Connections"
+      }
+    },
+    "/connect/google/begin": {
+      "post": {
+        "operationId": "begin_connect_google_begin_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BeginIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeginOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Begin"
+      }
+    },
+    "/connect/google/check": {
+      "post": {
+        "operationId": "check_connect_google_check_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AccountOut"
+                  },
+                  "title": "Response Check Connect Google Check Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check"
+      }
+    },
+    "/connect/google/client": {
+      "put": {
+        "operationId": "set_client_connect_google_client_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Client"
+      }
+    },
+    "/connect/google/finish": {
+      "post": {
+        "operationId": "finish_connect_google_finish_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Finish"
       }
     },
     "/features": {
