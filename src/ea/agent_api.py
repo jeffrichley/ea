@@ -197,12 +197,12 @@ def agent_router(
     acting = Annotated[AgentSession, Depends(current_session)]
 
     @router.get("/whoami", response_model=WhoAmI)
-    def whoami(session: acting) -> WhoAmI:
+    def whoami(session: acting, request: Request) -> WhoAmI:
         return WhoAmI(
             agent=session.agent,
             token_id=session.token_id,
             thread=session.thread_id or "",
-            may=agent_may(),
+            may=agent_may(request.app.state.features.off()),
         )
 
     @router.post("/items", response_model=ItemOut, status_code=201)

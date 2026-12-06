@@ -15,7 +15,7 @@ import time
 import httpx
 import typer
 
-from ea.commands import register_all
+from ea.commands import FeatureGroup, register_all
 from ea.home import DaemonState, EaHome
 from ea.setup import (
     ASSISTANT,
@@ -34,7 +34,7 @@ START_TIMEOUT = 20.0
 STOP_TIMEOUT = 10.0
 HTTP_OK = 200
 
-app = typer.Typer(no_args_is_help=True, rich_markup_mode="rich")
+app = typer.Typer(no_args_is_help=True, rich_markup_mode="rich", cls=FeatureGroup)
 
 
 register_all(app)
