@@ -5,6 +5,7 @@ import { apiUrl } from "./url";
 export type ThreadOut = components["schemas"]["ThreadOut"];
 export type ItemOut = components["schemas"]["ItemOut"];
 export type AttachmentOut = components["schemas"]["AttachmentOut"];
+export type SecretOut = components["schemas"]["SecretOut"];
 
 /** The daemon answered, but not with success. */
 export class ApiError extends Error {
@@ -110,6 +111,16 @@ export function getGraph(
   );
 }
 
+/** Every secret's name and grants; never a value. */
+export function listSecrets(signal?: AbortSignal): Promise<SecretOut[]> {
+  return request<SecretOut[]>("/secrets", signal ? { signal } : undefined);
+}
+
+/** The agents a secret can be granted to. */
+export function listSecretAgents(signal?: AbortSignal): Promise<string[]> {
+  return request<string[]>("/secrets/agents", signal ? { signal } : undefined);
+}
+
 /** Every task on the ledger, any assignee, any status, each with its runs. */
 export function listTasks(signal?: AbortSignal): Promise<TaskDetail[]> {
   return request<TaskDetail[]>("/tasks", signal ? { signal } : undefined);
@@ -121,7 +132,8 @@ export type AskAnswer =
   | { decision: "declined" }
   | { option_id: string }
   | { something_else: string }
-  | { value: string };
+  | { value: string; also_grant?: string[] }
+  | { link: string; also_grant?: string[] };
 
 /** Answers an ask once; the daemon refuses (409) one already answered or withdrawn. */
 export function answerAsk(

@@ -69,6 +69,14 @@ const secret = item(3, {
 beforeEach(() => {
   window.location.hash = "";
   new FakeBriefStream().serve();
+  server.use(
+    http.get("*/secrets/agents", () =>
+      HttpResponse.json(["assistant", "penny"]),
+    ),
+    http.get("*/secrets", () =>
+      HttpResponse.json([{ name: "shared-mail-key", agents: ["penny"] }]),
+    ),
+  );
 });
 
 function needsYou(): HTMLElement {
@@ -182,7 +190,67 @@ test("a secret request is supplied from Home and the value is sent once", async 
   );
 
   await waitFor(() => {
-    expect(sent).toEqual([{ value: "am_live_123", via: "pwa" }]);
+    expect(sent).toEqual([
+      { value: "am_live_123", also_grant: [], via: "pwa" },
+    ]);
+  });
+});
+
+test("a secret request widens the grant to another agent from Home", async () => {
+  briefIs(brief({ asks: [secret] }));
+  const sent: unknown[] = [];
+  server.use(
+    http.post("*/threads/t1/items/ask3/answer", async ({ request }) => {
+      sent.push(await request.json());
+      return HttpResponse.json(secret);
+    }),
+  );
+  render(<App />);
+  await screen.findByRole("region", { name: "Needs you" });
+
+  await userEvent.type(
+    within(needsYou()).getByLabelText("agentmail-api-key"),
+    "am_live_123",
+  );
+  await userEvent.click(await within(needsYou()).findByLabelText("penny"));
+  await userEvent.click(
+    within(needsYou()).getByRole("button", { name: "Save to vault" }),
+  );
+
+  await waitFor(() => {
+    expect(sent).toEqual([
+      { value: "am_live_123", also_grant: ["penny"], via: "pwa" },
+    ]);
+  });
+});
+
+test("a secret request links one already in the vault, sending no value", async () => {
+  briefIs(brief({ asks: [secret] }));
+  const sent: unknown[] = [];
+  server.use(
+    http.post("*/threads/t1/items/ask3/answer", async ({ request }) => {
+      sent.push(await request.json());
+      return HttpResponse.json(secret);
+    }),
+  );
+  render(<App />);
+  await screen.findByRole("region", { name: "Needs you" });
+
+  await userEvent.click(
+    await within(needsYou()).findByLabelText("Use one in the vault"),
+  );
+  await userEvent.selectOptions(
+    within(needsYou()).getByLabelText("Secret in the vault"),
+    "shared-mail-key",
+  );
+  await userEvent.click(
+    within(needsYou()).getByRole("button", { name: "Link it" }),
+  );
+
+  await waitFor(() => {
+    expect(sent).toEqual([
+      { link: "shared-mail-key", also_grant: [], via: "pwa" },
+    ]);
   });
 });
 
