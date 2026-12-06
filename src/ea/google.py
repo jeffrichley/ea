@@ -560,7 +560,9 @@ class GoogleApi:
         request = self._client.build_request(
             method,
             url,
-            params=params,
+            params=tuple(
+                params.items() if isinstance(params, Mapping) else params or ()
+            ),
             json=json,
             content=content,
             headers=headers,
