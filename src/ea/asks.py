@@ -88,6 +88,8 @@ class Answer:
     something_else: str | None = None
     via: str = "pwa"
     value: str | None = field(default=None, repr=False)  # a secret's value, never shown
+    link: str | None = None  # a secret already in the vault, given to the asker
+    also_grant: tuple[str, ...] = ()  # agents besides the asker that get the secret
 
 
 @dataclass(frozen=True)
@@ -336,8 +338,8 @@ class AskService:
     ) -> Item:
         task = self._ledger.require(item.body["task_id"])
         recorded, result, follow_up = self._decide(item, task, answer)
-        if item.type == "secret_request" and answer.value is not None:
-            self._store_secret(item, task, answer.value)
+        if item.type == "secret_request":
+            self._give_secret(item, task, answer)
         saved = revise(
             item,
             {
@@ -365,42 +367,72 @@ class AskService:
             return self._decide_secret(item, answer)
         return self._decide_choice(item, answer)
 
-    @staticmethod
     def _decide_secret(
-        item: Item, answer: Answer
+        self, item: Item, answer: Answer
     ) -> tuple[dict[str, Any], str, str | None]:
         name = item.body["name"]
         supplied = answer.value is not None
+        linked = answer.link is not None
+        declined = answer.decision == "declined"
         if (
             answer.option_id
             or answer.something_else
             or answer.edited_payload
-            or (supplied == (answer.decision == "declined"))
+            or (supplied + linked + declined != 1)
+            or (declined and answer.also_grant)
             or answer.decision == "approved"
             or (supplied and not answer.value)
         ):
             raise refuse(
                 422,
-                "answer a secret request with the value, or with decision declined",
+                "answer a secret request with the value, a link to a secret in the "
+                "vault, or with decision declined",
             )
-        if not supplied:
+        if declined:
             brief = (
                 f"The principal declined to give you {name}. You still can't use "
                 f"it. Carry on without it, or say what you can't do."
             )
             return {"how": "declined"}, f"Declined: {name}", brief
+        unlocks = item.body["unlocks"]
+        if answer.link is not None:
+            self._require_stored(answer.link)
+            brief = (
+                f"Secret ready: you asked for {name}; the principal granted you "
+                f"{answer.link}, already in the vault, instead. Use it through the "
+                f"`ea` verb that needs it, by that name; you never see its value. "
+                f"Carry on with the work it unlocks: {unlocks}."
+            )
+            return (
+                {"how": "linked", "linked": answer.link},
+                f"Linked: {answer.link} for {name}",
+                brief,
+            )
         brief = (
             f"Secret ready: {name} is now in the vault and granted to you. Use "
             f"it through the `ea` verb that needs it; you never see its value. "
-            f"Carry on with the work it unlocks: {item.body['unlocks']}."
+            f"Carry on with the work it unlocks: {unlocks}."
         )
         return {"how": "supplied"}, f"Supplied: {name}", brief
 
-    def _store_secret(self, item: Item, task: Task, value: str) -> None:
+    def _require_stored(self, name: str) -> None:
         try:
-            self._require_credentials().set_secret(
-                item.body["name"], value, [task.requester]
-            )
+            stored = self._require_credentials().names()
+        except VaultError as error:
+            raise refuse(503, str(error)) from error
+        if name not in stored:
+            raise refuse(422, f"no secret {name} in the vault: pick one it holds")
+
+    def _give_secret(self, item: Item, task: Task, answer: Answer) -> None:
+        """Store the supplied value or link the chosen secret, and grant the agents."""
+        agents = [task.requester, *answer.also_grant]
+        credentials = self._require_credentials()
+        try:
+            if answer.value is not None:
+                credentials.set_secret(item.body["name"], answer.value, agents)
+            elif answer.link is not None:
+                for agent in agents:
+                    credentials.grant(answer.link, agent)
         except VaultError as error:
             raise refuse(503, str(error)) from error
 

@@ -72,6 +72,15 @@ class Credentials:
                 )
         return recovery_key
 
+    def grant(self, secret: str, agent: str) -> None:
+        """Grant `secret` to `agent` (a grant already made stays)."""
+        with self._store.engine.begin() as conn:
+            conn.execute(
+                sa.insert(secret_grants_table)
+                .prefix_with("OR IGNORE")
+                .values(secret=secret, agent=agent)
+            )
+
     def recover(self, recovery_key: str) -> None:
         """Open a copied vault with its recovery key; VaultError if it is wrong."""
         self._vault.recover(recovery_key)

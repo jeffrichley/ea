@@ -159,6 +159,84 @@ def test_supplying_stores_the_value_grants_the_agent_and_records_only_how(
     assert box.ledger.tasks(assignee="principal")[0].status == "done"
 
 
+def test_supplying_can_also_grant_other_agents(box, agent_cli, tmp_path):
+    (tmp_path / "agents" / "scout").mkdir()
+    _, thread, item = file_secret(box, agent_cli)
+
+    response = answer(box, thread, item, value=VALUE, also_grant=["scout"])
+
+    assert response.status_code == 200
+    assert credentials(box).grants() == {"agentmail-api-key": ["assistant", "scout"]}
+    assert current(box, thread, item).body["answer"]["how"] == "supplied"
+
+
+def test_linking_grants_the_asker_an_existing_secret_and_records_linked(box, agent_cli):
+    credentials(box).set_secret("shared-mail-key", VALUE, ["scout"])
+    _, thread, item = file_secret(box, agent_cli)
+
+    response = answer(box, thread, item, link="shared-mail-key")
+
+    assert response.status_code == 200
+    saved = current(box, thread, item)
+    assert saved.body["state"] == "answered"
+    assert saved.body["answer"]["how"] == "linked"
+    assert saved.body["answer"]["linked"] == "shared-mail-key"
+    assert credentials(box).grants() == {"shared-mail-key": ["assistant", "scout"]}
+    assert box.ledger.tasks(assignee="principal")[0].status == "done"
+    wait_for(lambda: box.launcher.started)
+    [request] = box.launcher.started
+    assert "shared-mail-key" in request.prompt
+    assert "agentmail-api-key" in request.prompt
+    assert VALUE not in request.prompt
+
+
+def test_linking_can_also_grant_other_agents(box, agent_cli, tmp_path):
+    (tmp_path / "agents" / "scout").mkdir()
+    credentials(box).set_secret("shared-mail-key", VALUE, [])
+    _, thread, item = file_secret(box, agent_cli)
+
+    answer(box, thread, item, link="shared-mail-key", also_grant=["scout"])
+
+    assert credentials(box).grants() == {"shared-mail-key": ["assistant", "scout"]}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"link": "no-such-secret"},
+        {"link": "shared-mail-key", "value": VALUE},
+        {"link": "shared-mail-key", "decision": "declined"},
+        {"decision": "declined", "also_grant": ["assistant"]},
+        {"value": VALUE, "also_grant": ["nobody"]},
+        {"link": "shared-mail-key", "also_grant": ["nobody"]},
+    ],
+)
+def test_a_link_or_widening_must_fit_the_request(box, agent_cli, body):
+    credentials(box).set_secret("shared-mail-key", "other-VALUE", [])
+    _, thread, item = file_secret(box, agent_cli)
+
+    assert answer(box, thread, item, **body).status_code == 422
+    assert current(box, thread, item).body["state"] == "open"
+    assert credentials(box).grants() == {"shared-mail-key": []}
+
+
+def test_an_agent_token_cannot_link_or_widen(box, agent_cli):
+    credentials(box).set_secret("shared-mail-key", VALUE, [])
+    session, thread, item = file_secret(box, agent_cli)
+
+    for body in (
+        {"link": "shared-mail-key"},
+        {"decision": "declined", "also_grant": ["assistant"]},
+    ):
+        response = box.client.post(
+            f"/threads/{thread.id}/items/{item.id}/answer",
+            json=body,
+            headers={"Authorization": f"Bearer {session.token}"},
+        )
+        assert response.status_code == 403
+    assert credentials(box).grants() == {"shared-mail-key": []}
+
+
 def test_the_value_reaches_a_verb_through_the_grant(box, agent_cli):
     _, thread, item = file_secret(box, agent_cli)
     answer(box, thread, item, value=VALUE)

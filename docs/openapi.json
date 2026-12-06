@@ -52,6 +52,16 @@
       "AnswerBody": {
         "description": "The principal's answer: a decision, an option, something else, or a secret.",
         "properties": {
+          "also_grant": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Also Grant",
+            "type": "array"
+          },
           "decision": {
             "anyOf": [
               {
@@ -77,6 +87,19 @@
               }
             ],
             "title": "Edited Payload"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "pattern": "^[a-z0-9][a-z0-9._-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
           },
           "option_id": {
             "anyOf": [
