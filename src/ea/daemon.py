@@ -475,7 +475,9 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
         graph_router(),
         recall_router(recaller, session_dependency(tokens)),
         secret_router(credentials, tokens, session_dependency(tokens), agents_root),
-        mail_router(credentials, mail_provider, session_dependency(tokens)),
+        mail_router(
+            credentials, mail_provider, session_dependency(tokens), agents_root
+        ),
     ):
         app.include_router(router)
 

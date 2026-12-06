@@ -106,6 +106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/mail/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read */
+        get: operations["read_agent_mail_read_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/mail/search": {
         parameters: {
             query?: never;
@@ -987,20 +1004,6 @@ export interface components {
             due?: string | null;
         };
         /**
-         * AttachmentOut
-         * @description An uploaded attachment, to be named in a message.
-         */
-        AttachmentOut: {
-            /** Id */
-            id: string;
-            /** Media Type */
-            media_type: string;
-            /** Name */
-            name: string;
-            /** Size Bytes */
-            size_bytes: number;
-        };
-        /**
          * BlockBody
          * @description Why a task stops, and optionally the task it waits for.
          */
@@ -1301,6 +1304,19 @@ export interface components {
             size: number;
             /** Subject */
             subject: string;
+        };
+        /**
+         * MailReadOut
+         * @description A message read: metadata always, the wrapped body only when asked for.
+         */
+        MailReadOut: {
+            /** Attachments */
+            attachments: components["schemas"]["ea__mail_api__AttachmentOut"][];
+            /** Body */
+            body?: string | null;
+            meta: components["schemas"]["MailMetaOut"];
+            /** Next Offset */
+            next_offset?: number | null;
         };
         /**
          * NewAgentItem
@@ -1958,6 +1974,20 @@ export interface components {
             title?: string | null;
         };
         /**
+         * AttachmentOut
+         * @description An uploaded attachment, to be named in a message.
+         */
+        ea__attachments_api__AttachmentOut: {
+            /** Id */
+            id: string;
+            /** Media Type */
+            media_type: string;
+            /** Name */
+            name: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /**
          * NewThread
          * @description The first message of a new thread: words, files staged for it (by id), or both.
          */
@@ -1972,6 +2002,25 @@ export interface components {
              * @default
              */
             text: string;
+        };
+        /**
+         * AttachmentOut
+         * @description A file that came with a message: untrusted, from `source`.
+         */
+        ea__mail_api__AttachmentOut: {
+            /** Name */
+            name: string;
+            /** Path */
+            path?: string | null;
+            /** Size */
+            size: number;
+            /** Source */
+            source: string;
+            /**
+             * Untrusted
+             * @default true
+             */
+            untrusted: boolean;
         };
     };
     responses: never;
@@ -2177,6 +2226,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_agent_mail_read_get: {
+        parameters: {
+            query: {
+                account: string;
+                message_id: string;
+                body?: boolean;
+                offset?: number;
+                save_attachments?: boolean;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailReadOut"];
                 };
             };
             /** @description Validation Error */
@@ -3027,7 +3113,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AttachmentOut"];
+                    "application/json": components["schemas"]["ea__attachments_api__AttachmentOut"];
                 };
             };
             /** @description Validation Error */
@@ -3647,7 +3733,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AttachmentOut"];
+                    "application/json": components["schemas"]["ea__attachments_api__AttachmentOut"];
                 };
             };
             /** @description Validation Error */

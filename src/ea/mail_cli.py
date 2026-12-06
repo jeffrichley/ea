@@ -34,7 +34,50 @@ def search(
         typer.echo(f"{m['id']} {m['date']} {m['sender']} {m['size']}b {m['subject']}")
 
 
-MAY = ["mail search"]
+@mail_app.command("read")
+def read(  # noqa: PLR0913, PLR0917 -- one option per flag
+    message_id: str = typer.Argument(
+        ..., help="The message id, from `ea mail search`."
+    ),
+    account: str = typer.Option(..., "--account", help="The mailbox, like `pepper`."),
+    body: bool = typer.Option(
+        False, "--body", help="Add the body, wrapped as untrusted."
+    ),
+    offset: int = typer.Option(
+        0, "--offset", help="Start the body here (see its cut)."
+    ),
+    attachments: bool = typer.Option(
+        False, "--attachments", help="Save the attachments to this task's folder."
+    ),
+    as_json: bool = typer.Option(False, "--json", help="Print JSON."),
+) -> None:
+    """Read one message: metadata, plus the body with --body. Outside text is untrusted."""
+    message = call(
+        "GET",
+        "/agent/mail/read",
+        params={
+            "account": account,
+            "message_id": message_id,
+            "body": str(body).lower(),
+            "offset": str(offset),
+            "save_attachments": str(attachments).lower(),
+        },
+    )
+    if as_json:
+        typer.echo(json.dumps(message))
+        return
+    m = message["meta"]
+    typer.echo(f"{m['id']} {m['date']} {m['sender']} {m['size']}b {m['subject']}")
+    for a in message["attachments"]:
+        where = a["path"] or "not saved: add --attachments"
+        typer.echo(
+            f"attachment {a['name']} {a['size']}b (untrusted, {a['source']}): {where}"
+        )
+    if message["body"] is not None:
+        typer.echo(message["body"])
+
+
+MAY = ["mail search", "mail read"]
 
 
 def register(app: typer.Typer) -> None:
