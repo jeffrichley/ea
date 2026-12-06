@@ -62,6 +62,7 @@ beforeEach(() => {
   saved = [];
   removed = [];
   server.use(
+    http.get("*/features", () => HttpResponse.json([])),
     http.get("*/push/key", () => HttpResponse.json({ public_key: "BAUD" })),
     http.post("*/push/subscriptions", async ({ request }) => {
       saved.push(await request.json());

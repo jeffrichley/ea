@@ -71,7 +71,14 @@ from ea.signals import Signals, set_acting
 from ea.store import Item, Store, Thread, make_gist, migrate
 from ea.task_api import principal_router, task_router
 from ea.tokens import TokenRegistry
-from ea.vault import KeyringKeyStore, KeyStore, Vault, VaultError
+from ea.vault import (
+    FallbackKeyStore,
+    FileKeyStore,
+    KeyringKeyStore,
+    KeyStore,
+    Vault,
+    VaultError,
+)
 from ea.workers import DISPATCH_EVERY_SECONDS, WorkerManager
 
 KEEPALIVE_SECONDS = 15
@@ -342,6 +349,13 @@ def _dispatching(workers: WorkerManager, every: float | None) -> Any:  # noqa: A
     return lifespan
 
 
+def _default_keys(home: EaHome) -> KeyStore:
+    """The vault's key: the OS keyring's, or a principal-only key file without one."""
+    return FallbackKeyStore(
+        KeyringKeyStore(str(home.root)), FileKeyStore(home.vault_key_file)
+    )
+
+
 def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route per endpoint
     store: Store,
     launcher: Launcher,
@@ -486,7 +500,7 @@ def create_app(  # noqa: C901, PLR0913, PLR0915, PLR0917 -- wiring: one route pe
     credentials = Credentials(
         Vault(
             vault_path or install.vault,
-            keys or KeyringKeyStore(str(install.root)),
+            keys or _default_keys(install),
         ),
         store,
     )
@@ -646,7 +660,7 @@ def serve(
         stores_root=home.stores,
         hygiene_routines=True,
         vault_path=home.vault,
-        keys=KeyringKeyStore(str(home.root)),
+        keys=_default_keys(home),
     )
     home.write_state(DaemonState(pid=os.getpid(), host=host, port=port))
     try:

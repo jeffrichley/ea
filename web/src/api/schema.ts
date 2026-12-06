@@ -857,6 +857,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/secrets/recover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recover */
+        post: operations["recover_secrets_recover_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tasks": {
         parameters: {
             query?: never;
@@ -1818,6 +1835,17 @@ export interface components {
             refs: string[];
         };
         /**
+         * Recover
+         * @description The recovery key to open a copied vault with.
+         */
+        Recover: {
+            /**
+             * Recovery Key
+             * Format: password
+             */
+            recovery_key: string;
+        };
+        /**
          * RoutineDetail
          * @description A routine with its runs, oldest first.
          */
@@ -1998,6 +2026,14 @@ export interface components {
         Seen: {
             /** Id */
             id: string;
+        };
+        /**
+         * SetResult
+         * @description What setting a secret returns: a recovery key, only when it made the vault.
+         */
+        SetResult: {
+            /** Recovery Key */
+            recovery_key: string | null;
         };
         /**
          * SetSecret
@@ -3969,6 +4005,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SetSecret"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recover_secrets_recover_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Recover"];
             };
         };
         responses: {
